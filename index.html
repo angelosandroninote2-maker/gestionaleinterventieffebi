@@ -985,7 +985,7 @@ table.tbl{min-width:650px;border-collapse:separate;border-spacing:0;font-size:13
 .bft-pills{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .bft-pill{min-height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:13px;font-weight:600;cursor:pointer}
 .bft-pill[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
-.bft-res{flex:1;overflow:auto;margin:0 -10px;padding:0 10px 10px}
+.bft-res{flex:1;overflow:auto;margin:0 -10px;padding:0 10px 10px;contain:content}
 .bft-r{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 6px;border-radius:8px;cursor:pointer;border:1px solid transparent}
 .bft-r:hover{background:var(--surface)}
 .bft-r.on{background:var(--brand-tint);border-color:color-mix(in srgb,var(--brand) 35%,transparent)}
@@ -1715,7 +1715,9 @@ function renderMenu(){
   $('#menu').innerHTML = items.filter(i => (canWrite || !i[4]) && (i[0] !== 'da_programmare' || canWrite) && (i[0] !== 'utenti' || role === 'titolare')).map(i =>
     `<button role="tab" data-act="go" data-view="${i[0]}" aria-selected="${view === i[0]}">${ic(i[2], 18)}${i[1]}${i[3]}</button>`).join('');
 }
+var bftHold = false, bftHoldPend = false;   // popup Ordine BFT aperto: la pagina sotto è coperta e si ridisegna alla chiusura
 function render(){
+  if (bftHold) { bftHoldPend = true; bftHoldTick(); return; }
   if (gateRender()) return;
   if (!canWrite && (view === 'carica' || view === 'anagrafica' || view === 'prefat' || view === 'magazzino' || view === 'manuali' || view === 'riparazioni' || view === 'centraline' || view === 'muletti')) view = 'panoramica';
   if (view === 'utenti' && role !== 'titolare') view = 'panoramica';
@@ -2456,7 +2458,8 @@ function removeWorker(id){
 
 /* ---------- importi, clienti e dati azienda ---------- */
 const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
-const fmtNum = n => round2(n).toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const NUM2 = new Intl.NumberFormat('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const fmtNum = n => NUM2.format(round2(n));
 const fmtEur = n => fmtNum(n) + ' €';
 const prezzoOf = nome => {
   const t = getTipi().find(x => x.nome === nome);
@@ -2855,7 +2858,7 @@ const BFT_ALTRI = [['piva', 'P.IVA / Cod. fiscale', 'IT-00867710246'], ['tel', '
   ['rifordine', 'Riferimento ordine', ''], ['nsrif', 'Ns. riferimento', ''], ['vsrif', 'Vs. riferimento', ''], ['trasp', 'Trasporto a cura', ''], ['porto', 'Porto', ''], ['spesetr', 'Spese trasporto €', ''],
   ['altresp', 'Altre spese €', ''], ['bolli', 'Bolli €', ''], ['omaggio', 'Omaggio €', ''], ['um', 'U.M. righe', 'N.'], ['wa', 'WhatsApp BFT (numero)', '']];
 const BFT_DEF = Object.fromEntries(BFT_MAIN.concat(BFT_ALTRI).map(f => [f[0], f[2]]));
-const BFT_MAX = 80;
+const BFT_MAX = 50;
 const bft = {open: false, tab: 'nuovo', tipo: 'ricambi', q: '', marca: 'BFT', fav: false,
   righe: [], note: '', num: '', data: '', ordId: '', t: 0,
   cfg: {dd: {}, sconti: {}, pref: {}, emailA: ''}, cont: {}, ordini: [], ordLoaded: false,
@@ -2920,8 +2923,10 @@ function bftOpen(){
       <button class="bft-x" data-bact="close" aria-label="Chiudi" title="Chiudi (Esc)">${ic('x', 18)}</button></header>
     <div class="bft-body" id="bftBody"></div></div>`;
   document.body.style.overflow = 'hidden';
-  bftSubs(); bftShow();
+  bftSubs(); bftShow(); bftHold = true;
 }
+/* con la pagina in pausa, l'unica cosa da seguire è il catalogo (listino arrivato o reimportato) */
+function bftHoldTick(){ if (bft.open && bft.tab === 'nuovo' && bft.idxSrc !== listArr) { bftPills(); bftRes(); } }
 function bftSubs(){
   bftUnsub();
   bft.unsub.push(fb.onSnapshot(bftRef('bozza'), s => {
@@ -2951,6 +2956,7 @@ function bftClose(){
   bft.open = false; bftMenuClose(); bftUnsub();
   const ov = $('#bftOv'); if (ov) { ov.hidden = true; ov.innerHTML = ''; }
   document.body.style.overflow = '';
+  bftHold = false; if (bftHoldPend) { bftHoldPend = false; render(); }
   const b = $('#bftOpenBtn'); if (b) b.focus();
 }
 function bftShow(){
@@ -3028,10 +3034,30 @@ function bftSetTipo(t){
 }
 
 /* ---- catalogo ---- */
+/* testo per la ricerca: minuscolo e senza accenti (come norm, ma su tutta la stringa: molto più veloce) */
+const bftNorm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/* indice del catalogo diviso per tipo (ricambi / prodotti), calcolato una volta per ogni versione del listino:
+   per ogni articolo testo di ricerca e pezzi di HTML già pronti, così ogni tasto premuto costa poco */
 function bftIndex(){
-  if (bft.idxSrc === listArr && bft.idx) return bft.idx;
-  bft.idxSrc = listArr; bft.idx = listArr.map(L => norm(L.c + ' ' + L.d)); return bft.idx;
+  if (bft.idxSrc === listArr && bft.idx) return bft.idx[bftT()];
+  const by = {ricambi: [], prodotti: []};
+  listArr.forEach(L => { const e = esc(L.c);
+    by[(L.f || 'prodotti') === 'ricambi' ? 'ricambi' : 'prodotti'].push({L, k: bftNorm(L.c + ' ' + L.d), e,
+      h: `<span class="bft-rt"><b>${e}</b><small>${esc(L.d)}</small></span><span class="bft-rp">${L.p !== null ? esc(fmtNum(L.p)) : '—'}</span>`}); });
+  bft.idxSrc = listArr; bft.idx = by; return by[bftT()];
 }
+const bftResRow = (x, on, f) => `<div class="bft-r${on ? ' on' : ''}" role="checkbox" aria-checked="${on}" tabindex="0" data-bact="tog" data-c="${x.e}"><span class="bft-ck">${on ? '✓' : ''}</span>${x.h}`
+  + `<button class="bft-star${f ? ' on' : ''}" data-bact="star" data-c="${x.e}" aria-label="${f ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}" title="${f ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}">${f ? '★' : '☆'}</button></div>`;
+/* aggiorna solo la riga del catalogo toccata (spunta e stella), senza ridisegnare l'elenco */
+function bftResMark(c){
+  const n = document.querySelector('#bftRes .bft-r[data-c="' + CSS.escape(c) + '"]'); if (!n) return;
+  const on = bft.righe.some(r => r.c === c), f = !!(bft.cfg.pref || {})[c];
+  n.classList.toggle('on', on); n.setAttribute('aria-checked', String(on)); n.firstElementChild.textContent = on ? '✓' : '';
+  const st = n.querySelector('.bft-star'); if (st) { st.classList.toggle('on', f); st.textContent = f ? '★' : '☆'; const t = f ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'; st.title = t; st.setAttribute('aria-label', t); }
+}
+/* ricerca mentre scrivi: un solo aggiornamento per fotogramma anche se i tasti arrivano più veloci */
+let bftResRaf = 0;
+function bftResSoon(){ if (!bftResRaf) bftResRaf = requestAnimationFrame(() => { bftResRaf = 0; bftRes(); }); }
 function bftPills(){
   const p = $('#bftPills'); if (!p) return;
   const hasSomfy = listArr.some(L => L.m === 'Somfy' && (L.f || 'prodotti') === bftT());
@@ -3042,53 +3068,54 @@ function bftPills(){
 }
 function bftRes(){
   const box = $('#bftRes'); if (!box) return;
+  if (bftResRaf) { cancelAnimationFrame(bftResRaf); bftResRaf = 0; }
   if (!listArr.length) { box.innerHTML = `<p class="bft-hint">${lstLoaded ? 'Il catalogo è vuoto: il titolare importa i listini da Magazzino → Inventario → Listini.' : 'Carico il catalogo…'}</p>`; return; }
-  const idx = bftIndex(), words = norm(bft.q).split(/\s+/).filter(Boolean), pref = bft.cfg.pref || {}, inOrd = new Set(bft.righe.map(r => r.c));
-  const out = []; let tot = 0;
-  for (let i = 0; i < listArr.length; i++) {
-    const L = listArr[i];
-    if ((L.f || 'prodotti') !== bftT()) continue;
-    if (bft.marca && L.m !== bft.marca) continue;
-    if ((bft.fav || !words.length) && !pref[L.c]) continue;
-    if (words.length && !words.every(w => idx[i].includes(w))) continue;
-    tot++; if (out.length < BFT_MAX) out.push(L);
+  const idx = bftIndex(), words = bftNorm(bft.q).split(/\s+/).filter(Boolean), pref = bft.cfg.pref || {}, inOrd = new Set(bft.righe.map(r => r.c));
+  const out = [], nw = words.length, solo = bft.fav || !nw, marca = bft.marca; let tot = 0;
+  for (let i = 0; i < idx.length; i++) {
+    const x = idx[i];
+    if (marca && x.L.m !== marca) continue;
+    if (solo && !pref[x.L.c]) continue;
+    if (nw) { let ok = true; for (let k = 0; k < nw; k++) if (!x.k.includes(words[k])) { ok = false; break; } if (!ok) continue; }
+    tot++; if (out.length < BFT_MAX) out.push(x);
   }
   if (!out.length) {
-    box.innerHTML = `<p class="bft-hint">${words.length ? 'Nessun articolo trovato.' : bft.fav ? 'Nessun preferito: tocca la ☆ accanto a un articolo per aggiungerlo.' : 'Scrivi un codice o una descrizione per cercare tra ' + listArr.filter(L => (L.f || 'prodotti') === bftT()).length + ' ' + bftT() + ' (più parole = devono esserci tutte). Con la ☆ fissi qui quelli che usi spesso.'}</p>`;
+    box.innerHTML = `<p class="bft-hint">${nw ? 'Nessun articolo trovato.' : bft.fav ? 'Nessun preferito: tocca la ☆ accanto a un articolo per aggiungerlo.' : 'Scrivi un codice o una descrizione per cercare tra ' + idx.length + ' ' + bftT() + ' (più parole = devono esserci tutte). Con la ☆ fissi qui quelli che usi spesso.'}</p>`;
     return;
   }
-  box.innerHTML = out.map(L => { const on = inOrd.has(L.c), f = !!pref[L.c];
-    return `<div class="bft-r${on ? ' on' : ''}" role="checkbox" aria-checked="${on}" tabindex="0" data-bact="tog" data-c="${esc(L.c)}"><span class="bft-ck">${on ? '✓' : ''}</span>
-      <span class="bft-rt"><b>${esc(L.c)}</b><small title="${esc(L.d)}">${esc(L.d)}</small></span><span class="bft-rp">${L.p !== null ? esc(fmtNum(L.p)) : '—'}</span>
-      <button class="bft-star${f ? ' on' : ''}" data-bact="star" data-c="${esc(L.c)}" aria-label="${f ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}" title="${f ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}">${f ? '★' : '☆'}</button></div>`; }).join('')
+  box.innerHTML = out.map(x => bftResRow(x, inOrd.has(x.L.c), !!pref[x.L.c])).join('')
     + (tot > BFT_MAX ? `<p class="bft-hint">Mostrati ${BFT_MAX} di ${tot}: scrivi di più per restringere.</p>` : '');
 }
 function bftToggle(c){
   const i = bft.righe.findIndex(r => r.c === c);
   if (i >= 0) bft.righe.splice(i, 1);
   else { const L = listMap[c]; if (!L) return; const sc = (bft.cfg.sconti || {})[c];
-    bft.righe.push({c: L.c, d: L.d || '', p: L.p, q: 1, sc: sc == null ? '' : String(sc)}); }
-  bftChanged(true);
+    bft.righe.push({c: L.c, d: L.d || '', p: L.p, q: 1, sc: sc == null ? '' : String(sc)});
+    const tb = $('#bftRows'), n = bft.righe.length;
+    if (tb && n > 1 && tb.querySelector('tr[data-i]')) { tb.insertAdjacentHTML('beforeend', bftRowHtml(bft.righe[n - 1], n - 1)); const h = $('#bftN'); if (h) h.textContent = 'Righe ordine · ' + n + ' articoli'; bftResMark(c); bftChanged(); return; } }
+  bftRows(); bftResMark(c); bftChanged();
 }
 function bftStar(c){
   const pref = bft.cfg.pref = bft.cfg.pref || {}, on = !pref[c];
   if (on) pref[c] = true; else delete pref[c];
-  bftCfgSet('pref', c, on ? true : fb.deleteField()); bftRes();
+  bftCfgSet('pref', c, on ? true : fb.deleteField());
+  if (!on && (bft.fav || !bft.q.trim())) bftRes(); else bftResMark(c);   // tolta dai preferiti mentre si vedono solo i preferiti: sparisce dall'elenco
 }
 
 /* ---- righe ordine ---- */
-function bftRows(){
-  const tb = $('#bftRows'); if (!tb) return;
-  const n = bft.righe.length, h = $('#bftN'); if (h) h.textContent = 'Righe ordine · ' + (n === 1 ? '1 articolo' : n + ' articoli');
-  if (!n) { tb.innerHTML = `<tr><td colspan="7" class="bft-empty">Nessun articolo. Cercalo nel catalogo a sinistra e toccalo per aggiungerlo.</td></tr>`; return; }
-  tb.innerHTML = bft.righe.map((r, i) => `<tr data-i="${i}">
+const bftRowHtml = (r, i) => `<tr data-i="${i}">
     <td class="bft-art"><b>${esc(r.c)}</b><small>${esc(r.d)}</small></td>
     <td data-l="Quantità"><span class="bft-q"><button data-bact="qm" data-i="${i}" aria-label="Meno">−</button><input data-bq="${i}" inputmode="decimal" value="${esc(bftQf(r.q))}" aria-label="Quantità ${esc(r.c)}"><button data-bact="qp" data-i="${i}" aria-label="Più">+</button></span></td>
     <td class="n" data-l="Listino €">${r.p === null || r.p === undefined ? `<input class="bft-pr" data-bp="${i}" inputmode="decimal" placeholder="prezzo" aria-label="Prezzo di listino ${esc(r.c)}">` : esc(fmtNum(r.p))}</td>
     <td data-l="Sconto"><span class="bft-sc"><input data-bs="${i}" inputmode="decimal" value="${esc(String(r.sc || ''))}" placeholder="0" aria-label="Sconto % ${esc(r.c)}"><span class="bft-pc">%</span><button class="bft-dd" data-bact="scdd" data-i="${i}" aria-label="Scegli lo sconto" aria-haspopup="true">▾</button></span></td>
     <td class="n" data-l="Netto cad. €" data-net="${i}">${esc(fmtNum(bftNetto(r)))}</td>
     <td class="n" data-l="Totale" data-tot="${i}"><b>${esc(fmtNum(bftRigaTot(r)))}</b></td>
-    <td class="bft-dc"><button class="bft-del" data-bact="del" data-i="${i}" aria-label="Togli ${esc(r.c)}" title="Togli la riga">${ic('x', 15)}</button></td></tr>`).join('');
+    <td class="bft-dc"><button class="bft-del" data-bact="del" data-i="${i}" aria-label="Togli ${esc(r.c)}" title="Togli la riga">${ic('x', 15)}</button></td></tr>`;
+function bftRows(){
+  const tb = $('#bftRows'); if (!tb) return;
+  const n = bft.righe.length, h = $('#bftN'); if (h) h.textContent = 'Righe ordine · ' + (n === 1 ? '1 articolo' : n + ' articoli');
+  if (!n) { tb.innerHTML = `<tr><td colspan="7" class="bft-empty">Nessun articolo. Cercalo nel catalogo a sinistra e toccalo per aggiungerlo.</td></tr>`; return; }
+  tb.innerHTML = bft.righe.map(bftRowHtml).join('');
 }
 function bftRowCalc(i){
   const r = bft.righe[i]; if (!r) return;
@@ -3316,7 +3343,7 @@ function bftWire(ov){
     else if (a === 'tog') bftToggle(t.dataset.c);
     else if (a === 'qp' || a === 'qm') { const r = bft.righe[i]; if (!r) return; const q = bftNum(r.q) + (a === 'qp' ? 1 : -1); if (q < 1 && a === 'qm') return; r.q = round2(q);
       const inp = document.querySelector(`#bftRows [data-bq="${i}"]`); if (inp) inp.value = bftQf(r.q); bftRowCalc(i); bftChanged(); }
-    else if (a === 'del') { bft.righe.splice(i, 1); bftChanged(true); }
+    else if (a === 'del') { const g = bft.righe[i]; bft.righe.splice(i, 1); bftRows(); if (g) bftResMark(g.c); bftChanged(); }
     else if (a === 'scdd') { if (bft.menuI === i) bftMenuClose(); else bftMenuOpen(i, t); }
     else if (a === 'scset') { bftSetSc(i, t.dataset.v); bftMenuClose(); const inp = document.querySelector(`#bftRows [data-bs="${i}"]`); if (inp) inp.value = bft.righe[i].sc; bftRowCalc(i); bftChanged(); }
     else if (a === 'pdf') bftBusy(t, bftPdf);
@@ -3330,7 +3357,7 @@ function bftWire(ov){
   });
   ov.addEventListener('input', e => {
     const t = e.target, d = t.dataset;
-    if (t.id === 'bftQ') { bft.q = t.value; bftRes(); }
+    if (t.id === 'bftQ') { bft.q = t.value; bftResSoon(); }
     else if (t.id === 'bftNote') { bft.note = t.value; bftChanged(); }
     else if (d.bq !== undefined) { const r = bft.righe[d.bq]; if (r && t.value.trim()) { r.q = bftNum(t.value); bftRowCalc(d.bq); bftChanged(); } }
     else if (d.bs !== undefined) { bftSetSc(Number(d.bs), t.value); bftRowCalc(d.bs); bftChanged(); }
@@ -3353,7 +3380,7 @@ function bftWire(ov){
   ov.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (bft.menuI >= 0) { const i = bft.menuI; bftMenuClose(); const b = document.querySelector(`#bftRows [data-bact="scdd"][data-i="${i}"]`); if (b) b.focus(); } else bftClose(); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.bft-r')) { e.preventDefault(); bftToggle(e.target.dataset.c); const n = document.querySelector(`#bftRes .bft-r[data-c="${CSS.escape(e.target.dataset.c)}"]`); if (n) n.focus(); return; }
-    if (e.key === 'Enter' && e.target.id === 'bftQ') { const f = document.querySelector('#bftRes .bft-r'); if (f) { e.preventDefault(); bftToggle(f.dataset.c); } return; }
+    if (e.key === 'Enter' && e.target.id === 'bftQ') { if (bftResRaf) bftRes(); const f = document.querySelector('#bftRes .bft-r'); if (f) { e.preventDefault(); bftToggle(f.dataset.c); } return; }
     if (bft.menuI >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const bs = [...document.querySelectorAll('#bftMenu button')], k = bs.indexOf(document.activeElement);
       e.preventDefault(); const n = bs[(k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]; if (n) n.focus(); }
   });
@@ -4214,6 +4241,7 @@ function artRow(a){
 }
 function refreshMagazzino(){
   if (bft.open && bft.idxSrc !== listArr) { bftPills(); bftRes(); }
+  if (!bft.open && canWrite && listArr.length && bft.idxSrc !== listArr) (window.requestIdleCallback || setTimeout)(() => { if (bft.idxSrc !== listArr) bftIndex(); });
   const ca = $('#magCntA'), cd = null, cl = $('#magCntL');
   const an = $('#abbNote'); if (an) { const n = daAbbinare().length;
     an.innerHTML = magFlt === 'abbinare' ? '<p class="muted" style="margin:10px 0 0">Codici sparati che non sono nel listino: aprili e abbinali all’articolo giusto (o scrivi tu la descrizione). Da lì in poi la pistola li riconosce.</p>'
