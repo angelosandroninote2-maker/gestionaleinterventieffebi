@@ -133,6 +133,14 @@ service cloud.firestore {
     match /tipi/{id}          { allow read, write: if isOffice(); }
     match /impostazioni/{id}  { allow read, write: if isOffice(); }
 
+    // Ordine ricambi BFT (popup del Magazzino): bozza, impostazioni e numeratore (ordineBft),
+    // storico degli ordini al fornitore (ordiniFornitore). Solo titolare e ufficio; dallo storico elimina solo il titolare.
+    match /ordineBft/{id} { allow read, write: if isOffice(); }
+    match /ordiniFornitore/{id} {
+      allow read, create, update: if isOffice();
+      allow delete: if isOwner();
+    }
+
     // Notifiche lette (centro notifiche): ognuno legge e scrive solo il proprio documento.
     match /notifLette/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;

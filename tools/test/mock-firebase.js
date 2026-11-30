@@ -24,6 +24,7 @@ export const orderBy = (f) => ({k: 'o', f}); export const limit = n => ({k: 'l',
 export const query = (c, ...a) => ({t: 'col', c: c.c, w: c.w.concat(a.filter(x => x.k === 'w')), m: c.m.concat(a.filter(x => x.k !== 'w'))});
 export const increment = n => ({__inc: n});
 export const serverTimestamp = () => ({__ts: 1});
+export const deleteField = () => ({__del: 1});
 export const Timestamp = {fromMillis: n => n};
 const test = (d, w) => { const v = d[w.f];
   switch (w.op) { case '==': return v === w.v; case '>': return v > w.v; case '>=': return v >= w.v; case '<': return v < w.v; case '<=': return v <= w.v; case 'in': return w.v.includes(v); case 'array-contains': return (v || []).includes(w.v); } return false; };
@@ -45,13 +46,16 @@ export const onSnapshot = (r, fn, err) => {
       if (s.last && !ch) return; s.last = sig; cnt(s.lastFired ? ch : res.length, 'snap ' + r.c + JSON.stringify(r.w)); s.lastFired = true; fn(snapQ(res)); } };
   s.fire = fire; M.subs.add(s); setTimeout(fire, 0); return () => M.subs.delete(s); };
 M.touch = () => M.subs.forEach(s => s.fire());
-const plain = x => x && typeof x === 'object' && !Array.isArray(x) && x.__inc === undefined && !x.__ts;
-const mrg = (cur, v, merge) => { const o = merge ? Object.assign({}, cur) : {}; Object.keys(v).forEach(f => { const x = v[f]; o[f] = x && x.__inc !== undefined ? (Number(cur[f]) || 0) + x.__inc : x && x.__ts ? Date.now() : merge && plain(x) ? mrg(plain(cur[f]) ? cur[f] : {}, x, true) : x; }); return o; };
+const plain = x => x && typeof x === 'object' && !Array.isArray(x) && x.__inc === undefined && !x.__ts && !x.__del;
+const mrg = (cur, v, merge) => { const o = merge ? Object.assign({}, cur) : {}; Object.keys(v).forEach(f => { const x = v[f]; if (x && x.__del) { delete o[f]; return; } o[f] = x && x.__inc !== undefined ? (Number(cur[f]) || 0) + x.__inc : x && x.__ts ? Date.now() : merge && plain(x) ? mrg(plain(cur[f]) ? cur[f] : {}, x, true) : x; }); return o; };
 const put = (k, v, merge) => { M.docs[k] = mrg(M.docs[k] || {}, v, merge); };
 const later = () => { setTimeout(M.touch, 0); return Promise.resolve(); };
 export const setDoc = (r, v, opt) => { put(r.c + '/' + r.id, v, opt && opt.merge); return later(); };
 export const updateDoc = (r, v) => { if ((M.deny || []).includes(r.c)) return Promise.reject({code: 'permission-denied'}); put(r.c + '/' + r.id, v, true); return later(); };
 export const deleteDoc = r => { delete M.docs[r.c + '/' + r.id]; return later(); };
 export const writeBatch = () => { const ops = []; return {set: (r, v) => ops.push(() => put(r.c + '/' + r.id, v)), update: (r, v) => ops.push(() => put(r.c + '/' + r.id, v, true)), delete: r => ops.push(() => delete M.docs[r.c + '/' + r.id]), commit: () => { ops.forEach(f => f()); return later(); }}; };
+// transazione: legge subito, scrive tutto alla fine
+export const runTransaction = async (db, fn) => { const ops = []; const tx = {get: r => { cnt(1, 'tx ' + r.c + '/' + r.id); return Promise.resolve(snapD(r)); }, set: (r, v, opt) => { ops.push(() => put(r.c + '/' + r.id, v, opt && opt.merge)); return tx; }, update: (r, v) => { ops.push(() => put(r.c + '/' + r.id, v, true)); return tx; }, delete: r => { ops.push(() => delete M.docs[r.c + '/' + r.id]); return tx; }};
+  if (M.txFail) throw {code: 'unavailable'}; const res = await fn(tx); ops.forEach(f => f()); later(); return res; };
 `;
 module.exports = {APP, AUTH, FS};
