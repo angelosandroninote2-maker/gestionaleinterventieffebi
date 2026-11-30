@@ -968,6 +968,10 @@ table.tbl{min-width:650px;border-collapse:separate;border-spacing:0;font-size:13
 .bft-hd{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);flex:none}
 .bft-hic{width:34px;height:34px;border-radius:9px;background:var(--brand);color:#fff;display:grid;place-items:center;flex:none}
 .bft-ht{flex:1;min-width:0}.bft-ht h2{font-size:17px;line-height:1.2}.bft-ht small{display:block;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bft-tipo{display:flex;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px;flex:none}
+.bft-tipo button{min-height:28px;padding:0 12px;border:0;border-radius:7px;background:transparent;color:var(--ink);font-weight:600;font-size:13.5px;cursor:pointer}
+.bft-tipo button[aria-pressed="true"]{background:var(--brand);color:#fff}
+.bft-win.prod .bft-tipo button[aria-pressed="true"],.bft-win.prod .bft-hic{background:#0f7a55}
 .bft-tabs{display:flex;gap:6px}
 .bft-tabs button{min-height:34px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font-weight:500;font-size:14px;cursor:pointer}
 .bft-tabs button[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface);font-weight:600}
@@ -1057,6 +1061,7 @@ table.tbl{min-width:650px;border-collapse:separate;border-spacing:0;font-size:13
   .bft-win{max-width:none;height:100dvh;border-radius:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
   .bft-hd{flex-wrap:wrap;padding:8px 10px}
   .bft-ht small{white-space:normal}
+  .bft-tipo{order:4;width:100%}.bft-tipo button{flex:1}
   .bft-tabs{order:5;width:100%}.bft-tabs button{flex:1}
   .bft-body{overflow:auto;display:block}
   .bft-cols{display:block}
@@ -2851,12 +2856,17 @@ const BFT_ALTRI = [['piva', 'P.IVA / Cod. fiscale', 'IT-00867710246'], ['tel', '
   ['altresp', 'Altre spese €', ''], ['bolli', 'Bolli €', ''], ['omaggio', 'Omaggio €', ''], ['um', 'U.M. righe', 'N.'], ['wa', 'WhatsApp BFT (numero)', '']];
 const BFT_DEF = Object.fromEntries(BFT_MAIN.concat(BFT_ALTRI).map(f => [f[0], f[2]]));
 const BFT_MAX = 80;
-const bft = {open: false, tab: 'nuovo', q: '', marca: 'BFT', fav: false,
+const bft = {open: false, tab: 'nuovo', tipo: 'ricambi', q: '', marca: 'BFT', fav: false,
   righe: [], note: '', num: '', data: '', ordId: '', t: 0,
   cfg: {dd: {}, sconti: {}, pref: {}, emailA: ''}, cont: {}, ordini: [], ordLoaded: false,
   unsub: [], unsubOrd: null, saveT: 0, cfgT: 0, cfgPend: null, menuI: -1,
   mailOpen: false, mail: null, armed: '', armT: 0, busy: false, idx: null, idxSrc: null, ddOpen: false};
-const bftRef = n => fb.doc(fb.db, 'ordineBft', n);
+/* Ricambi e Prodotti sono separati (come nella vecchia app): bozza, dati documento, sconti, preferiti e numerazione propri.
+   I ricambi usano i documenti storici (bozza, impostazioni, contatore); i prodotti gli stessi nomi con "-prodotti". */
+const BFT_TIPI = {ricambi: {nome: 'ricambi', uno: 'ricambio'}, prodotti: {nome: 'prodotti', uno: 'prodotto'}};
+const bftT = t => (t || bft.tipo) === 'prodotti' ? 'prodotti' : 'ricambi';
+const bftRef = n => fb.doc(fb.db, 'ordineBft', bftT() === 'ricambi' ? n : n + '-prodotti');
+const BFT_TIPO_KEY = 'effebi.bftTipo';
 const bftErr = e => { logErr('Ordine BFT: ' + ((e && (e.code || e.message)) || e), 'salvataggio'); toast(e && e.code === 'permission-denied' ? 'Permesso negato: vanno aggiornate le regole dell’archivio (Ordine BFT).' : 'Ordine BFT: salvataggio non riuscito.'); };
 /* numeri scritti all'italiana: "1.234,56" = 1234.56; "12,5" = 12.5; "1.234" = 1234 */
 function bftNum(v){
@@ -2886,10 +2896,10 @@ const bftDmy = isoD => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoD || '');
 const bftDataIso = () => /^\d{4}-\d{2}-\d{2}$/.test(bft.data || '') ? bft.data : todayISO();
 const bftAnno = () => Number(bftDataIso().slice(0, 4));
 const bftNumShow = () => bft.num ? String(bft.num) : String((Number(bft.cont[bftAnno()]) || 0) + 1);
-const bftPdfName = (num, anno, dataIso) => 'Ordine ricambi BFT n.' + num + '-' + anno + ' ' + bftDmy(dataIso).replace(/\//g, '-') + '.pdf';
-function bftMsg(righe, note, num, anno, dataIso){
+const bftPdfName = (num, anno, dataIso, tipo) => 'Ordine ' + bftT(tipo) + ' BFT n.' + num + '-' + anno + ' ' + bftDmy(dataIso).replace(/\//g, '-') + '.pdf';
+function bftMsg(righe, note, num, anno, dataIso, tipo){
   const l = righe.map(r => '• ' + bftQf(r.q) + ' x ' + r.c + (r.d ? ' – ' + r.d : ''));
-  return '*Ordine ricambi BFT n. ' + num + '/' + anno + '* (' + bftDmy(dataIso) + ')\n\n' + l.join('\n') + (String(note || '').trim() ? '\n\nNote: ' + String(note).trim() : '');
+  return '*Ordine ' + bftT(tipo) + ' BFT n. ' + num + '/' + anno + '* (' + bftDmy(dataIso) + ')\n\n' + l.join('\n') + (String(note || '').trim() ? '\n\nNote: ' + String(note).trim() : '');
 }
 const bftWaTel = () => { let n = String(bftDD().wa || '').replace(/\D/g, '').replace(/^00/, ''); if (n.length === 10 && n[0] === '3') n = '39' + n; return n; };
 
@@ -2899,11 +2909,13 @@ function bftOpen(){
   if (!usingDb || !fb) { toast('L’ordine BFT richiede la connessione all’archivio.'); return; }
   ensureMagData();
   bft.open = true; bft.tab = 'nuovo'; bft.mailOpen = false; bft.menuI = -1;
+  try { const t = localStorage.getItem(BFT_TIPO_KEY); if (t && t !== bft.tipo) { bftReset(); bft.tipo = bftT(t); } } catch(e){}
   let ov = $('#bftOv');
   if (!ov) { ov = document.createElement('div'); ov.id = 'bftOv'; ov.className = 'bft-ov'; document.body.appendChild(ov); bftWire(ov); }
   ov.hidden = false;
   ov.innerHTML = `<div class="bft-win" role="dialog" aria-modal="true" aria-labelledby="bftTitle">
-    <header class="bft-hd"><span class="bft-hic">${ic('cart', 19)}</span><div class="bft-ht"><h2 id="bftTitle">Ordine ricambi BFT</h2><small id="bftSub"></small></div>
+    <header class="bft-hd"><span class="bft-hic">${ic('cart', 19)}</span><div class="bft-ht"><h2 id="bftTitle">Ordine ${bftT()} BFT</h2><small id="bftSub"></small></div>
+      <div class="bft-tipo" role="group" aria-label="Ricambi o prodotti"><button data-bact="tipo" data-v="ricambi">Ricambi</button><button data-bact="tipo" data-v="prodotti">Prodotti</button></div>
       <div class="bft-tabs" role="tablist"><button role="tab" data-bact="tab" data-tab="nuovo">Nuovo ordine</button><button role="tab" data-bact="tab" data-tab="storico">Storico ordini</button></div>
       <button class="bft-x" data-bact="close" aria-label="Chiudi" title="Chiudi (Esc)">${ic('x', 18)}</button></header>
     <div class="bft-body" id="bftBody"></div></div>`;
@@ -2944,16 +2956,19 @@ function bftClose(){
 function bftShow(){
   const ov = $('#bftOv'); if (!ov) return;
   ov.querySelectorAll('[data-bact="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === bft.tab)));
+  ov.querySelectorAll('[data-bact="tipo"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === bftT())));
+  ov.querySelector('.bft-win').classList.toggle('prod', bftT() === 'prodotti');
+  const tt = $('#bftTitle'); if (tt) tt.textContent = 'Ordine ' + bftT() + ' BFT';
   bftMenuClose(); bftHead();
   const body = $('#bftBody');
   if (bft.tab === 'storico') {
     body.innerHTML = '<div class="bft-sto" id="bftSto"></div>';
-    if (!bft.unsubOrd) bft.unsubOrd = fb.onSnapshot(fb.query(fb.collection(fb.db, 'ordiniFornitore'), fb.orderBy('t', 'desc'), fb.limit(50)), s => {
-      bft.ordini = s.docs.map(d => Object.assign({id: d.id}, d.data())); bft.ordLoaded = true; bftSto(); }, fbSnapErr);
+    if (!bft.unsubOrd) bft.unsubOrd = fb.onSnapshot(fb.query(fb.collection(fb.db, 'ordiniFornitore'), fb.orderBy('t', 'desc'), fb.limit(100)), s => {
+      bft.ordiniTutti = s.docs.map(d => Object.assign({id: d.id}, d.data())); bft.ordLoaded = true; bftSto(); }, fbSnapErr);
     bftSto(); return;
   }
   body.innerHTML = `<div class="bft-cols">
-    <aside class="bft-cat"><input type="search" id="bftQ" placeholder="Cerca nel catalogo Somfy/BFT" aria-label="Cerca nel catalogo Somfy/BFT (codice o descrizione)" autocomplete="off" value="${esc(bft.q)}">
+    <aside class="bft-cat"><input type="search" id="bftQ" placeholder="Cerca nei ${bftT()} Somfy/BFT" aria-label="Cerca nel listino ${bftT()} Somfy/BFT (codice o descrizione)" autocomplete="off" value="${esc(bft.q)}">
       <div class="bft-pills" id="bftPills"></div><div class="bft-res" id="bftRes"></div></aside>
     <section class="bft-ord"><h3 id="bftN"></h3>
       <div class="bft-tw"><table class="bft-tb"><thead><tr><th>Articolo</th><th>Quantità</th><th class="n">Listino €</th><th>Sconto</th><th class="n">Netto cad. €</th><th class="n">Totale</th><th></th></tr></thead><tbody id="bftRows"></tbody></table></div>
@@ -2998,7 +3013,18 @@ function bftRemoteRefresh(){
 function bftKill(){   // uscita dall'account: chiude senza salvare (i permessi non ci sono più)
   clearTimeout(bft.saveT); clearTimeout(bft.cfgT); bft.saveT = 0; bft.cfgT = 0; bft.cfgPend = null;
   if (bft.open) bftClose();
-  bft.righe = []; bft.note = ''; bft.num = ''; bft.data = ''; bft.ordId = ''; bft.t = 0; bft.cfg = {dd: {}, sconti: {}, pref: {}, emailA: ''}; bft.cont = {}; bft.ordini = []; bft.mail = null;
+  bftReset(); bft.ordini = []; bft.ordiniTutti = [];
+}
+/* dati del tipo in uso (ricambi o prodotti) azzerati: si ricaricano dai documenti del nuovo tipo */
+function bftReset(){
+  bft.righe = []; bft.note = ''; bft.num = ''; bft.data = ''; bft.ordId = ''; bft.t = 0; bft.cfg = {dd: {}, sconti: {}, pref: {}, emailA: ''}; bft.cont = {}; bft.mail = null; bft.mailOpen = false;
+}
+function bftSetTipo(t){
+  t = bftT(t); if (t === bft.tipo) return;
+  bftFlush(); bftCfgFlush(); bftMenuClose();
+  bftUnsub(); bftReset(); bft.tipo = t; bft.q = ''; bft.armed = '';
+  try { localStorage.setItem(BFT_TIPO_KEY, t); } catch(e){}
+  bftSubs(); bftShow();
 }
 
 /* ---- catalogo ---- */
@@ -3008,7 +3034,7 @@ function bftIndex(){
 }
 function bftPills(){
   const p = $('#bftPills'); if (!p) return;
-  const hasSomfy = listArr.some(L => L.m === 'Somfy');
+  const hasSomfy = listArr.some(L => L.m === 'Somfy' && (L.f || 'prodotti') === bftT());
   if (!hasSomfy && bft.marca === 'Somfy') bft.marca = 'BFT';
   const pill = (act, val, label, on) => `<button class="bft-pill" data-bact="${act}" data-v="${val}" aria-pressed="${on}">${label}</button>`;
   // «Sotto scorta» non c'è: il magazzino non ha la scorta minima
@@ -3021,13 +3047,14 @@ function bftRes(){
   const out = []; let tot = 0;
   for (let i = 0; i < listArr.length; i++) {
     const L = listArr[i];
+    if ((L.f || 'prodotti') !== bftT()) continue;
     if (bft.marca && L.m !== bft.marca) continue;
     if ((bft.fav || !words.length) && !pref[L.c]) continue;
     if (words.length && !words.every(w => idx[i].includes(w))) continue;
     tot++; if (out.length < BFT_MAX) out.push(L);
   }
   if (!out.length) {
-    box.innerHTML = `<p class="bft-hint">${words.length ? 'Nessun articolo trovato.' : bft.fav ? 'Nessun preferito: tocca la ☆ accanto a un articolo per aggiungerlo.' : 'Scrivi un codice o una descrizione per cercare tra ' + listArr.length + ' articoli (più parole = devono esserci tutte). Con la ☆ fissi qui quelli che usi spesso.'}</p>`;
+    box.innerHTML = `<p class="bft-hint">${words.length ? 'Nessun articolo trovato.' : bft.fav ? 'Nessun preferito: tocca la ☆ accanto a un articolo per aggiungerlo.' : 'Scrivi un codice o una descrizione per cercare tra ' + listArr.filter(L => (L.f || 'prodotti') === bftT()).length + ' ' + bftT() + ' (più parole = devono esserci tutte). Con la ☆ fissi qui quelli che usi spesso.'}</p>`;
     return;
   }
   box.innerHTML = out.map(L => { const on = inOrd.has(L.c), f = !!pref[L.c];
@@ -3139,13 +3166,13 @@ async function bftRegistra(){
   bft.num = String(num);
   const righe = bft.righe.map(r => ({c: r.c, d: r.d || '', p: r.p === undefined ? null : r.p, q: bftNum(r.q), sc: r.sc || ''}));
   const C = bftCalc(righe, D);
-  const o = {id: bft.ordId, fornitore: 'BFT', num, anno, data: dataIso, t: bft.t, da: chiSono(), righe, note: bft.note || '', dd: D, n: righe.length, imponibile: C.imp, totale: C.tot, agg: fb.serverTimestamp()};
+  const o = {id: bft.ordId, fornitore: 'BFT', tipo: bftT(), num, anno, data: dataIso, t: bft.t, da: chiSono(), righe, note: bft.note || '', dd: D, n: righe.length, imponibile: C.imp, totale: C.tot, agg: fb.serverTimestamp()};
   fb.setDoc(fb.doc(fb.db, 'ordiniFornitore', bft.ordId), o).catch(bftErr);
   bft.saveT = bft.saveT || 1; bftFlush();
   bftFillDD(); bftHead();
   return o;
 }
-function bftPdfBytes(o){ return buildBftPdf(o.righe, o.note, o.dd, o.num, o.anno, o.data); }
+function bftPdfBytes(o){ return buildBftPdf(o.righe, o.note, o.dd, o.num, o.anno, o.data, o.tipo); }
 async function bftBusy(btn, fn){
   if (bft.busy) return; bft.busy = true; if (btn) btn.disabled = true;
   try { await fn(); } catch(e) { bftErr(e); } finally { bft.busy = false; if (btn) btn.disabled = false; }
@@ -3153,18 +3180,18 @@ async function bftBusy(btn, fn){
 async function bftPdf(){
   const o = await bftRegistra(); if (!o) return;
   await bftLogo();
-  await saveFile(bftPdfName(o.num, o.anno, o.data), bftPdfBytes(o), 'application/pdf');
+  await saveFile(bftPdfName(o.num, o.anno, o.data, o.tipo), bftPdfBytes(o), 'application/pdf');
   toast('PDF dell’ordine n. ' + o.num + '/' + o.anno + ' pronto.');
 }
 async function bftWa(){
   const w = window.open('', '_blank');               // aperta subito (al tocco), altrimenti il telefono la blocca
   const o = await bftRegistra(); if (!o) { if (w) w.close(); return; }
-  const url = 'https://wa.me/' + bftWaTel() + '?text=' + encodeURIComponent(bftMsg(o.righe, o.note, o.num, o.anno, o.data));
+  const url = 'https://wa.me/' + bftWaTel() + '?text=' + encodeURIComponent(bftMsg(o.righe, o.note, o.num, o.anno, o.data, o.tipo));
   if (w) w.location.href = url; else location.href = url;
 }
 async function bftCopy(){
   if (!bft.righe.length) { toast('L’ordine è vuoto.'); return; }
-  const t = bftMsg(bft.righe, bft.note, bftNumShow(), bftAnno(), bftDataIso());
+  const t = bftMsg(bft.righe, bft.note, bftNumShow(), bftAnno(), bftDataIso(), bftT());
   try { await navigator.clipboard.writeText(t); toast('Testo copiato.'); }
   catch(e) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); toast('Testo copiato.'); } catch(x) { toast('Copia non riuscita.'); } a.remove(); }
 }
@@ -3179,8 +3206,8 @@ async function bftSvuota(btn){
 /* ---- email: riquadro, file .eml per Outlook (PC) o condivisione di sistema (telefono) ---- */
 function bftMailDefaults(){
   const num = bftNumShow(), anno = bftAnno(), n = bft.righe.length;
-  return {subj: 'Ordine ricambi n. ' + num + '/' + anno + ' – Effebi (cod. cliente ' + (bftDD().cc || 'F00022') + ')',
-    body: 'Buongiorno,\n\nin allegato inviamo l\'ordine ricambi n. ' + num + ' del ' + bftDmy(bftDataIso()) + ' (' + (n === 1 ? '1 articolo' : n + ' articoli') + ').\nVi chiediamo cortesemente conferma d\'ordine e data di evasione prevista.\n\nCordiali saluti\n\nEffebi – Di Fares & C. s.r.l.\nVia I° Maggio, 12-14-16 – 63076 Monteprandone (AP)\nTel. 0735 701145 – info@effebiautomazioni.it'};
+  return {subj: 'Ordine ' + bftT() + ' n. ' + num + '/' + anno + ' – Effebi (cod. cliente ' + (bftDD().cc || 'F00022') + ')',
+    body: 'Buongiorno,\n\nin allegato inviamo l\'ordine ' + bftT() + ' n. ' + num + ' del ' + bftDmy(bftDataIso()) + ' (' + (n === 1 ? '1 articolo' : n + ' articoli') + ').\nVi chiediamo cortesemente conferma d\'ordine e data di evasione prevista.\n\nCordiali saluti\n\nEffebi – Di Fares & C. s.r.l.\nVia I° Maggio, 12-14-16 – 63076 Monteprandone (AP)\nTel. 0735 701145 – info@effebiautomazioni.it'};
 }
 function bftMailRender(soft){
   const box = $('#bftMail'), btn = document.querySelector('#bftOv [data-bact="mail"]'); if (!box) return;
@@ -3236,14 +3263,14 @@ async function bftMailSend(){
   bftMailRender(true);
   const subj = bft.mail.subj, body = bft.mail.body;
   await bftLogo();
-  const name = bftPdfName(o.num, o.anno, o.data), bytes = bftPdfBytes(o);
+  const name = bftPdfName(o.num, o.anno, o.data, o.tipo), bytes = bftPdfBytes(o);
   if (phone) {
     const f = new File([bytes], name, {type: 'application/pdf'});
     try { await navigator.share({files: [f], title: subj, text: body}); }
     catch(e) { if (e && e.name === 'NotAllowedError') toast('Ordine salvato: tocca di nuovo «Condividi email».'); else if (e && e.name !== 'AbortError') toast('Condivisione non riuscita.'); }
     return;
   }
-  await saveFile('Ordine BFT n.' + o.num + '-' + o.anno + '.eml', bftEml(to, subj, body, name, bytes), 'message/rfc822');
+  await saveFile('Ordine ' + bftT(o.tipo) + ' BFT n.' + o.num + '-' + o.anno + '.eml', bftEml(to, subj, body, name, bytes), 'message/rfc822');
   toast('File .eml scaricato: aprilo con un doppio clic, si apre in Outlook con il PDF allegato.');
 }
 
@@ -3251,8 +3278,9 @@ async function bftMailSend(){
 function bftSto(){
   const box = $('#bftSto'); if (!box) return;
   if (!bft.ordLoaded) { box.innerHTML = '<p class="bft-hint">Carico lo storico…</p>'; return; }
-  if (!bft.ordini.length) { box.innerHTML = '<p class="bft-hint">Nessun ordine salvato. Un ordine compare qui quando premi PDF, Email o WhatsApp.</p>'; return; }
-  box.innerHTML = '<p class="bft-hint" style="padding-top:0">Ultimi 50 ordini. Solo consultazione: la merce arrivata si carica da «Carico merci».</p>' + bft.ordini.map(o => {
+  bft.ordini = (bft.ordiniTutti || []).filter(o => bftT(o.tipo) === bftT()).slice(0, 50);
+  if (!bft.ordini.length) { box.innerHTML = '<p class="bft-hint">Nessun ordine ' + bftT() + ' salvato. Un ordine compare qui quando premi PDF, Email o WhatsApp.</p>'; return; }
+  box.innerHTML = '<p class="bft-hint" style="padding-top:0">Ultimi 50 ordini ' + bftT() + '. Solo consultazione: la merce arrivata si carica da «Carico merci».</p>' + bft.ordini.map(o => {
     const chi = String(o.da || '').split('@')[0] || '—', arm = bft.armed === 'del:' + o.id;
     return `<div class="bft-or"><div class="i"><b>Ordine n. ${esc(o.num)}/${esc(o.anno)} · ${esc(bftDmy(o.data))}</b><small>${esc(chi)} · ${o.n === 1 ? '1 articolo' : esc(o.n) + ' articoli'}</small></div>
       <span class="v">${esc(fmtNum(o.totale))} €</span><button class="bft-b red" data-bact="opdf" data-id="${esc(o.id)}">${ic('download', 15)}PDF</button>
@@ -3261,7 +3289,7 @@ function bftSto(){
 async function bftOrdPdf(id){
   const o = bft.ordini.find(x => x.id === id); if (!o) return;
   await bftLogo();
-  await saveFile(bftPdfName(o.num, o.anno, o.data), bftPdfBytes(o), 'application/pdf');
+  await saveFile(bftPdfName(o.num, o.anno, o.data, o.tipo), bftPdfBytes(o), 'application/pdf');
 }
 function bftOrdDel(id){
   if (role !== 'titolare') return;
@@ -3281,6 +3309,7 @@ function bftWire(ov){
     const a = t.dataset.bact, i = Number(t.dataset.i);
     if (a === 'close') bftClose();
     else if (a === 'tab') { bftFlush(); bft.tab = t.dataset.tab; bftShow(); }
+    else if (a === 'tipo') bftSetTipo(t.dataset.v);
     else if (a === 'marca') { bft.marca = bft.marca === t.dataset.v ? '' : t.dataset.v; bftPills(); bftRes(); }
     else if (a === 'fav') { bft.fav = !bft.fav; bftPills(); bftRes(); }
     else if (a === 'star') { e.stopPropagation(); bftStar(t.dataset.c); }
@@ -3350,7 +3379,7 @@ async function bftLogo(){   // il generatore PDF accetta solo JPEG: il logo PNG 
   } catch(e) { BFT_LOGO = false; }
   return BFT_LOGO;
 }
-function buildBftPdf(righe, note, D0, num, anno, dataIso){
+function buildBftPdf(righe, note, D0, num, anno, dataIso, tipo){
   const D = Object.assign({}, BFT_DEF, D0 || {}), C = bftCalc(righe, D);
   const doc = pdfBuilder(), K = 72 / 25.4, GR = [0.35, 0.35, 0.35], FILL = [0.925, 0.925, 0.925], LN = [0.27, 0.27, 0.27];
   const L = 10, R = 200, TOP = 100, BOT = 232, X = [10, 35, 97, 107, 121, 140, 164, 186, 200];
@@ -3400,7 +3429,7 @@ function buildBftPdf(righe, note, D0, num, anno, dataIso){
     box(10, 281, 190, 11); lab('Annotazioni e variazioni', 11, 283.6);
     if (last && note && String(note).trim()) pdfWrap(String(note).trim(), 186 * K, 8, false).slice(0, 2).forEach((s, k) => tx(12, 287.4 + k * 3.4, s, 8));
   });
-  return doc.build('Ordine ricambi BFT n. ' + num + '/' + anno);
+  return doc.build('Ordine ' + bftT(tipo) + ' BFT n. ' + num + '/' + anno);
 }
 
 /* ---------- Anagrafica clienti (privati e aziende) ---------- */

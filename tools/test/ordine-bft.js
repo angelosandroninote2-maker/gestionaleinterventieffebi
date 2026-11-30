@@ -15,6 +15,10 @@ for (let i = 0; i < 5; i++) items.push({c: '9' + (1000 + i), d: 'Telecomando Som
 items.push({c: 'P26999', d: 'Ricambio senza prezzo', p: null, m: 'BFT'});
 D['listino/ricambi-1'] = {id: 'ricambi-1', fonte: 'ricambi', parte: 1, items};
 D['listino/info-ricambi'] = {id: 'info-ricambi', fonte: 'ricambi', info: true, n: items.length};
+// listino finto dei prodotti (separato dai ricambi)
+const prod = [{c: 'D111904', d: 'DEIMOS ULTRA BT A 600 motoriduttore', p: 342, m: 'BFT'}, {c: 'P111001', d: 'Fotocellule THEA coppia', p: 89, m: 'BFT'}, {c: '1841234', d: 'Motore Somfy IXENGO', p: 410, m: 'Somfy'}];
+D['listino/prodotti-1'] = {id: 'prodotti-1', fonte: 'prodotti', parte: 1, items: prod};
+D['listino/info-prodotti'] = {id: 'info-prodotti', fonte: 'prodotti', info: true, n: prod.length};
 D['ordineBft/contatore'] = {anni: {[new Date().getFullYear()]: 13}};
 let CH = null, seq = 0; const pend = new Map();
 const send = (method, params = {}) => new Promise(res => { const id = ++seq; pend.set(id, res); CH.send(JSON.stringify({id, method, params})); });
@@ -133,7 +137,7 @@ const shot = async (file, wd, ht, mobile) => { await send('Emulation.setDeviceMe
   await ev$(`(()=>{const a=document.getElementById('bftMa');a.value='ordini@bft.example';a.dispatchEvent(new Event('input',{bubbles:true}))})()`);
   await ev$(`document.querySelector('#bftOv [data-bact="eml"]').click()`); await w(1500);
   const eml = await ev$(`(()=>{const s=__saved.find(x=>/\\.eml$/.test(x.n));return s?{n:s.n,d:s.d,m:s.m}:null})()`);
-  ok('file .eml scaricato', eml && eml.n === 'Ordine BFT n.14-' + y + '.eml', eml && eml.n);
+  ok('file .eml scaricato', eml && eml.n === 'Ordine ricambi BFT n.14-' + y + '.eml', eml && eml.n);
   if (eml) {
     const t = eml.d;
     ok('.eml: tutte le righe con CRLF', !/[^\r]\n/.test(t));
@@ -179,6 +183,33 @@ const shot = async (file, wd, ht, mobile) => { await send('Emulation.setDeviceMe
   // bozza condivisa: modifica "da un altro utente"
   await ev$(`__mock.docs['ordineBft/bozza']={righe:[{c:'P26010',d:'Da altro PC',p:25,q:2,sc:'10'}],note:'',num:'',data:'',ordId:'',t:0};__mock.touch()`); await w(400);
   ok('bozza aggiornata in tempo reale', await ev$(`document.querySelectorAll('#bftRows tr[data-i]').length===1 && document.querySelector('#bftRows').innerText.includes('Da altro PC')`));
+  // Ricambi / Prodotti separati
+  ok('selettore Ricambi attivo', await ev$(`document.querySelector('#bftOv [data-bact="tipo"][data-v="ricambi"]').getAttribute('aria-pressed')==='true'`));
+  await ev$(`document.querySelector('#bftOv [data-bact="tipo"][data-v="prodotti"]').click()`); await w(600);
+  ok('prodotti: titolo e numerazione propria (n. 1)', await ev$(`document.getElementById('bftTitle').textContent==='Ordine prodotti BFT'`) && /Ordine n\. 1\//.test(await ev$(`document.getElementById('bftSub').textContent`)));
+  ok('prodotti: ordine vuoto (bozza separata)', await ev$(`document.querySelectorAll('#bftRows tr[data-i]').length===0`));
+  ok('prodotti: catalogo solo prodotti', (await type('deimos')) === 1 && (await type('P26003')) === 0);
+  await type('D111904'); await ev$(`document.querySelector('#bftRes .bft-r').click()`); await w(100);
+  await setIn('#bftRows [data-bs="0"]', '50'); await w(50);
+  ok('prodotti: netto 171,00', await ev$(`document.querySelector('#bftRows [data-net="0"]').textContent==='171,00'`));
+  await ev$(`document.getElementById('bftDdet').open=true`); await w(50);
+  ok('prodotti: dati documento separati (vettore vuoto)', await ev$(`document.querySelector('#bftOv [data-bdd="vettore"]').value===''`));
+  await setIn('#bftOv [data-bdd="vettore"]', 'SDA'); await w(1300);
+  ok('prodotti: salvati in bozza-prodotti e impostazioni-prodotti', await ev$(`__mock.docs['ordineBft/bozza-prodotti'].righe[0].c==='D111904' && __mock.docs['ordineBft/impostazioni-prodotti'].dd.vettore==='SDA' && __mock.docs['ordineBft/impostazioni'].dd.vettore==='BRT' && __mock.docs['ordineBft/bozza'].righe[0].c==='P26010'`));
+  const nP = await ev$(`__saved.length`);
+  await ev$(`document.querySelector('#bftOv [data-bact="pdf"]').click()`); await w(1500);
+  const pp = await ev$(`(()=>{const s=__saved[${nP}];return s?{n:s.n,d:s.d}:null})()`);
+  ok('prodotti: PDF «Ordine prodotti BFT n.1»', pp && pp.n === 'Ordine prodotti BFT n.1-' + y + ' ' + oggi + '.pdf' && pp.d.startsWith('%PDF'), pp && pp.n);
+  ok('prodotti: contatore proprio e ordine con tipo', await ev$(`__mock.docs['ordineBft/contatore-prodotti'].anni[${y}]===1 && Object.keys(__mock.docs).some(k=>k.startsWith('ordiniFornitore/')&&__mock.docs[k].tipo==='prodotti'&&__mock.docs[k].num===1)`));
+  await ev$(`document.querySelector('#bftOv [data-bact="tab"][data-tab="storico"]').click()`); await w(500);
+  const stoP = await ev$(`document.getElementById('bftSto').innerText`);
+  ok('prodotti: storico solo prodotti', new RegExp('Ordine n\\. 1/' + y).test(stoP) && !/Ordine n\. 14\//.test(stoP), stoP.slice(0, 200));
+  await ev$(`document.querySelector('#bftOv [data-bact="tab"][data-tab="nuovo"]').click()`); await w(200);
+  await ev$(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await w(200);
+  await ev$(`document.getElementById('bftOpenBtn').click()`); await w(700);
+  ok('riaperto: ricorda Prodotti', await ev$(`document.getElementById('bftTitle').textContent==='Ordine prodotti BFT' && document.querySelectorAll('#bftRows tr[data-i]').length===1`));
+  await ev$(`document.querySelector('#bftOv [data-bact="tipo"][data-v="ricambi"]').click()`); await w(600);
+  ok('di nuovo Ricambi: bozza ricambi e numero 15', await ev$(`document.querySelector('#bftRows').innerText.includes('Da altro PC')`) && /Ordine n\. 15\//.test(await ev$(`document.getElementById('bftSub').textContent`)));
   // telefono
   await ev$(`document.getElementById('bftDdet').open=false`);
   await shot('popup-telefono.png', 390, 844, true);
