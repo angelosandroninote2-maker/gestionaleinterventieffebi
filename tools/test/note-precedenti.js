@@ -1,4 +1,4 @@
-const puppeteer=require('puppeteer'); const {APP,AUTH,FS}=require('./mock-firebase.js');
+const puppeteer=require('./cdp.js'); /* senza puppeteer: Chrome pilotato direttamente */ const {APP,AUTH,FS}=require('./mock-firebase.js');
 const w=ms=>new Promise(r=>setTimeout(r,ms)); const ok=(n,c)=>console.log(c?'PASS':'FAIL',n);
 const pad=n=>String(n).padStart(2,'0'); const day=k=>{const d=new Date(Date.now()-k*864e5);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
 const D={'utenti/u1':{email:'t@esempio.it',ruolo:'titolare'},'lavoratori/w1':{id:'w1',nome:'Mario Rossi',attivo:true,colore:0},'impostazioni/azienda':{id:'azienda',ragione:'Effebi'},
@@ -29,5 +29,5 @@ const D={'utenti/u1':{email:'t@esempio.it',ruolo:'titolare'},'lavoratori/w1':{id
  await p.evaluate(()=>{const e=[...document.querySelectorAll('[data-act="job-pdf"],[data-act="pdf-job"]')][0]; e&&e.click();}); await w(1500);
  const pdf2=await p.evaluate(async()=>{const bl=__blobs.filter(x=>/pdf/.test(x.type)); return bl.length? await bl[bl.length-1].text():'';});
  ok('PDF del giorno dopo con le note precedenti', /Note dei giorni precedenti/.test(pdf2) || /giorni precedenti/.test(pdf2));
- await p.screenshot({path:'/home/claude/t/np.png'});
- console.log('errori',errs); await b.close();})();
+ if(process.env.OUT) await p.screenshot({path:require('path').join(process.env.OUT,'note-precedenti.png')});
+ ok('nessun errore JavaScript', !errs.length); console.log('errori',errs); await b.close(); process.exit(0);})().catch(e=>{console.error(e);process.exit(1);});

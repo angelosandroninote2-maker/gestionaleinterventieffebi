@@ -50,4 +50,4 @@ Questo file sostituisce la vecchia conversazione con Claude. Contiene solo fatti
 ## Test
 - `tools/test/mock-firebase.js`: finto SDK Firebase (app, auth, firestore) con contatore letture `__mock.reads`. Si serve intercettando con puppeteer le richieste che contengono `firebase-app.js`, `firebase-auth.js`, `firebase-firestore.js`.
 - Esempi: `letture.js` (conta letture apertura/riapertura), `note-precedenti.js`, `sposta-data.js`.
-- Uso: `npm i puppeteer`, poi in una cartella `python -m http.server 8080` dalla radice del repo e `node tools/test/letture.js http://localhost:8080/index.html`. Impostare la variabile CHROME se serve un Chrome specifico. Nei test disattivare il service worker (`setBypassServiceWorker(true)`).
+- Uso (dal 01/12, niente puppeteer): `tools/test/cdp.js` pilota Chrome direttamente; `python -m http.server 8080` dalla radice del repo e `node tools/test/<test>.js http://localhost:8080/index.html` (variabile CHROME se serve). Prima del 01/12 `letture.js`, `note-precedenti.js` e `sposta-data.js` richiedevano puppeteer e nelle verifiche di v26–v28 non erano partiti (riportato per errore come superati); dal v29 girano tutti e passano.

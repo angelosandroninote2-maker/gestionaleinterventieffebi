@@ -1,4 +1,4 @@
-const puppeteer=require('puppeteer'); const {APP,AUTH,FS}=require('./mock-firebase.js');
+const puppeteer=require('./cdp.js'); /* senza puppeteer: Chrome pilotato direttamente */ const {APP,AUTH,FS}=require('./mock-firebase.js');
 const w=ms=>new Promise(r=>setTimeout(r,ms)); const url=process.argv[2]; const NC=+(process.argv[3]||5000);
 const pad=n=>String(n).padStart(2,'0'); const day=k=>{const d=new Date(Date.now()-k*864e5);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
 const D={'utenti/u1':{email:'t@esempio.it',ruolo:'titolare'},'lavoratori/w1':{id:'w1',nome:'Mario Rossi',attivo:true,colore:0},'impostazioni/azienda':{id:'azienda',ragione:'Effebi'}};
@@ -33,4 +33,5 @@ for(let i=0;i<3000;i++){const k=i%400; D['interventi/j'+i]={id:'j'+i,data:day(k)
  await setq('Nuovissimo'); const r2=await has('Nuovissimo');
  await setq('Cognome7'); const r3=await p.evaluate(()=>[...document.querySelectorAll('#app *')].some(e=>e.childElementCount===0 && /Cognome7$|Nome7 Cognome7\b/.test(e.textContent.trim()) ));
  console.log('3a apertura dopo modifiche altrove: letture',c0,'| modificato visto',r1,'| nuovo visto',r2,'| eliminato ancora presente',r3);
- console.log('errori',errs.slice(0,5)); await b.close();})();
+ console.log(r1&&r2&&!r3&&!errs.length?'PASS copia locale clienti (modificato e nuovo visti, eliminato tolto)':'FAIL copia locale clienti');
+ console.log('errori',errs.slice(0,5)); await b.close(); process.exit(0);})().catch(e=>{console.error(e);process.exit(1);});

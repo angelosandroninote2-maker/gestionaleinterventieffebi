@@ -1,4 +1,4 @@
-const puppeteer=require('puppeteer'); const {APP,AUTH,FS}=require('./mock-firebase.js');
+const puppeteer=require('./cdp.js'); /* senza puppeteer: Chrome pilotato direttamente */ const {APP,AUTH,FS}=require('./mock-firebase.js');
 const w=ms=>new Promise(r=>setTimeout(r,ms));
 const pad=n=>String(n).padStart(2,'0'); const day=k=>{const d=new Date(Date.now()-k*864e5);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
 const D={'utenti/u1':{email:'t@esempio.it',ruolo:'titolare'},'lavoratori/w1':{id:'w1',nome:'Mario Rossi',attivo:true,colore:0},
@@ -11,4 +11,8 @@ const D={'utenti/u1':{email:'t@esempio.it',ruolo:'titolare'},'lavoratori/w1':{id
  await p.goto((process.argv[2]||'http://localhost:8080/index.html')); await w(2500);
  await p.evaluate(()=>{const e=document.createElement('button'); e.dataset.act='edit-job'; e.dataset.id='j1'; document.body.appendChild(e); e.click();}); await w(700);
  await p.evaluate(d=>{const i=document.querySelector('#jobForm [name=data]'); i.value=d; document.querySelector('#jobForm').requestSubmit();},day(-1)); await w(800);
- console.log(JSON.stringify(await p.evaluate(()=>__mock.docs['interventi/j1']))); console.log('errori',errs); await b.close();})();
+ const j=await p.evaluate(()=>__mock.docs['interventi/j1']); console.log(JSON.stringify(j));
+ const ok=(n,c)=>console.log(c?'PASS':'FAIL',n);
+ ok('data spostata al giorno nuovo', j.data===day(-1));
+ ok('note del lavoratore portate in notePrec', /Suonato due volte/.test(j.notePrec||'') && /Cliente assente/.test(j.notePrec||''));
+ ok('nessun errore JavaScript', !errs.length); console.log('errori',errs); await b.close(); process.exit(0);})().catch(e=>{console.error(e);process.exit(1);});

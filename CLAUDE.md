@@ -36,10 +36,12 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 - Il menu `#menu` è la fonte; barra laterale e barra in basso sono copie (`shellSync`).
 
 ## Test
-Non c'è una suite nel repo. Per verificare: aprire `index.html` con un server locale e controllare la console; per prove serie usare puppeteer con un finto SDK Firebase che intercetta le richieste a `firebasejs/12.7.0/*`.
+In `tools/test/`, tutti con il finto Firebase (`mock-firebase.js`) e **senza installare nulla** (Node 22+ e Chrome): `cdp.js` pilota Chrome direttamente e sostituisce puppeteer.
+Uso: dalla radice del repo `python -m http.server 8080`, poi per esempio `node tools/test/ordine-bft.js http://localhost:8080/index.html` (se Chrome non viene trovato: variabile `CHROME` con il percorso di chrome.exe).
+Test: `ordine-bft.js` (anche `RUOLO=ufficio|lavoratore`), `controllo.js`, `documenti-sposta.js`, `letture.js`, `note-precedenti.js`, `sposta-data.js`. Lanciali tutti dopo ogni modifica e leggi le righe PASS/FAIL (un test che si blocca con un errore NON è superato).
 
 ## Altri documenti
 - `docs/STORIA_E_DECISIONI.md`: cosa è stato fatto, decisioni prese, proposte in sospeso. Leggilo prima di lavori importanti.
 - `docs/firestore.rules`: copia di riferimento delle regole (la versione vera è nella console Firebase).
-- `tools/test/`: finto Firebase e test con puppeteer.
+- `tools/test/`: finto Firebase e test (vedi sezione Test).
 - Non inventare: se un dato (prezzi, regole pubblicate, scelte dell'utente) non è nei file, chiedi.
