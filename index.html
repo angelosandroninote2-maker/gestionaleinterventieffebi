@@ -5575,15 +5575,16 @@ async function jobsLoad(tok, cut, jobSets, merge){
   const col = fb.collection(fb.db, 'interventi'), m = new Map();
   let ts = 0, full = Date.now(), c = await cacheGet(cacheKey('interventi'));
   if (tok !== subsTok || !usingDb) return;
-  if (c && c.docs && c.full && Date.now() - c.full < JOB_FULL_MS) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; }
+  if (c && c.docs && c.full && Date.now() - c.full < JOB_FULL_MS) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; LET.jobCache = true; }
   else {
     const t0 = Date.now();
     const qs = [fb.query(col, fb.where('data', '>=', cut)), fb.query(col, fb.where('stato', 'in', ['da_fare', 'in_corso'])), fb.query(col, fb.where('mul', '==', true)), fb.query(col, fb.where('rip', '==', true))];
     let res; try { res = await Promise.all(qs.map(q => fb.getDocs(q))); } catch(e) { fbSnapErr(e); return; }
     if (tok !== subsTok || !usingDb) return;
     res.forEach(sn => sn.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); }));
-    ts = t0; full = t0;
+    ts = t0; full = t0; LET.jobCache = false;
   }
+  LET.jobFull = full;
   let saveT = null;
   const apply = changed => {
     jobSets.recent = new Map(); jobSets.open = new Map(); jobSets.muletti = new Map(); jobSets.riparazioni = new Map();
@@ -6815,17 +6816,29 @@ bootFirebase();
 /* ---------- Letture dell'archivio: stima contata su ogni dispositivo di titolare e ufficio, sommata in impostazioni/letture ----------
    Si contano i documenti arrivati dal server (non quelli dalla copia locale). Il limite gratuito si azzera a mezzanotte in California (le 9 in Italia). */
 const LET_LIMITE = 50000, LET_GIORNI = 7;
-const LET = {pend: 0, doc: null, quando: 0};
+const LET = {pend: 0, doc: null, quando: 0, det: {}, avvio: Date.now(), jobFull: 0, jobTs: 0};
 const letDay = d => new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'}).format(d || new Date());
-const letConta = n => { if (n > 0) LET.pend += n; };
+const letConta = (n, k) => { if (n > 0) { LET.pend += n; k = k || 'altro'; LET.det[k] = (LET.det[k] || 0) + n; } };
+/* nome leggibile della lettura: raccolta + campi filtrati (es. «interventi · agg») */
+const letNome = r => { try { if (!r) return 'altro'; if (r.__nome) return r.__nome; if (typeof r.path === 'string') return r.path.split('/')[0]; if (typeof r.c === 'string') return r.c; } catch(e){} return 'altro'; };
 const letServer = s => !(s && s.metadata && s.metadata.fromCache);
+function letDettaglio(){
+  const v = Object.entries(LET.det).sort((a, b) => b[1] - a[1]), tot = v.reduce((t, x) => t + x[1], 0), hm = t => new Date(t).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'});
+  const cp = LET.jobFull ? 'Copia locale degli interventi: ' + (LET.jobCache ? 'usata (scaricamento completo del ' + new Date(LET.jobFull).toLocaleString('it-IT', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) + ')' : 'appena scaricata da zero') + '. ' : '';
+  return `<details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Dettaglio di questo dispositivo: ${letFmt(tot)} letture da quando l’app è aperta (${hm(LET.avvio)})</summary>
+    ${cp ? `<p class="muted" style="margin:6px 0">${esc(cp)}</p>` : ''}
+    <div style="font-size:13px;line-height:1.6">${v.length ? v.map(([k, n]) => `<div style="display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line)"><span>${esc(k)}</span><b>${letFmt(n)}</b></div>`).join('') : '<span class="muted">Nessuna lettura dall’archivio.</span>'}</div></details>`;
+}
 function letWrap(){
   const gd = fb.getDocs, g1 = fb.getDoc, gc = fb.getCountFromServer, os = fb.onSnapshot;
-  fb.getDocs = async q => { const s = await gd(q); if (letServer(s)) letConta(Math.max(1, s.size || 0)); return s; };
-  fb.getDoc = async r => { const s = await g1(r); if (letServer(s)) letConta(1); return s; };
-  if (gc) fb.getCountFromServer = async q => { const s = await gc(q); letConta(Math.max(1, Math.ceil(((s.data() || {}).count || 0) / 1000))); return s; };
+  const fq = fb.query, fw = fb.where;
+  fb.where = (f, ...a) => { const c = fw(f, ...a); try { c.__f = String(f); } catch(e){} return c; };
+  fb.query = (ref, ...cs) => { const q = fq(ref, ...cs); try { const f = cs.map(c => c && c.__f).filter(Boolean); q.__nome = letNome(ref) + (f.length ? ' · ' + f.join(', ') : ''); } catch(e){} return q; };
+  fb.getDocs = async q => { const s = await gd(q); if (letServer(s)) letConta(Math.max(1, s.size || 0), letNome(q) + ' (una volta)'); return s; };
+  fb.getDoc = async r => { const s = await g1(r); if (letServer(s)) letConta(1, letNome(r) + ' (documento)'); return s; };
+  if (gc) fb.getCountFromServer = async q => { const s = await gc(q); letConta(Math.max(1, Math.ceil(((s.data() || {}).count || 0) / 1000)), letNome(q) + ' (conteggio)'); return s; };
   fb.onSnapshot = (ref, next, err) => os(ref, s => {
-    if (letServer(s)) { if (typeof s.docChanges === 'function') letConta(s.docChanges().length); else letConta(s.docs ? Math.max(1, s.docs.length) : 1); }
+    if (letServer(s)) { const k = letNome(ref); if (typeof s.docChanges === 'function') letConta(s.docChanges().length, k); else letConta(s.docs ? Math.max(1, s.docs.length) : 1, k); }
     return next(s);
   }, err);
 }
@@ -6895,6 +6908,7 @@ function letPanel(){
     <div class="let-meter ${lv}" role="img" aria-label="${pct}% del limite giornaliero"><i style="width:${Math.min(100, pct)}%"></i></div>
     ${letGrafico(serie)}
     <p class="muted" style="margin:6px 0 0">Media degli ultimi ${serie.length - 1} giorni: ${letFmt(media)} al giorno.${per.length ? ' Oggi per dispositivo: ' + per.map(([k, n]) => esc(k) + ' ' + letFmt(n)).join(', ') + '.' : ''}</p>
+    ${letDettaglio()}
     <p class="muted" style="margin:4px 0 0;font-size:13px">È una stima contata sui computer e telefoni di titolare e ufficio (si aggiorna ogni 3 minuti); i telefoni dei lavoratori leggono poco e non sono contati. Il numero esatto è nella console Firebase → Firestore → Utilizzo.</p></section>`;
 }
 
