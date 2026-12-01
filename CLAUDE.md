@@ -27,6 +27,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 ## Letture Firebase (piano Spark: 50.000 letture/giorno) — ATTENZIONE
 - Clienti e fatturazione sono in copia locale IndexedDB (`cachedLoad`, `fattLoad`, `ensureClientiLoaded`): si scaricano solo i documenti con `agg` (serverTimestamp) più recente; riscarico completo ogni 7 giorni. Ogni scrittura su `clienti` e `fatturazione` deve impostare `agg`; le eliminazioni dei clienti vanno in `impostazioni/clientiEliminati`, quelle di fatturazione come `{eliminato:true}`.
 - Ufficio: interventi ultimi 60 giorni (`JOB_GIORNI`, prima 180) + aperti + mul + rip, in **copia locale** (`jobsLoad`, dal v30): scaricamento completo una volta al giorno, poi solo i cambiati (`agg`). Ogni scrittura su `interventi` deve impostare `agg` (anche il lavoratore: regole aggiornate); le eliminazioni vanno in `impostazioni/interventiEliminati` (`jobDelNote`). sezioni pesanti caricate solo all'apertura (`activateLazySection`, `sectionSub`, `ensureMagData`).
+- Lavoratore (`workerSubs`, dal v33): ultimi `LAV_GIORNI` (14) giorni e futuri + aperti + rip/mul affidati a lui. Richiede gli indici composti `interventi` (workerId, data) e (workerId, stato): se mancano si torna alla lettura completa (errore nel registro di Controllo del telefono).
 - Non aggiungere listener su intere collezioni grandi né `getDocs` completi senza motivo.
 
 ## Flussi utili
@@ -38,7 +39,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 ## Test
 In `tools/test/`, tutti con il finto Firebase (`mock-firebase.js`) e **senza installare nulla** (Node 22+ e Chrome): `cdp.js` pilota Chrome direttamente e sostituisce puppeteer.
 Uso: dalla radice del repo `python -m http.server 8080`, poi per esempio `node tools/test/ordine-bft.js http://localhost:8080/index.html` (se Chrome non viene trovato: variabile `CHROME` con il percorso di chrome.exe).
-Test: `ordine-bft.js` (anche `RUOLO=ufficio|lavoratore`), `controllo.js`, `documenti-sposta.js`, `letture.js`, `note-precedenti.js`, `sposta-data.js`. Lanciali tutti dopo ogni modifica e leggi le righe PASS/FAIL (un test che si blocca con un errore NON è superato).
+Test: `ordine-bft.js` (anche `RUOLO=ufficio|lavoratore`), `lavoratore.js`, `controllo.js`, `documenti-sposta.js`, `letture.js`, `note-precedenti.js`, `sposta-data.js`. Lanciali tutti dopo ogni modifica e leggi le righe PASS/FAIL (un test che si blocca con un errore NON è superato).
 
 ## Altri documenti
 - `docs/STORIA_E_DECISIONI.md`: cosa è stato fatto, decisioni prese, proposte in sospeso. Leggilo prima di lavori importanti.

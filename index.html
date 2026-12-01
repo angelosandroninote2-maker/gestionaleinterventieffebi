@@ -5712,6 +5712,33 @@ function fbSnapErr(err){
   if (err && err.code === 'permission-denied') toast('Permesso negato dall’archivio: controlla il ruolo assegnato.');
   setSync('local');
 }
+/* Telefono del lavoratore: prima leggeva TUTTI i propri interventi di sempre a ogni apertura.
+   Ora: ultimi LAV_GIORNI giorni e futuri + quelli ancora aperti + riparazioni/muletti affidati a lui.
+   Le prime due richiedono gli indici composti (workerId+data, workerId+stato) nella console Firebase:
+   finché mancano si torna alla lettura completa, così l'app funziona comunque. */
+const LAV_GIORNI = 14;
+function workerSubs(tok, sub, sync){
+  const col = fb.collection(fb.db, 'interventi'), wid = myWorkerId, sets = [new Map(), new Map(), new Map(), new Map()];
+  const da = new Date(); da.setDate(da.getDate() - LAV_GIORNI); const daIso = da.toISOString().slice(0, 10);
+  let caduto = false; const off = [];
+  const merge = s => {
+    const m = new Map(); sets.forEach(x => x.forEach((v, k) => m.set(k, v)));
+    rawJobs = Array.from(m.values());
+    srvSnap = {}; rawJobs.forEach(x => { const o = {workerId: x.workerId || ''}; W_KEYS.forEach(k => { o[k] = x[k]; }); srvSnap[x.id] = o; });
+    setTimeout(notifyCheck, 0); rebuildJobs(); pickInitialDate(); sync(s); render();
+  };
+  const tutto = e => {   // indice mancante (o altro errore): lettura completa come prima
+    if (caduto || tok !== subsTok) return; caduto = true;
+    logErr('Interventi del lavoratore: indice mancante, uso la lettura completa (' + ((e && (e.code || e.message)) || e) + ')', 'letture');
+    off.forEach(u => { try { u(); } catch(x){} });
+    sub(fb.query(col, fb.where('workerId', '==', wid)), s => { rawJobs = s.docs.map(d => d.data()); takeSnap(s); setTimeout(notifyCheck, 0); rebuildJobs(); pickInitialDate(); sync(s); render(); });
+  };
+  const qs = [fb.query(col, fb.where('workerId', '==', wid), fb.where('data', '>=', daIso)),
+    fb.query(col, fb.where('workerId', '==', wid), fb.where('stato', 'in', ['da_fare', 'in_corso'])),
+    fb.query(col, fb.where('workerId', '==', wid), fb.where('rip', '==', true)),
+    fb.query(col, fb.where('workerId', '==', wid), fb.where('mul', '==', true))];
+  qs.forEach((q, i) => { const u = fb.onSnapshot(q, s => { if (caduto || tok !== subsTok) return; sets[i] = new Map(s.docs.map(d => [d.id, d.data()])); merge(s); }, tutto); off.push(u); unsubs.push(u); });
+}
 /* giorni di interventi tenuti aggiornati in ufficio: ogni riapertura dell'app li rilegge tutti (era 180: ~1.300 letture) */
 const JOB_GIORNI = 60;
 function startSubs(){
@@ -5769,7 +5796,7 @@ function startSubs(){
     // Dati pesanti/di sezione caricati solo all'apertura della sezione.
     // Articoli, materiali aperti e listino: Magazzino. Prefatture e azienda: Pre-fatturazione. Utenti: Titolare.
   } else {
-    sub(fb.query(col('interventi'), fb.where('workerId', '==', myWorkerId)), s => { rawJobs = s.docs.map(d => d.data()); takeSnap(s); setTimeout(notifyCheck, 0); rebuildJobs(); pickInitialDate(); sync(s); render(); });
+    workerSubs(tok, sub, sync);
     sub(fb.doc(fb.db, 'lavoratori', myWorkerId), s => { workers = s.exists() ? [s.data()] : []; render(); });
   }
   nlRemote = null; nlOff = false;
