@@ -5758,7 +5758,9 @@ function startSubs(){
     // Materiale usato ancora aperto: pochi documenti, serve a scheda intervento, PDF e pre-fatture.
     sectionSub('mag-materiali', fb.query(col('materiali'), fb.where('aperto', '==', true)), s => { materiali = s.docs.map(d => d.data()); matLoaded = true; if (materiali.some(m => m.pend)) ensureMagData(); setTimeout(matConsolida, 0); render(); });
     // Condomini: pochi documenti, servono all'avviso manutenzioni della Panoramica.
-    cachedLoad('clienti').then(c => { if (tok !== subsTok || !usingDb) return; if (c) { ensureClientiLoaded(); return; } fb.getDocs(fb.query(col('clienti'), fb.where('tipo', '==', 'condominio'))).then(sn => { if (clientiLoaded) return; const ids = new Set(clienti.map(c => c.id)); sn.docs.forEach(d => { const c = d.data(); if (!ids.has(c.id)) clienti.push(c); }); render(); }).catch(() => {}); });
+    // Condomini per l'avviso manutenzioni: vengono dall'anagrafica in copia locale. Prima si rileggevano tutti i condomini
+    // a ogni apertura (~1.300 letture); ora l'anagrafica si scarica intera al massimo una volta a settimana, poi solo i cambiati.
+    ensureClientiLoaded();
     list('tipi', s => { tipi = s.docs.map(d => d.data()); });
     // Dati azienda: un solo documento caricato all'avvio.
     fb.getDoc(fb.doc(fb.db, 'impostazioni', 'azienda')).then(s => { azienda = s.exists() ? s.data() : {}; render(); }).catch(fbSnapErr);
