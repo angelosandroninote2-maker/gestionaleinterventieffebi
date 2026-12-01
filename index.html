@@ -5667,6 +5667,8 @@ function fbSnapErr(err){
   if (err && err.code === 'permission-denied') toast('Permesso negato dall’archivio: controlla il ruolo assegnato.');
   setSync('local');
 }
+/* giorni di interventi tenuti aggiornati in ufficio: ogni riapertura dell'app li rilegge tutti (era 180: ~1.300 letture) */
+const JOB_GIORNI = 60;
 function startSubs(){
   stopSubs();
   usingDb = true; const tok = ++subsTok;
@@ -5677,9 +5679,9 @@ function startSubs(){
   const list = (n, fn) => sub(col(n), s => { fn(s); render(); });
   if (canWrite) {
     list('lavoratori', s => { workers = s.docs.map(d => d.data()); sync(s); });
-    // Ufficio: interventi degli ultimi 180 giorni + interventi ancora aperti.
+    // Ufficio: interventi degli ultimi JOB_GIORNI giorni + interventi ancora aperti (i più vecchi: Finder → «Cerca anche nello storico»).
     // Le due query vengono unite per ID; lo storico non viene cancellato dal database.
-    const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 180);
+    const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - JOB_GIORNI);
     const cutoffIso = cutoff.toISOString().slice(0, 10);
     const jobSets = {recent: new Map(), open: new Map(), muletti: new Map(), riparazioni: new Map()};
     const mergeOfficeJobs = snap => {
@@ -5704,7 +5706,7 @@ function startSubs(){
     sub(fb.query(col('interventi'), fb.where('mul', '==', true)), s => {
       jobSets.muletti = new Map(s.docs.map(d => [d.id, d.data()])); mergeOfficeJobs(s);
     });
-    // Interventi fuori dai 180 giorni ma ancora da pre-fatturare: letti uno per uno, solo quelli.
+    // Interventi fuori dai JOB_GIORNI giorni ma ancora da pre-fatturare: letti uno per uno, solo quelli.
     const billFetched = new Set();
     fetchMissingBillable = () => {
       const have = new Set(rawJobs.map(x => x.id));

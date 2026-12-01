@@ -60,7 +60,7 @@ const shot = async (file, wd, ht, mobile) => { await send('Emulation.setDeviceMe
   ok('pillole: BFT attiva, Somfy presente, niente Sotto scorta', await ev$(`(()=>{const p=[...document.querySelectorAll('#bftPills .bft-pill')].map(b=>b.textContent+':'+b.getAttribute('aria-pressed'));return p.join('|')==='BFT:true|Somfy:false|★ Preferiti:false'})()`));
   const r1 = await ev$(`__mock.reads`);
   const setIn = async (sel, v) => ev$(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  const type = async v => ev$(`(()=>{const q=document.getElementById('bftQ');q.value=${JSON.stringify(v)};q.dispatchEvent(new Event('input',{bubbles:true}));return document.querySelectorAll('#bftRes .bft-r').length})()`);
+  const type = async v => ev$(`(()=>{const q=document.getElementById('bftQ');q.value=${JSON.stringify(v)};q.dispatchEvent(new Event('input',{bubbles:true}));return new Promise(r=>setTimeout(()=>r(document.querySelectorAll('#bftRes .bft-r').length),80))})()`);   // la ricerca si disegna al fotogramma successivo
   ok('ricerca a più parole (deimos 1 → 6 risultati: 1,11,13,15,17,19…)', (await type('deimos 1')) >= 5);
   ok('ricerca per codice', (await type('P26003')) === 1);
   ok('Somfy esclusi con BFT attivo', (await type('telecomando')) === 0);

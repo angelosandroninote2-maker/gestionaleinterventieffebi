@@ -26,7 +26,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 
 ## Letture Firebase (piano Spark: 50.000 letture/giorno) — ATTENZIONE
 - Clienti e fatturazione sono in copia locale IndexedDB (`cachedLoad`, `fattLoad`, `ensureClientiLoaded`): si scaricano solo i documenti con `agg` (serverTimestamp) più recente; riscarico completo ogni 7 giorni. Ogni scrittura su `clienti` e `fatturazione` deve impostare `agg`; le eliminazioni dei clienti vanno in `impostazioni/clientiEliminati`, quelle di fatturazione come `{eliminato:true}`.
-- Ufficio: interventi ultimi 180 giorni + aperti + mul + rip (`startSubs`); sezioni pesanti caricate solo all'apertura (`activateLazySection`, `sectionSub`, `ensureMagData`).
+- Ufficio: interventi ultimi 60 giorni (`JOB_GIORNI`, prima 180) + aperti + mul + rip (`startSubs`); sezioni pesanti caricate solo all'apertura (`activateLazySection`, `sectionSub`, `ensureMagData`).
 - Non aggiungere listener su intere collezioni grandi né `getDocs` completi senza motivo.
 
 ## Flussi utili
