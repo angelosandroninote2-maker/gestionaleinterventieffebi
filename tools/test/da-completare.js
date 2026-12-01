@@ -41,8 +41,8 @@ const click=(p,sel)=>p.evaluate(s=>{const e=document.querySelector(s); if(!e) re
  }
  const all=await p.evaluate(()=>__mock.docs);
  const j1=all['interventi/j1'], j2=all['interventi/j2'];
- ok('stesso intervento spostato a domani e «Da fare» (nessuna copia)', j1.data===day(-1) && j1.stato==='da_fare' && Object.values(all).filter(d=>d.cliente==='Anna Ricci').length===1, JSON.stringify(j1));
+ ok('stesso intervento spostato a domani, «Da fare» e «Da assegnare» (nessuna copia)', j1.data===day(-1) && j1.stato==='da_fare' && !j1.workerId && Object.values(all).filter(d=>d.cliente==='Anna Ricci').length===1, JSON.stringify(j1));
  ok('note del primo giorno conservate (nota + ore)', /Da completare/.test(j1.notePrec||'') && /Manca il motore/.test(j1.notePrec||'') && /Ore:/.test(j1.notePrec||''), j1.notePrec);
- ok('«Non fatto» riprogrammato dall’ufficio', j2.data===day(-1) && j2.stato==='da_fare' && /Cliente assente/.test(j2.notePrec||''), JSON.stringify(j2));
+ ok('«Non fatto» riprogrammato dall’ufficio e da assegnare', j2.data===day(-1) && j2.stato==='da_fare' && !j2.workerId && /Cliente assente/.test(j2.notePrec||''), JSON.stringify(j2));
  ok('nessun errore JavaScript (ufficio)', !p.errs.length, JSON.stringify(p.errs));
  await b.close(); process.exit(0);})().catch(e=>{console.error(e);process.exit(1);});

@@ -2379,6 +2379,7 @@ function saveJob(f, mode){
   if (old && old.data && j.data !== old.data && stOf(old) !== 'fatto' && (old.noteLavoratore || old.causale)) {
     // intervento spostato a un altro giorno: le note del lavoratore passano nelle note dei giorni precedenti
     const np = notePrecDi(old); if (np && !String(j.notePrec || '').includes(np.split('\n').pop())) j.notePrec = np;
+    if (daRiprogr(stOf(old)) && canWrite) j.workerId = '';   // riprogrammato (da completare / non fatto): torna «Da assegnare» nel nuovo giorno
     if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa'].forEach(k => { j[k] = ''; }); }
   }
   if (!j.notePrec) delete j.notePrec;
