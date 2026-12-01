@@ -96,6 +96,7 @@ main{padding:22px 0 64px}
 .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--brand-ink);font-weight:600}
 .btn.primary:hover{filter:brightness(1.07)}
 .btn.danger{color:var(--bad-text);border-color:var(--bad);background:transparent}
+.btn.warn{color:var(--warn-text);border-color:var(--warn);background:var(--warn-tint)}
 .btn.small{min-height:36px;padding:0 12px;font-size:14px;border-radius:9px}
 .btn.ghost{background:transparent}
 .linkbtn{border:0;background:none;padding:0;font-weight:600;color:var(--ink);cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
@@ -483,6 +484,8 @@ html,body{overflow-x:hidden}
 .esito strong{display:flex;align-items:center;gap:8px;font-size:17px}
 .esito.esito-fatto{background:var(--ok-tint);color:var(--ok-text)}
 .esito.esito-non_fatto{background:var(--bad-tint);color:var(--bad-text)}
+.stat.st-da_completare{background:var(--warn-tint);color:var(--warn-text)}.stat.st-da_completare::before{background:var(--warn)}.st-da_completare .chip{background:var(--warn-tint);border-color:transparent;color:var(--warn-text)}
+.w-job.st-da_completare,.w-row.st-da_completare{border-left-color:var(--warn)}.blk.st-da_completare,.fjob.st-da_completare{box-shadow:inset 0 -3px 0 var(--warn)}.esito.esito-da_completare{background:var(--warn-tint);color:var(--warn-text)}
 .esito p{margin:0;color:var(--ink)} .esito small{color:var(--muted)}
 .nfbox{display:grid;gap:8px;background:var(--bad-tint);border-radius:12px;padding:12px}
 .icon-btn.bell{position:relative}
@@ -1234,9 +1237,11 @@ const fmtDur = m => { m = Number(m) || 0; if (!m) return ''; const h = Math.floo
 const toMin = t => { const p = String(t).split(':').map(Number); return p[0] * 60 + (p[1] || 0); };
 const fmtMin = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-const STATI = {da_fare:'Da fare', in_corso:'In corso', fatto:'Fatto', non_fatto:'Non fatto'};
-const NEXT = {da_fare:'in_corso', in_corso:'fatto', fatto:'da_fare', non_fatto:'da_fare'};
-const isClosed = st => st === 'fatto' || st === 'non_fatto';
+const STATI = {da_fare:'Da fare', in_corso:'In corso', fatto:'Fatto', da_completare:'Da completare', non_fatto:'Non fatto'};
+const NEXT = {da_fare:'in_corso', in_corso:'fatto', fatto:'da_fare', da_completare:'da_fare', non_fatto:'da_fare'};
+const isClosed = st => st === 'fatto' || st === 'non_fatto' || st === 'da_completare';
+/* «Da completare» (lavoro iniziato, bisogna tornare) e «Non fatto»: li riprogramma l'ufficio, che li rimette «Da fare» */
+const daRiprogr = st => st === 'non_fatto' || st === 'da_completare';
 const hhmm = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'}); };
 const whenTxt = s => { const d = new Date(s); if (isNaN(d)) return ''; const t = new Date(); const y = new Date(t.getTime() - 864e5);
   const same = (a, b) => a.toDateString() === b.toDateString();
@@ -1745,7 +1750,7 @@ function setStato(id, st, causale){
   if (!j || !STATI[st]) return;
   const cur = stOf(j);
   if (cur === st) return;
-  if (usingDb && isClosed(cur) && role !== 'titolare') { toast('Intervento già chiuso: solo il titolare può modificarlo.'); return; }
+  if (usingDb && isClosed(cur) && role !== 'titolare' && !(canWrite && daRiprogr(cur) && st === 'da_fare')) { toast('Intervento già chiuso: solo il titolare può modificarlo.'); return; }
   if (st === 'non_fatto' && role === 'lavoratore' && String(causale || '').trim().length < 3) { toast('Scrivi il motivo per cui non è stato fatto.'); return; }
   const now = new Date().toISOString();
   j.stato = st;
@@ -1816,6 +1821,7 @@ function viewPanoramica(){
   const nfd = day.filter(j => stOf(j) === 'non_fatto').length;
   if (canWrite) { const mm = clienti.filter(c => c.tipo === 'condominio').map(c => manutStato(c)).filter(m => m && (m.scaduta || m.vicina));
     if (mm.length) al.push([mm.some(m => m.scaduta) ? 'bad' : 'warn', 'condo', `${plural(mm.length, 'manutenzione condominio', 'manutenzioni condominio')} scadute o entro 30 giorni`, 'Anagrafica', 'anagrafica']); }
+  if (canWrite) { const dc = jobs.filter(j => daRiprogr(stOf(j)) && j.data <= todayISO()).length; if (dc) al.push(['warn', 'calendar', `${plural(dc, 'intervento da completare o non fatto', 'interventi da completare o non fatti')} da riprogrammare`, 'Vedi', 'archivio', 'open-riprogr-finder']); }
   if (nfd) al.push(['bad', 'alert', `${plural(nfd, 'intervento non fatto', 'interventi non fatti')} in questa giornata`, 'Vedi', 'archivio']);
   if (urg) al.push(['bad', 'zap', `${plural(urg, 'intervento urgente aperto', 'interventi urgenti aperti')}`, 'Vedi']);
   workers.filter(isActive).forEach(w => { const m = loadOf(w, day); if (m > capOf(w)) al.push(['warn', 'alert', `${esc(w.nome)}: ${esc(fmtDur(m))} in programma, oltre le 8 ore`, 'Riequilibra']); });
@@ -1823,7 +1829,7 @@ function viewPanoramica(){
   if (canWrite) { const nb = billable(); if (nb.length) al.push(['warn', 'check', `${plural(nb.length, 'intervento fatto da pre-fatturare', 'interventi fatti da pre-fatturare')} (${fmtEur(nb.reduce((a, j) => a + importoOf(j), 0))})`, 'Pre-fatturazione', 'prefat']); }
   if (role === 'titolare' && pendingUsers() > 0) al.push(['warn', 'users', `${plural(pendingUsers(), 'persona in attesa', 'persone in attesa')} di abilitazione`, 'Utenti', 'utenti']);
   const alertsHtml = al.length
-    ? `<div class="alerts">` + al.map(a => `<div class="alert ${a[0]}"><div class="ico">${ic(a[1], 18)}</div><div class="msg">${a[2]}</div><button class="btn small" data-act="go" data-view="${a[4] || 'assegna'}">${a[3]}</button></div>`).join('') + `</div>`
+    ? `<div class="alerts">` + al.map(a => `<div class="alert ${a[0]}"><div class="ico">${ic(a[1], 18)}</div><div class="msg">${a[2]}</div><button class="btn small" data-act="${a[5] || 'go'}" data-view="${a[4] || 'assegna'}">${a[3]}</button></div>`).join('') + `</div>`
     : `<div class="alert ok"><div class="ico">${ic('check', 18)}</div><div class="msg">Nessuna anomalia rilevata.</div></div>`;
   const rel = sortedWorkers().filter(w => isActive(w) || day.some(j => j.workerId === w.id));
   const loadHtml = rel.length
@@ -2095,7 +2101,7 @@ function renderDetail(){
       ${j.telefono ? `<div><dt>Telefono</dt><dd>${esc(j.telefono)}</dd></div>` : ''}
       ${j.descrizione ? `<div><dt>Lavoro</dt><dd>${esc(j.descrizione)}</dd></div>` : ''}
       ${isClosed(st) && j.esitoIl ? `<div><dt>Esito</dt><dd>${STATI[st]} · ${esc(whenTxt(j.esitoIl))}${j.esitoDa === 'lavoratore' ? ' (dal lavoratore)' : ''}</dd></div>` : ''}
-      ${st === 'non_fatto' && j.causale ? `<div><dt>Motivo (non fatto)</dt><dd>${esc(j.causale)}</dd></div>` : ''}
+      ${st === 'non_fatto' && j.causale ? `<div><dt>Motivo (non fatto)</dt><dd>${esc(j.causale)}</dd></div>` : ''}${st === 'da_completare' && hoursOf(j) ? `<div><dt>Ore (primo giorno)</dt><dd>${esc(hoursTxt(hoursOf(j)))}</dd></div>` : ''}
       ${st === 'fatto' ? (canWrite ? `<div><dt>Ore di lavoro</dt><dd><div class="fgrid"><select id="dOre" data-hrs="1" data-id="${esc(j.id)}" aria-label="Ore di lavoro">${oreOpts((hoursOf(j) || {}).ore)}</select><select id="dPers" data-hrs="1" data-id="${esc(j.id)}" aria-label="Persone al lavoro">${persOpts((hoursOf(j) || {}).pers)}</select></div>${hoursOf(j) ? `<small class="muted">${esc(hoursTxt(hoursOf(j)))}</small>` : ''}</dd></div>` : (hoursOf(j) ? `<div><dt>Ore di lavoro</dt><dd>${esc(hoursTxt(hoursOf(j)))}</dd></div>` : '')) : ''}
       ${j.firmaIl ? `<div><dt>Firma del cliente</dt><dd>${esc([j.firmaNome, j.firmaRuolo].filter(Boolean).join(' – ') || 'Firmato')} · ${esc(whenTxt(j.firmaIl))}${firmaCache[j.id] && firmaCache[j.id].data ? `<br><img class="sigimg" alt="Firma del cliente" src="${firmaCache[j.id].data}">` : ''}</dd></div>` : ''}
       ${j.notePrec ? `<div><dt>Note dei giorni precedenti</dt><dd style="white-space:pre-wrap">${esc(j.notePrec)}</dd></div>` : ''}
@@ -2113,13 +2119,13 @@ function renderDetail(){
     <div class="field"><span>Fascia oraria</span><div class="seg wide" role="group">
       ${FASCE.map(([v, l]) => `<button data-act="set-fascia" data-id="${esc(j.id)}" data-f="${v}" aria-pressed="${v === fa}">${l}</button>`).join('')}</div></div>
     <div class="field"><span>Stato</span><div class="seg wide" role="group">
-      ${Object.keys(STATI).map(k => `<button data-act="set-stato" data-id="${esc(j.id)}" data-st="${k}" aria-pressed="${k === st}"${isClosed(st) && role !== 'titolare' && k !== st ? ' disabled' : ''}>${STATI[k]}</button>`).join('')}</div>
-      ${isClosed(st) && role !== 'titolare' ? '<small class="muted">Intervento chiuso: solo il titolare può riaprirlo.</small>' : ''}</div>
+      ${Object.keys(STATI).map(k => `<button data-act="set-stato" data-id="${esc(j.id)}" data-st="${k}" aria-pressed="${k === st}"${isClosed(st) && role !== 'titolare' && k !== st && !(daRiprogr(st) && k === 'da_fare') ? ' disabled' : ''}>${STATI[k]}</button>`).join('')}</div>
+      ${isClosed(st) && role !== 'titolare' ? (daRiprogr(st) ? '<small class="muted">Per tornare: premi «Riprogramma» e scegli il nuovo giorno (torna «Da fare» con le note di oggi).</small>' : '<small class="muted">Intervento chiuso: solo il titolare può riaprirlo.</small>') : ''}</div>
     ${closing}
     <label class="field"><span>Assegnato a</span><select data-act="assegna-d" data-id="${esc(j.id)}">
       <option value="">Da assegnare</option>
       ${sortedWorkers().filter(x => isActive(x) || x.id === j.workerId).map(x => `<option value="${esc(x.id)}"${x.id === j.workerId ? ' selected' : ''}>${esc(x.nome)} (${esc(fmtDur(loadOf(x, day)) || 'libero')})</option>`).join('')}</select></label>
-    <div class="form-actions"><button class="btn" data-act="edit-job" data-id="${esc(j.id)}">${ic('edit', 16)}Modifica intervento</button><button class="btn" data-act="dup-job" data-id="${esc(j.id)}">${ic('copy', 16)}Continua un altro giorno</button></div>` : ''}`;
+    <div class="form-actions"><button class="btn" data-act="edit-job" data-id="${esc(j.id)}">${ic('edit', 16)}Modifica intervento</button>${daRiprogr(st) ? `<button class="btn primary" data-act="edit-job" data-id="${esc(j.id)}">${ic('calendar', 16)}Riprogramma</button>` : `<button class="btn" data-act="dup-job" data-id="${esc(j.id)}">${ic('copy', 16)}Continua un altro giorno</button>`}</div>` : ''}`;
   ov.hidden = false;
   if (nkeep) { const n = $('#dNoteL'); if (n) { n.value = nkeep.val; n.focus({preventScroll: true}); try { n.setSelectionRange(nkeep.s, nkeep.s); } catch(e){} } }
   else if (fkeep) { const n = sh.querySelector('[data-' + fkeep.k + '="' + fkeep.v + '"]'); if (n) { n.value = fkeep.val; n.focus({preventScroll: true}); try { n.setSelectionRange(fkeep.s, fkeep.s); } catch(e){} } }
@@ -2342,7 +2348,7 @@ function smartFill(){
 }
 function notePrecDi(j){   // note dei giorni precedenti + quelle del giorno di j
   const wn = (workers.find(x => x.id === j.workerId) || {}).nome || '', hh = hoursOf(j);
-  const parts = [j.noteLavoratore, stOf(j) === 'non_fatto' && j.causale ? 'Non fatto: ' + j.causale : '', hh ? 'Ore: ' + hoursTxt(hh) : ''].filter(Boolean);
+  const parts = [stOf(j) === 'da_completare' ? 'Da completare' : '', j.noteLavoratore, stOf(j) === 'non_fatto' && j.causale ? 'Non fatto: ' + j.causale : '', hh ? 'Ore: ' + hoursTxt(hh) : ''].filter(Boolean);
   const riga = parts.length ? (j.data ? fmtShort(j.data) : 'Giorno precedente') + (wn ? ' – ' + wn : '') + ': ' + parts.join(' · ') : '';
   return [j.notePrec, riga].filter(Boolean).join('\n').slice(-3000);
 }
@@ -2373,7 +2379,7 @@ function saveJob(f, mode){
   if (old && old.data && j.data !== old.data && stOf(old) !== 'fatto' && (old.noteLavoratore || old.causale)) {
     // intervento spostato a un altro giorno: le note del lavoratore passano nelle note dei giorni precedenti
     const np = notePrecDi(old); if (np && !String(j.notePrec || '').includes(np.split('\n').pop())) j.notePrec = np;
-    if (role === 'titolare' || stOf(old) !== 'non_fatto') { j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa'].forEach(k => { j[k] = ''; }); }
+    if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa'].forEach(k => { j[k] = ''; }); }
   }
   if (!j.notePrec) delete j.notePrec;
   const i = jobs.findIndex(x => x.id === j.id);
@@ -3837,7 +3843,7 @@ function filtered(){
   const q = flt.q.trim().toLowerCase();
   return jobs.filter(j =>
     (!flt.da || j.data >= flt.da) && (!flt.a || j.data <= flt.a) &&
-    (!flt.stato || stOf(j) === flt.stato) &&
+    (!flt.stato || stOf(j) === flt.stato || (flt.stato === 'da_riprogr' && daRiprogr(stOf(j)))) &&
     (!flt.w || (flt.w === '_none' ? !wById[j.workerId] : j.workerId === flt.w)) &&
     (!flt.automazione || (() => { const a = impiantiOf(j).join(' ').toLowerCase(), t = String(j.tipo || '').toLowerCase(), d = String(j.descrizione || '').toLowerCase(); const v = flt.automazione; if (v === 'ante') return a.includes('ante'); if (v === 'scorrevole') return a.includes('scorrevol'); if (v === 'serranda') return a.includes('serranda') || a.includes('portone o serranda'); if (v === 'sbarra') return a.includes('sbarr'); if (v === 'porta') return a.includes('porta automatica'); if (v === 'rapida') return a.includes('porta rapida'); if (v === 'tapparella') return a.includes('tapparell'); if (v === 'portone') return a.includes('portone') || a.includes('portone o serranda'); if (v === 'cancello') return a.includes('cancello') || a.includes('scorrevol'); if (v === 'allarme') return a.includes('allarme') || t.includes('allarme') || d.includes('allarme'); if (v === 'tvcc') return a.includes('tv.cc') || t.includes('tv.cc') || t.includes('tvcc') || d.includes('tv.cc') || d.includes('tvcc'); return true; })()) &&
     (!flt.urgenza || (flt.urgenza === 'normale' ? prioRank(j) === 0 : j.priorita === flt.urgenza)) &&
@@ -3848,7 +3854,7 @@ function mountArchivio(){
   $('#app').innerHTML = `<section class="panel"><h2 class="page-title">Finder interventi</h2>
     <div class="fgrid cols3">
       <label class="field span2"><span>Cerca (cliente, via, telefono, lavoro)</span><input type="search" data-flt="q" value="${esc(flt.q)}"></label>
-      <label class="field"><span>Stato</span><select data-flt="stato">${opts([['', 'Tutti'], ['da_fare', 'Da fare'], ['in_corso', 'In corso'], ['fatto', 'Fatto'], ['non_fatto', 'Non fatto']], flt.stato)}</select></label>
+      <label class="field"><span>Stato</span><select data-flt="stato">${opts([['', 'Tutti'], ['da_fare', 'Da fare'], ['in_corso', 'In corso'], ['fatto', 'Fatto'], ['da_completare', 'Da completare'], ['non_fatto', 'Non fatto'], ['da_riprogr', 'Da riprogrammare (da completare + non fatti)']], flt.stato)}</select></label>
       <label class="field"><span>Dal</span><input type="date" data-flt="da" value="${esc(flt.da)}"></label>
       <label class="field"><span>Al</span><input type="date" data-flt="a" value="${esc(flt.a)}"></label>
       <label class="field"><span>Lavoratore</span><select data-flt="w" id="fltW"></select></label>
@@ -4863,7 +4869,7 @@ function notifEvents(){
       const w = wById[j.workerId], wn = w ? w.nome : 'Lavoratore', st = stOf(j);
       if (ok(j.inizioIl)) ev.push({id: 's-' + j.id + '-' + j.inizioIl, t: j.inizioIl, kind: 'start', job: j.id, title: wn + ' ha iniziato', body: what(j)});
       if (isClosed(st) && j.esitoDa === 'lavoratore' && ok(j.esitoIl)) ev.push({id: 'e-' + j.id + '-' + j.esitoIl, t: j.esitoIl, kind: st, job: j.id,
-        title: st === 'fatto' ? wn + ': intervento fatto' : wn + ': intervento NON fatto', body: what(j) + (st === 'non_fatto' && j.causale ? ' — Motivo: ' + j.causale : '')});
+        title: st === 'fatto' ? wn + ': intervento fatto' : st === 'da_completare' ? wn + ': intervento DA COMPLETARE (bisogna tornare)' : wn + ': intervento NON fatto', body: what(j) + (st === 'non_fatto' && j.causale ? ' — Motivo: ' + j.causale : '')});
       if (st === 'in_corso' && j.inizioIl) { const due = Date.parse(j.inizioIl) + durOf(j) * 90000;
         if (due < now && due > since) ev.push({id: 'l-' + j.id + '-' + j.inizioIl, t: new Date(due).toISOString(), kind: 'late', job: j.id,
           title: 'In corso da più del previsto', body: wn + ' · ' + what(j) + ' (previsto ' + fmtDur(durOf(j)) + ')'}); }
@@ -4913,7 +4919,7 @@ function renderNotif(){
   const p = $('#npanel'); if (!p) return;
   const ev = notifEvents(), st = nlState();
   const can = 'Notification' in window, perm = can ? Notification.permission : 'unsupported';
-  const icoOf = {assign: 'plus', start: 'clock', fatto: 'check', non_fatto: 'x', late: 'alert'};
+  const icoOf = {assign: 'plus', start: 'clock', fatto: 'check', da_completare: 'calendar', non_fatto: 'x', late: 'alert'};
   const n = ev.filter(e => !isLetta(e, st)).length;
   const oggi = new Date().toDateString(), ieri = new Date(Date.now() - 864e5).toDateString();
   const grp = t => { const d = new Date(t).toDateString(); return d === oggi ? 'Oggi' : d === ieri ? 'Ieri' : 'Questa settimana'; };
@@ -4966,6 +4972,7 @@ document.addEventListener('click', e => {
   const id = t.dataset.id;
   switch (t.dataset.act) {
     case 'go': go(t.dataset.view); break;
+    case 'open-riprogr-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_riprogr'; flt.w = ''; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'open-unassigned-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_fare'; flt.w = '_none'; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'prev': setDate(shift(date, -1)); break;
     case 'next': setDate(shift(date, 1)); break;
@@ -5162,6 +5169,7 @@ document.addEventListener('click', e => {
       j.noteLavoratore = v; persist('interventi', j); render(); toast('Nota inviata all’ufficio.'); break;
     }
     case 'w-fatto': openClose(id); break;
+    case 'w-dc': openClose(id, 'dc'); break;
     case 'close-ok': confirmClose(sigInk); break;
     case 'close-skip': confirmClose(false); break;
     case 'q-pick': qPick(t.dataset.q, Number(t.dataset.v)); break;
@@ -6051,8 +6059,9 @@ function showLightbox(src){
 }
 
 /* ---- finestra "Chiudi intervento" (Fatto): nota, firma del cliente facoltativa, promemoria foto ---- */
-let closeId = null, sigInk = false, firmaCache = {};
+let closeId = null, sigInk = false, firmaCache = {}, closeMode = '';
 const ORE_CHIPS = [0.5, 1, 1.5, 2, 2.5, 3, 4], PERS_CHIPS = [1, 2, 3, 4];
+const DC_QUICK = ['Manca il materiale', 'Ordinare il ricambio', 'Serve un’altra persona', 'Lavoro lungo: continuo un altro giorno', 'Serve preventivo per il cliente'];
 const NOTE_QUICK = ['Impianto funzionante', 'Da ricontrollare', 'Serve preventivo', 'Materiale da ordinare', 'Cliente avvisato'];
 const NF_QUICK = ['Cliente assente', 'Manca il materiale', 'Accesso impossibile', 'Rimandato dal cliente', 'Serve un secondo intervento'];
 const persKey = () => 'gestionale-pers-' + (me ? me.uid : '');
@@ -6075,10 +6084,11 @@ function firmaGet(jobId){
   if (!usingDb || !fb || !canWrite) return Promise.resolve(null);
   return fb.getDoc(fb.doc(fb.db, 'firme', jobId)).then(d => { firmaCache[jobId] = d.exists() ? d.data() : null; return firmaCache[jobId]; }).catch(() => null);
 }
-function openClose(id){
+function openClose(id, mode){
   const j = jobs.find(x => x.id === id); if (!j) return;
+  const dc = mode === 'dc';
   if (isClosed(stOf(j)) && role !== 'titolare') { toast('Intervento già chiuso: solo il titolare può modificarlo.'); return; }
-  closeId = id; sigInk = false;
+  closeId = id; sigInk = false; closeMode = dc ? 'dc' : '';
   let o = $('#closeOverlay'); if (!o) { o = document.createElement('div'); o.id = 'closeOverlay'; o.className = 'overlay'; document.body.appendChild(o); }
   const worker = role === 'lavoratore', noteLocked = worker && !!j.noteLavoratore, nf = usingDb && !fotoOf(id).filter(f => !f.doc).length && worker;
   const hh = hoursOf(j) || {}, sug = hh.ore ? null : (worker ? oreSuggest(j) : null), ore0 = hh.ore || sug || '';
@@ -6088,7 +6098,7 @@ function openClose(id){
   const fOre = v => v < 1 ? '30 min' : Number.isInteger(v) ? v + ' h' : Math.floor(v) + 'h 30', fPers = v => String(v);
   const req = worker ? '<small>obbligatorio</small>' : '';
   o.innerHTML = `<div class="sheet closesheet" role="dialog" aria-modal="true" aria-label="Chiudi intervento">
-    <div class="sheet-head"><div><p class="eyebrow">Chiudi intervento</p><h2>${esc(j.cliente)}</h2><p class="muted" style="margin:2px 0 0">${esc(j.tipo || 'Intervento')}</p></div>
+    <div class="sheet-head"><div><p class="eyebrow">${dc ? 'Da completare: bisogna tornare' : 'Chiudi intervento'}</p><h2>${esc(j.cliente)}</h2><p class="muted" style="margin:2px 0 0">${esc(j.tipo || 'Intervento')}</p></div>
       <button class="icon-btn" data-act="close-x" aria-label="Annulla">${ic('x', 20)}</button></div>
     <div class="cstep"><span class="cl"><i>1</i>Quanto è durato? ${req}</span>
       <div class="qchips">${chips('ore', ORE_CHIPS, ore0, fOre)}${more('ore', ORE_OPTS, ORE_CHIPS, ore0, fmtOre)}</div>
@@ -6097,9 +6107,9 @@ function openClose(id){
     <div class="cstep"><span class="cl"><i>2</i>Quante persone eravate? ${req}</span>
       <div class="qchips">${chips('pers', PERS_CHIPS, pers0, fPers)}${more('pers', PERS_OPTS, PERS_CHIPS, pers0, v => v + ' persone')}</div>
       <input type="hidden" id="closePers" value="${esc(String(pers0))}"></div>
-    <div class="cstep"><span class="cl"><i>3</i>Nota per l’ufficio <small>facoltativa${worker && !noteLocked ? ', poi non si modifica' : ''}</small></span>
+    <div class="cstep"><span class="cl"><i>3</i>${dc ? 'Cosa manca? Perché bisogna tornare?' : 'Nota per l’ufficio'} <small>${dc ? 'obbligatorio' : 'facoltativa'}${worker && !noteLocked ? ', poi non si modifica' : ''}</small></span>
     ${noteLocked ? `<div class="wnote-sent"><span class="fl">Già inviata</span><p>${esc(j.noteLavoratore)}</p></div>`
-      : `<div class="qchips">${NOTE_QUICK.map(t => `<button type="button" class="qc sm" data-act="q-note" data-t="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>
+      : `<div class="qchips">${(dc ? DC_QUICK : NOTE_QUICK).map(t => `<button type="button" class="qc sm" data-act="q-note" data-t="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>
       <textarea id="closeNote" maxlength="500" rows="3" placeholder="Scrivi o tocca una frase qui sopra…">${esc(worker ? '' : (j.noteLavoratore || ''))}</textarea>`}</div>
     <div class="cstep sigbox"><div class="split"><span class="cl"><i>4</i>Firma del cliente <small>facoltativa</small></span><button class="btn small ghost" type="button" data-act="sig-clear">Cancella</button></div>
       <canvas id="sigPad" width="600" height="220" aria-label="Riquadro per la firma"></canvas>
@@ -6107,8 +6117,8 @@ function openClose(id){
       <div class="fgrid"><label class="field" style="margin:0"><span>Nome di chi firma</span><input id="sigNome" maxlength="80" autocomplete="off"></label>
         <label class="field" style="margin:0"><span>Ruolo (facoltativo)</span><input id="sigRuolo" maxlength="60" placeholder="Es. proprietario, amministratore" autocomplete="off"></label></div></div>
     ${nf ? `<div class="notice" id="closeFotoN"><span>Nessuna foto del lavoro.</span><button class="btn small" type="button" data-act="close-foto">${ic('plus', 14)}Aggiungi foto</button></div>` : ''}
-    <small class="muted" style="display:block;margin-top:4px">Dopo la conferma l’intervento risulta «Fatto»${worker ? ' e non potrai più cambiarlo' : ''}.</small>
-    <div class="form-actions closeacts"><button class="btn primary" data-act="close-ok" id="closeOk">${ic('check', 18)}Chiudi intervento</button>
+    <small class="muted" style="display:block;margin-top:4px">Dopo la conferma l’intervento risulta «${dc ? 'Da completare' : 'Fatto'}»${dc ? ': l’ufficio lo riprogramma per un altro giorno' : ''}${worker ? ' e non potrai più cambiarlo' : ''}.</small>
+    <div class="form-actions closeacts"><button class="btn ${dc ? 'warn' : 'primary'}" data-act="close-ok" id="closeOk">${ic(dc ? 'calendar' : 'check', 18)}${dc ? 'Conferma: da completare' : 'Chiudi intervento'}</button>
       <button class="btn ghost" data-act="close-x">Annulla</button></div></div>`;
   o.hidden = false;
   sigSetup($('#sigPad'));
@@ -6124,7 +6134,7 @@ function sigSetup(c){
   const end = () => { draw = false; last = null; const h = $('#sigHint'); if (h && sigInk) h.textContent = 'Firma acquisita. Scrivi sotto il nome di chi ha firmato.'; };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end); c.addEventListener('pointerleave', end);
 }
-function closeHide(){ const o = $('#closeOverlay'); if (o) { o.hidden = true; o.innerHTML = ''; } closeId = null; sigInk = false; }
+function closeHide(){ const o = $('#closeOverlay'); if (o) { o.hidden = true; o.innerHTML = ''; } closeId = null; sigInk = false; closeMode = ''; }
 async function confirmClose(withSig){
   const j = jobs.find(x => x.id === closeId); if (!j) { closeHide(); return; }
   const id = j.id, worker = role === 'lavoratore';
@@ -6134,8 +6144,10 @@ async function confirmClose(withSig){
   if (withSig && !sigInk) { toast('Il riquadro della firma è vuoto: fai firmare il cliente oppure premi «Salta firma».'); return; }
   const ore = Number(($('#closeOre') || {}).value) || 0, pers = Number(($('#closePers') || {}).value) || 0;
   if (worker && (!ore || !pers)) { toast(!ore ? 'Indica quanto è durato il lavoro.' : 'Indica quante persone eravate.'); const s = document.querySelector('.cstep'); if (s) s.scrollIntoView({behavior: 'smooth', block: 'center'}); return; }
+  const dc = closeMode === 'dc';
+  if (dc && !(note && note.length >= 3) && !(j.noteLavoratore && j.noteLavoratore.length >= 3)) { toast('Scrivi cosa manca o perché bisogna tornare.'); const n = $('#closeNote'); if (n) n.focus(); return; }
   if (worker && pers) lsSet(persKey(), String(pers));
-  const wasFatto = stOf(j) === 'fatto';
+  const wasFatto = stOf(j) === (dc ? 'da_completare' : 'fatto');
   if (ore && pers) j.causale = hoursPack(ore, pers);
   if (note !== null) { if (worker) { if (note && !j.noteLavoratore) j.noteLavoratore = note; } else j.noteLavoratore = note; }
   if (withSig && c && usingDb) {
@@ -6147,8 +6159,8 @@ async function confirmClose(withSig){
   }
   closeHide();
   if (worker) wOpenId = null;
-  if (wasFatto) { persist('interventi', j); render(); } else { setStato(id, 'fatto'); if (worker) render(); }
-  toast(withSig ? 'Intervento chiuso con la firma del cliente.' : 'Intervento chiuso.');
+  if (wasFatto) { persist('interventi', j); render(); } else { setStato(id, dc ? 'da_completare' : 'fatto'); if (worker) render(); }
+  toast(dc ? 'Segnato «Da completare»: l’ufficio lo riprogramma.' : withSig ? 'Intervento chiuso con la firma del cliente.' : 'Intervento chiuso.');
 }
 
 /* ---- vista del lavoratore ---- */
@@ -6156,8 +6168,8 @@ let wNF = {};   // interventi con il riquadro "Non fatto" aperto
 function wStatoHtml(j, st){
   const id = esc(j.id);
   if (isClosed(st)) {
-    return `<div class="esito esito-${st}"><strong>${ic(st === 'fatto' ? 'check' : 'x', 18)}${st === 'fatto' ? 'Fatto' : 'Non fatto'}</strong>${j.esitoIl ? `<span>${esc(whenTxt(j.esitoIl))}</span>` : ''}
-      ${st === 'non_fatto' && j.causale ? `<p>Motivo: ${esc(j.causale)}</p>` : ''}${st === 'fatto' && hoursOf(j) ? `<p>Ore: ${esc(hoursTxt(hoursOf(j)))}</p>` : ''}${j.firmaIl ? `<p>Firmato dal cliente${j.firmaNome ? ': ' + esc(j.firmaNome) : ''}</p>` : ''}<small>Intervento chiuso. Per modifiche contatta l’ufficio.</small></div>`;
+    return `<div class="esito esito-${st}"><strong>${ic(st === 'fatto' ? 'check' : st === 'da_completare' ? 'calendar' : 'x', 18)}${STATI[st]}</strong>${j.esitoIl ? `<span>${esc(whenTxt(j.esitoIl))}</span>` : ''}
+      ${st === 'non_fatto' && j.causale ? `<p>Motivo: ${esc(j.causale)}</p>` : ''}${st === 'da_completare' && j.noteLavoratore ? `<p>Da fare la prossima volta: ${esc(j.noteLavoratore)}</p>` : ''}${(st === 'fatto' || st === 'da_completare') && hoursOf(j) ? `<p>Ore: ${esc(hoursTxt(hoursOf(j)))}</p>` : ''}${j.firmaIl ? `<p>Firmato dal cliente${j.firmaNome ? ': ' + esc(j.firmaNome) : ''}</p>` : ''}<small>Intervento chiuso. Per modifiche contatta l’ufficio.</small></div>`;
   }
   const seg = `<div class="seg wide" role="group" aria-label="Stato">${['da_fare', 'in_corso'].map(k => `<button data-act="w-stato" data-id="${id}" data-st="${k}" aria-pressed="${k === st}">${STATI[k]}</button>`).join('')}</div>`;
   if (wNF[j.id]) return seg + `<div class="nfbox"><label class="field" style="margin:0"><span>Perché non è stato fatto? (obbligatorio)</span>
@@ -6165,7 +6177,7 @@ function wStatoHtml(j, st){
       <div class="qchips">${NF_QUICK.map(t => `<button type="button" class="qc sm" data-act="nf-chip" data-id="${id}" data-t="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>
       <div class="job-actions"><button class="btn danger" data-act="w-nf-ok" data-id="${id}">Conferma: non fatto</button><button class="btn" data-act="w-nf-cancel" data-id="${id}">Annulla</button></div>
       <small class="muted">Dopo la conferma non potrai più cambiarlo.</small></div>`;
-  return seg + `<div class="job-actions"><button class="btn primary" data-act="w-fatto" data-id="${id}">${ic('check', 16)}Fatto</button><button class="btn danger" data-act="w-nf-open" data-id="${id}">${ic('x', 16)}Non fatto</button></div>`;
+  return seg + `<div class="job-actions"><button class="btn primary" data-act="w-fatto" data-id="${id}">${ic('check', 16)}Fatto</button><button class="btn warn" data-act="w-dc" data-id="${id}">${ic('calendar', 16)}Da completare</button><button class="btn danger" data-act="w-nf-open" data-id="${id}">${ic('x', 16)}Non fatto</button></div>`;
 }
 /* ---- ore di lavoro e persone: nel rapportino (chiusura "Fatto"). Salvate nel campo "causale", che per i lavori fatti non serve e che i lavoratori possono già scrivere ---- */
 const ORE_OPTS = Array.from({length: 16}, (_, i) => (i + 1) / 2), PERS_OPTS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -6536,7 +6548,7 @@ async function distRun(){
   if (distBusy) return; distBusy = true; distKey = date;
   const upd = m => { distMsg = m; render(); };
   try {
-    const open = jobs.filter(j => j.data === date && stOf(j) !== 'fatto' && stOf(j) !== 'non_fatto');
+    const open = jobs.filter(j => j.data === date && !isClosed(stOf(j)));
     if (!open.length) { distMap = {}; return; }
     upd('Cerco la tua posizione…');
     let me; try { me = await getPos(); } catch(e) { distMap = {}; upd(e && e.code === 1 ? 'Posizione non consentita: attivala per questo sito nelle impostazioni del browser.' : 'Non riesco a leggere la posizione: controlla che il GPS sia acceso.'); return; }
@@ -6621,7 +6633,7 @@ function viewOggi(){
   const w = workers[0];
   let h = `<div class="pagehead"><div><h2>${w ? 'Ciao ' + esc(String(w.nome).split(' ')[0]) : 'I tuoi interventi'}</h2><p class="sub">${esc(fmtLong(date))}</p></div>${dateBar()}</div>
     <div class="statline"><span><b>${day.length}</b>${day.length === 1 ? 'intervento' : 'interventi'}</span><span><b>${done}</b>completati</span></div>`;
-  const haOpen = day.some(j => stOf(j) !== 'fatto' && stOf(j) !== 'non_fatto');
+  const haOpen = day.some(j => !isClosed(stOf(j)));
   if (haOpen) {
     h += `<div class="job-actions" style="margin:0 0 8px"><button class="btn small" data-act="dist-run">${ic('pin', 14)}${Object.keys(distMap).length ? 'Aggiorna distanze' : 'Mostra distanze da me'}</button></div>${distMsg ? `<p class="muted" style="margin:0 0 10px">${esc(distMsg)}</p>` : ''}`;
     if (distAuto() && !distBusy && distKey !== date) setTimeout(distRun, 0);

@@ -31,7 +31,9 @@ service cloud.firestore {
     // Il lavoratore può cambiare stato, nota e motivo finché l'intervento è aperto;
     // una volta "Fatto" o "Non fatto" (con motivo obbligatorio) può solo aggiungere la nota, se non l'ha già inviata.
     // Un intervento chiuso lo riapre solo il titolare. Gli importi NON sono qui (vedi "fatturazione").
-    function closedSt(st) { return st == 'fatto' || st == 'non_fatto'; }
+    function closedSt(st) { return st == 'fatto' || st == 'non_fatto' || st == 'da_completare'; }
+    // «Non fatto» e «Da completare» (bisogna tornare): l'ufficio può rimetterli «Da fare» per riprogrammarli.
+    function riprogr() { return (statoPrima() == 'non_fatto' || statoPrima() == 'da_completare') && statoDopo() == 'da_fare'; }
     function statoPrima() { return resource.data.get('stato', 'da_fare'); }
     function statoDopo() { return request.resource.data.get('stato', 'da_fare'); }
     // «agg» = momento dell'ultima modifica (lo scrivono tutti): serve alle copie locali per scaricare solo i cambiati.
@@ -45,9 +47,11 @@ service cloud.firestore {
       return notaOk(keys) && (closedSt(statoPrima())
         ? keys.hasOnly(['noteLavoratore', 'agg'])
         : keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'firmaIl', 'firmaNome', 'firmaRuolo', 'agg'])
-          && statoDopo() in ['da_fare', 'in_corso', 'fatto', 'non_fatto']
+          && statoDopo() in ['da_fare', 'in_corso', 'fatto', 'non_fatto', 'da_completare']
           && (statoDopo() != 'non_fatto'
-              || (request.resource.data.get('causale', '') is string && request.resource.data.get('causale', '').size() >= 3)));
+              || (request.resource.data.get('causale', '') is string && request.resource.data.get('causale', '').size() >= 3))
+          && (statoDopo() != 'da_completare'
+              || (request.resource.data.get('noteLavoratore', '') is string && request.resource.data.get('noteLavoratore', '').size() >= 3)));
     }
     // Riparazioni motori in laboratorio (rip): chi ripara può salvare e risalvare nota ed esito
     // (Ricevuto, Riparato e provato, Non riparato, e rimetterlo da riparare) finché non è consegnato.
@@ -65,7 +69,7 @@ service cloud.firestore {
       allow read: if isOffice() || (isWorker() && resource.data.workerId == myWorker());
       allow create, delete: if isOffice();
       allow update: if isOwner()
-                    || (isOffice() && (!closedSt(statoPrima()) || statoDopo() == statoPrima()))
+                    || (isOffice() && (!closedSt(statoPrima()) || statoDopo() == statoPrima() || riprogr()))
                     || (isWorker() && resource.data.workerId == myWorker()
                         && request.resource.data.get('workerId', '') == myWorker()
                         && (resource.data.get('rip', false) == true ? ripWorkerOk()
