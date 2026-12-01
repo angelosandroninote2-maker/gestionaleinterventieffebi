@@ -34,6 +34,7 @@ service cloud.firestore {
     function closedSt(st) { return st == 'fatto' || st == 'non_fatto'; }
     function statoPrima() { return resource.data.get('stato', 'da_fare'); }
     function statoDopo() { return request.resource.data.get('stato', 'da_fare'); }
+    // «agg» = momento dell'ultima modifica (lo scrivono tutti): serve alle copie locali per scaricare solo i cambiati.
     // La nota del lavoratore si scrive una volta sola: se c'è già, il lavoratore non la cambia.
     function notaOk(keys) {
       return !keys.hasAny(['noteLavoratore'])
@@ -42,8 +43,8 @@ service cloud.firestore {
     function workerUpdateOk() {
       let keys = request.resource.data.diff(resource.data).affectedKeys();
       return notaOk(keys) && (closedSt(statoPrima())
-        ? keys.hasOnly(['noteLavoratore'])
-        : keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'firmaIl', 'firmaNome', 'firmaRuolo'])
+        ? keys.hasOnly(['noteLavoratore', 'agg'])
+        : keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'firmaIl', 'firmaNome', 'firmaRuolo', 'agg'])
           && statoDopo() in ['da_fare', 'in_corso', 'fatto', 'non_fatto']
           && (statoDopo() != 'non_fatto'
               || (request.resource.data.get('causale', '') is string && request.resource.data.get('causale', '').size() >= 3)));
@@ -53,12 +54,12 @@ service cloud.firestore {
     function ripWorkerOk() {
       let keys = request.resource.data.diff(resource.data).affectedKeys();
       return resource.data.get('consegnato', false) != true
-        && keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'esitoIl', 'esitoDa'])
+        && keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'esitoIl', 'esitoDa', 'agg'])
         && statoDopo() in ['da_fare', 'fatto', 'non_fatto'];
     }
     // Lista dei motori muletto (mul): chi ripara può aggiornarla quante volte vuole.
     function mulWorkerOk() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['noteLavoratore', 'esitoIl', 'esitoDa']);
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['noteLavoratore', 'esitoIl', 'esitoDa', 'agg']);
     }
     match /interventi/{id} {
       allow read: if isOffice() || (isWorker() && resource.data.workerId == myWorker());

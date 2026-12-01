@@ -20,13 +20,24 @@ for(let i=0;i<3000;i++){const k=i%400; D['interventi/j'+i]={id:'j'+i,data:day(k)
  console.log('  log:',JSON.stringify(await p.evaluate(()=>{const o={};__mock.log.forEach(([k,n])=>o[k]=(o[k]||0)+n);return Object.entries(o).filter(x=>x[1]>20);})));
  const D2=await p.evaluate(()=>__mock.docs); Object.assign(D,D2); await p.close(); p=await open(); const b0=await R(p); await go(p,'carica'); const b1=await R(p);
  console.log('riapertura:',b0,'| +Carica:',b1-b0);
+ await go(p,'panoramica'); const vis0=await p.evaluate(()=>[...document.querySelectorAll('#app *')].some(e=>e.childElementCount===0&&e.textContent.trim()==='Nome0')); console.log(vis0?'PASS prima dell\'eliminazione l\'intervento è visibile':'FAIL intervento da eliminare non visibile (prova non valida)');
  console.log('  log:',JSON.stringify(await p.evaluate(()=>{const o={};__mock.log.forEach(([k,n])=>o[k]=(o[k]||0)+n);return Object.entries(o).filter(x=>x[1]>20);})));
  
  const D3=await p.evaluate(()=>__mock.docs); Object.assign(D,D3); await p.close();
  D['clienti/c5']=Object.assign({},D['clienti/c5'],{cognome:'Modificatoaltrove',agg:Date.now()});
  D['clienti/c9999']={id:'c9999',tipo:'privato',nome:'Nuovissimo',cognome:'Cliente',agg:Date.now()};
  delete D['clienti/c7']; D['impostazioni/clientiEliminati']={id:'clientiEliminati',ids:['c7']};
- p=await open(); const c0=await R(p); await go(p,'anagrafica');
+ // interventi cambiati su un altro dispositivo: uno modificato, uno nuovo, uno eliminato
+ D['interventi/j5']=Object.assign({},D['interventi/j5'],{data:day(0),cliente:'CambiatoAltrove',agg:Date.now()});
+ D['interventi/j9999']={id:'j9999',data:day(0),cliente:'NuovoAltrove',via:'Via',durata:60,tipo:'Riparazione',workerId:'w1',stato:'da_fare',agg:Date.now()};
+ delete D['interventi/j0']; D['impostazioni/interventiEliminati']={id:'interventiEliminati',ids:['j0']};
+ p=await open(); const c0=await R(p);
+ const leaf=async q=>p.evaluate(q=>[...document.querySelectorAll('#app *')].some(e=>e.childElementCount===0&&e.textContent.trim()===q),q);
+ const iv=[await leaf('CambiatoAltrove'),await leaf('NuovoAltrove'),await leaf('Nome0')];
+ console.log('interventi dopo modifiche altrove: modificato visto',iv[0],'| nuovo visto',iv[1],'| eliminato ancora presente',iv[2]);
+ console.log(iv[0]&&iv[1]&&!iv[2]?'PASS copia locale interventi (modificato e nuovo visti, eliminato tolto)':'FAIL copia locale interventi');
+ console.log(b0<100?'PASS riapertura con poche letture ('+b0+')':'FAIL riapertura con troppe letture ('+b0+')');
+ await go(p,'anagrafica');
  const has=async q=>p.evaluate(q=>{const i=document.querySelector('#app input[type=search], #app input[data-ana], #app .ana-search input, #app input'); return [...document.querySelectorAll('#app *')].some(e=>e.childElementCount===0 && e.textContent.includes(q));},q);
  const setq=async q=>{await p.evaluate(q=>{const i=[...document.querySelectorAll('#app input')].find(x=>/cerca/i.test(x.placeholder||'')); i.value=q; i.dispatchEvent(new Event('input',{bubbles:true}));},q); await w(600);};
  await setq('Modificatoaltrove'); const r1=await has('Modificatoaltrove');

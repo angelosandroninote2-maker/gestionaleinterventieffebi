@@ -5566,6 +5566,45 @@ async function fattLoad(tok){
     apply(); clearTimeout(saveT); saveT = setTimeout(() => cacheSave('fatturazione', m, ts, full), 2000);
   }, fbSnapErr));
 }
+/* Interventi in ufficio: copia locale sul dispositivo (come clienti e fatturazione).
+   Alla riapertura si scaricano solo gli interventi cambiati («agg» più recente), non tutti.
+   Scaricamento completo una volta al giorno: tiene in ordine anche quanto salvato da dispositivi non aggiornati. */
+const JOB_FULL_MS = 864e5;
+const jobKeep = (x, cut) => !!x && ((x.data || '') >= cut || x.stato === 'da_fare' || x.stato === 'in_corso' || x.mul === true || x.rip === true);
+async function jobsLoad(tok, cut, jobSets, merge){
+  const col = fb.collection(fb.db, 'interventi'), m = new Map();
+  let ts = 0, full = Date.now(), c = await cacheGet(cacheKey('interventi'));
+  if (tok !== subsTok || !usingDb) return;
+  if (c && c.docs && c.full && Date.now() - c.full < JOB_FULL_MS) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; }
+  else {
+    const t0 = Date.now();
+    const qs = [fb.query(col, fb.where('data', '>=', cut)), fb.query(col, fb.where('stato', 'in', ['da_fare', 'in_corso'])), fb.query(col, fb.where('mul', '==', true)), fb.query(col, fb.where('rip', '==', true))];
+    let res; try { res = await Promise.all(qs.map(q => fb.getDocs(q))); } catch(e) { fbSnapErr(e); return; }
+    if (tok !== subsTok || !usingDb) return;
+    res.forEach(sn => sn.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); }));
+    ts = t0; full = t0;
+  }
+  let saveT = null;
+  const apply = changed => {
+    jobSets.recent = new Map(); jobSets.open = new Map(); jobSets.muletti = new Map(); jobSets.riparazioni = new Map();
+    m.forEach((x, k) => { if (jobKeep(x, cut)) jobSets.recent.set(k, x); });
+    merge({docs: changed.map(x => ({data: () => x})), metadata: {fromCache: false}});
+    clearTimeout(saveT); saveT = setTimeout(() => { const keep = []; m.forEach(x => { if (jobKeep(x, cut)) keep.push(x); }); cacheSave('interventi', keep, ts, full); }, 2000);
+  };
+  apply([...m.values()]);
+  unsubs.push(fb.onSnapshot(sinceQ('interventi', ts), sn => {
+    if (tok !== subsTok) return;
+    const ch = [];
+    sn.docs.forEach(d => { const x = plainDoc(d); if (x.agg) ts = Math.max(ts, x.agg); const o = m.get(x.id); if (!o || JSON.stringify(o) !== JSON.stringify(x)) { m.set(x.id, x); ch.push(x); } });
+    if (ch.length) apply(ch);
+  }, fbSnapErr));
+  unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'impostazioni', 'interventiEliminati'), sn => {
+    if (tok !== subsTok) return;
+    jobDel = (sn.exists() && sn.data().ids) || [];
+    let ch = false; jobDel.forEach(id => { if (m.delete(id)) ch = true; });
+    if (ch) apply([]);
+  }, fbSnapErr));
+}
 let archiveJobs = new Map(), archiveRanges = new Set(), archiveLoading = false, archiveLoadedCount = 0;
 let fetchMissingBillable = () => {};
 
@@ -5576,12 +5615,13 @@ async function fbWrite(coll, item){
     if (role === 'lavoratore') {
       const prev = srvSnap[item.id] || {}, patch = {};
       W_KEYS.forEach(k => { const v = item[k]; if (v !== undefined && v !== prev[k]) patch[k] = v; });
-      if (Object.keys(patch).length) await updateDoc(doc(fb.db, 'interventi', item.id), patch);
+      if (Object.keys(patch).length) { patch.agg = fb.serverTimestamp(); await updateDoc(doc(fb.db, 'interventi', item.id), patch); }
       return;
     }
     if (item.workerId && (srvSnap[item.id] || {}).workerId !== item.workerId) item.assegnatoIl = new Date().toISOString();
     const base = cleanObj(item), fat = {};
     FATT_KEYS.forEach(k => { if (k in base) { fat[k] = base[k]; delete base[k]; } });
+    base.agg = fb.serverTimestamp();   // copia locale degli interventi: si scaricano solo i cambiati
     await setDoc(doc(fb.db, 'interventi', item.id), base);
     if (Object.keys(fat).length) await setDoc(doc(fb.db, 'fatturazione', item.id), Object.assign({id: item.id}, fat, {agg: fb.serverTimestamp()}));
     return;
@@ -5589,10 +5629,14 @@ async function fbWrite(coll, item){
   const o = cleanObj(item); if (coll === 'clienti') o.agg = fb.serverTimestamp();
   await setDoc(doc(fb.db, coll, item.id), o);
 }
+/* interventi eliminati: elenco (ultimi 1500) letto dalle copie locali per togliere quelli spariti */
+let jobDel = [];
+function jobDelNote(id){ jobDel = jobDel.filter(x => x !== id).concat([id]).slice(-1500); fb.setDoc(fb.doc(fb.db, 'impostazioni', 'interventiEliminati'), {id: 'interventiEliminati', ids: jobDel}).catch(() => {}); }
 async function fbRemove(coll, id){
   await fb.deleteDoc(fb.doc(fb.db, coll, id));
   if (coll === 'interventi') {
     await fb.setDoc(fb.doc(fb.db, 'fatturazione', id), {id, eliminato: true, agg: fb.serverTimestamp()});
+    jobDelNote(id);
   }
 }
 async function purgeFoto(jobId){
@@ -5696,16 +5740,7 @@ function startSubs(){
       srvSnap = {}; rawJobs.forEach(x => { const o = {workerId: x.workerId || ''}; W_KEYS.forEach(k => { o[k] = x[k]; }); srvSnap[x.id] = o; });
       rebuildJobs(); pickInitialDate(); sync(snap); setTimeout(notifyCheck, 0); render(); setTimeout(fetchMissingBillable, 0);
     };
-    sub(fb.query(col('interventi'), fb.where('data', '>=', cutoffIso)), s => {
-      jobSets.recent = new Map(s.docs.map(d => [d.id, d.data()])); mergeOfficeJobs(s);
-    });
-    sub(fb.query(col('interventi'), fb.where('stato', 'in', ['da_fare', 'in_corso'])), s => {
-      jobSets.open = new Map(s.docs.map(d => [d.id, d.data()])); mergeOfficeJobs(s);
-    });
-    // Query dedicate: garantiscono che muletti e riparazioni siano disponibili anche quando sono datati.
-    sub(fb.query(col('interventi'), fb.where('mul', '==', true)), s => {
-      jobSets.muletti = new Map(s.docs.map(d => [d.id, d.data()])); mergeOfficeJobs(s);
-    });
+    jobsLoad(tok, cutoffIso, jobSets, mergeOfficeJobs);
     // Interventi fuori dai JOB_GIORNI giorni ma ancora da pre-fatturare: letti uno per uno, solo quelli.
     const billFetched = new Set();
     fetchMissingBillable = () => {
@@ -5718,9 +5753,6 @@ function startSubs(){
         if (n) mergeOfficeJobs({docs: [], metadata: {}});
       });
     };
-    sub(fb.query(col('interventi'), fb.where('rip', '==', true)), s => {
-      jobSets.riparazioni = new Map(s.docs.map(d => [d.id, d.data()])); mergeOfficeJobs(s);
-    });
     fattLoad(tok);
     // Materiale usato ancora aperto: pochi documenti, serve a scheda intervento, PDF e pre-fatture.
     sectionSub('mag-materiali', fb.query(col('materiali'), fb.where('aperto', '==', true)), s => { materiali = s.docs.map(d => d.data()); matLoaded = true; if (materiali.some(m => m.pend)) ensureMagData(); setTimeout(matConsolida, 0); render(); });
@@ -7075,7 +7107,8 @@ async function ctlFix(cid){
   for (let i = 0; i < items.length; i += 20) {
     ctl.step = c.fix.label + '… ' + i + ' di ' + items.length; render();
     const res = await Promise.allSettled(items.slice(i, i + 20).map(it => { const [op, coll, id, data] = it.fix, r = fb.doc(fb.db, coll, id);
-      return (op === 'del' ? fb.deleteDoc(r) : op === 'set' ? fb.setDoc(r, data) : fb.updateDoc(r, data)).then(() => { it.done = true; }); }));
+      const dd = coll === 'interventi' && op !== 'del' ? Object.assign({}, data, {agg: fb.serverTimestamp()}) : data;
+      return (op === 'del' ? fb.deleteDoc(r) : op === 'set' ? fb.setDoc(r, dd) : fb.updateDoc(r, dd)).then(() => { it.done = true; if (op === 'del' && coll === 'interventi') jobDelNote(id); }); }));
     res.forEach(r => { if (r.status === 'fulfilled') ok++; else { ko++; logErr('Correzione «' + c.titolo + '»: ' + ((r.reason && (r.reason.code || r.reason.message)) || r.reason), 'controllo'); } });
   }
   c.items = c.items.filter(i => !i.done);
