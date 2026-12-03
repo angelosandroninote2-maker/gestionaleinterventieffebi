@@ -16,7 +16,7 @@ items.push({c: 'P26999', d: 'Ricambio senza prezzo', p: null, m: 'BFT'});
 D['listino/ricambi-1'] = {id: 'ricambi-1', fonte: 'ricambi', parte: 1, items};
 D['listino/info-ricambi'] = {id: 'info-ricambi', fonte: 'ricambi', info: true, n: items.length};
 // listino finto dei prodotti (separato dai ricambi)
-const prod = [{c: 'D111904', d: 'DEIMOS ULTRA BT A 600 motoriduttore', p: 342, m: 'BFT'}, {c: 'P111001', d: 'Fotocellule THEA coppia', p: 89, m: 'BFT'}, {c: '1841234', d: 'Motore Somfy IXENGO', p: 410, m: 'Somfy'}, {c: 'SP45678', d: 'Ricambio scheda SPECIALE', p: 12, m: 'BFT'}];
+const prod = [{c: 'D111904', d: 'DEIMOS ULTRA BT A 600 motoriduttore', p: 342, m: 'BFT'}, {c: 'P111001', d: 'Fotocellule THEA coppia', p: 89, m: 'BFT'}, {c: '1841234', d: 'Motore Somfy IXENGO', p: 410, m: 'Somfy'}, {c: '2600704', d: 'SP SCHEDA LINX MA 24V', p: 189, m: 'BFT'}, {c: '2600514', d: 'SP3500 MOTORE 380-400V', p: 7628, m: 'BFT'}, {c: '2600569', d: 'SPIRA 2X1 MAGNETIC LOOP', p: 180, m: 'BFT'}];
 D['listino/prodotti-1'] = {id: 'prodotti-1', fonte: 'prodotti', parte: 1, items: prod};
 D['listino/info-prodotti'] = {id: 'info-prodotti', fonte: 'prodotti', info: true, n: prod.length};
 D['ordineBft/contatore'] = {anni: {[new Date().getFullYear()]: 13}};
@@ -63,7 +63,8 @@ const shot = async (file, wd, ht, mobile) => { await send('Emulation.setDeviceMe
   const type = async v => ev$(`(()=>{const q=document.getElementById('bftQ');q.value=${JSON.stringify(v)};q.dispatchEvent(new Event('input',{bubbles:true}));return new Promise(r=>setTimeout(()=>r(document.querySelectorAll('#bftRes .bft-r').length),80))})()`);   // la ricerca si disegna al fotogramma successivo
   ok('ricerca a più parole (deimos 1 → 6 risultati: 1,11,13,15,17,19…)', (await type('deimos 1')) >= 5);
   ok('ricerca per codice', (await type('P26003')) === 1);
-  ok('codice SP… dal listino prodotti finisce nei ricambi', (await type('SP45678')) === 1);
+  ok('«SP SCHEDA…» dal listino prodotti finisce nei ricambi', (await type('2600704')) === 1);
+  ok('«SP3500 MOTORE» e «SPIRA» non vanno nei ricambi', (await type('2600514')) === 0 && (await type('2600569')) === 0);
   ok('Somfy esclusi con BFT attivo', (await type('telecomando')) === 0);
   await type('');
   ok('nessuna lettura durante la ricerca', (await ev$(`__mock.reads`)) === r1);
@@ -190,7 +191,7 @@ const shot = async (file, wd, ht, mobile) => { await send('Emulation.setDeviceMe
   ok('prodotti: titolo e numerazione propria (n. 1)', await ev$(`document.getElementById('bftTitle').textContent==='Ordine prodotti BFT'`) && /Ordine n\. 1\//.test(await ev$(`document.getElementById('bftSub').textContent`)));
   ok('prodotti: ordine vuoto (bozza separata)', await ev$(`document.querySelectorAll('#bftRows tr[data-i]').length===0`));
   ok('prodotti: catalogo solo prodotti', (await type('deimos')) === 1 && (await type('P26003')) === 0);
-  ok('prodotti: i codici SP… non ci sono (vanno nei ricambi)', (await type('SP45678')) === 0);
+  ok('prodotti: «SP SCHEDA…» non c’è più, «SP3500 MOTORE» e «SPIRA» sì', (await type('2600704')) === 0 && (await type('2600514')) === 1 && (await type('2600569')) === 1);
   await type('D111904'); await ev$(`document.querySelector('#bftRes .bft-r').click()`); await w(100);
   await setIn('#bftRows [data-bs="0"]', '50'); await w(50);
   ok('prodotti: netto 171,00', await ev$(`document.querySelector('#bftRows [data-net="0"]').textContent==='171,00'`));
