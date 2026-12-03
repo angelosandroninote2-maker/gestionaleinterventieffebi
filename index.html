@@ -1782,7 +1782,8 @@ function setStato(id, st, causale){
   const now = new Date().toISOString();
   j.stato = st;
   if (st === 'in_corso' && role === 'lavoratore') j.inizioIl = now;
-  if (isClosed(st)) { j.esitoIl = now; j.esitoDa = role === 'lavoratore' ? 'lavoratore' : 'ufficio'; }
+  if (isClosed(st)) { j.esitoIl = now; j.esitoDa = role === 'lavoratore' ? 'lavoratore' : role === 'titolare' ? 'titolare' : 'ufficio';
+    if (role !== 'lavoratore' && me) j.esitoUid = me.uid; }
   if (st === 'non_fatto' && causale !== undefined) j.causale = String(causale).trim().slice(0, 300);
   let msg = '';
   if (st === 'fatto' && canWrite && (j.importo === undefined || j.importo === null || j.importo === '')) {
@@ -2127,7 +2128,7 @@ function renderDetail(){
       <div><dt>Indirizzo</dt><dd>${esc(j.via)}</dd></div>
       ${j.telefono ? `<div><dt>Telefono</dt><dd>${esc(j.telefono)}</dd></div>` : ''}
       ${j.descrizione ? `<div><dt>Lavoro</dt><dd>${esc(j.descrizione)}</dd></div>` : ''}
-      ${isClosed(st) && j.esitoIl ? `<div><dt>Esito</dt><dd>${STATI[st]} · ${esc(whenTxt(j.esitoIl))}${j.esitoDa === 'lavoratore' ? ' (dal lavoratore)' : ''}</dd></div>` : ''}
+      ${isClosed(st) && j.esitoIl ? `<div><dt>Esito</dt><dd>${STATI[st]} · ${esc(whenTxt(j.esitoIl))}${j.esitoDa === 'lavoratore' ? ' (dal lavoratore)' : j.esitoDa === 'titolare' ? ' (dal titolare)' : ''}</dd></div>` : ''}
       ${st === 'non_fatto' && j.causale ? `<div><dt>Motivo (non fatto)</dt><dd>${esc(j.causale)}</dd></div>` : ''}${st === 'da_completare' && hoursOf(j) ? `<div><dt>Ore (primo giorno)</dt><dd>${esc(hoursTxt(hoursOf(j)))}</dd></div>` : ''}
       ${st === 'fatto' ? (canWrite ? `<div><dt>Ore di lavoro</dt><dd><div class="fgrid"><select id="dOre" data-hrs="1" data-id="${esc(j.id)}" aria-label="Ore di lavoro">${oreOpts((hoursOf(j) || {}).ore)}</select><select id="dPers" data-hrs="1" data-id="${esc(j.id)}" aria-label="Persone al lavoro">${persOpts((hoursOf(j) || {}).pers)}</select></div>${hoursOf(j) ? `<small class="muted">${esc(hoursTxt(hoursOf(j)))}</small>` : ''}</dd></div>` : (hoursOf(j) ? `<div><dt>Ore di lavoro</dt><dd>${esc(hoursTxt(hoursOf(j)))}</dd></div>` : '')) : ''}
       ${j.firmaIl ? `<div><dt>Firma del cliente</dt><dd>${esc([j.firmaNome, j.firmaRuolo].filter(Boolean).join(' – ') || 'Firmato')} · ${esc(whenTxt(j.firmaIl))}${firmaCache[j.id] && firmaCache[j.id].data ? `<br><img class="sigimg" alt="Firma del cliente" src="${firmaCache[j.id].data}">` : ''}</dd></div>` : ''}
@@ -2407,7 +2408,7 @@ function saveJob(f, mode){
     // intervento spostato a un altro giorno: le note del lavoratore passano nelle note dei giorni precedenti
     const np = notePrecDi(old); if (np && !String(j.notePrec || '').includes(np.split('\n').pop())) j.notePrec = np;
     if (daRiprogr(stOf(old)) && canWrite) j.workerId = '';   // riprogrammato (da completare / non fatto): torna «Da assegnare» nel nuovo giorno
-    if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa'].forEach(k => { j[k] = ''; }); }
+    if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid'].forEach(k => { j[k] = ''; }); }
   }
   if (!j.notePrec) delete j.notePrec;
   const i = jobs.findIndex(x => x.id === j.id);
@@ -4929,6 +4930,13 @@ function notifEvents(){
       if (ok(j.inizioIl)) ev.push({id: 's-' + j.id + '-' + j.inizioIl, t: j.inizioIl, kind: 'start', job: j.id, title: wn + ' ha iniziato', body: what(j)});
       if (isClosed(st) && j.esitoDa === 'lavoratore' && ok(j.esitoIl)) ev.push({id: 'e-' + j.id + '-' + j.esitoIl, t: j.esitoIl, kind: st, job: j.id,
         title: st === 'fatto' ? wn + ': intervento fatto' : st === 'da_completare' ? wn + ': intervento DA COMPLETARE (bisogna tornare)' : wn + ': intervento NON fatto', body: what(j) + (st === 'non_fatto' && j.causale ? ' — Motivo: ' + j.causale : '')});
+      /* chiuso da titolare o ufficio: lo sanno gli altri (titolare ↔ ufficio), non chi l'ha chiuso */
+      if (isClosed(st) && (j.esitoDa === 'titolare' || j.esitoDa === 'ufficio') && j.esitoUid && me && j.esitoUid !== me.uid && ok(j.esitoIl)) {
+        const chi = j.esitoDa === 'titolare' ? 'Titolare' : 'Ufficio';
+        ev.push({id: 'e-' + j.id + '-' + j.esitoIl, t: j.esitoIl, kind: st, job: j.id,
+          title: chi + ': ' + (st === 'fatto' ? 'intervento fatto' : st === 'da_completare' ? 'intervento DA COMPLETARE' : 'intervento NON fatto'),
+          body: what(j) + (w ? ' · ' + wn : '') + (st === 'non_fatto' && j.causale ? ' — Motivo: ' + j.causale : '')});
+      }
       if (st === 'in_corso' && j.inizioIl) { const due = Date.parse(j.inizioIl) + durOf(j) * 90000;
         if (due < now && due > since) ev.push({id: 'l-' + j.id + '-' + j.inizioIl, t: new Date(due).toISOString(), kind: 'late', job: j.id,
           title: 'In corso da più del previsto', body: wn + ' · ' + what(j) + ' (previsto ' + fmtDur(durOf(j)) + ')'}); }
