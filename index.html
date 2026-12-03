@@ -5717,7 +5717,9 @@ async function fattLoad(tok){
    Alla riapertura si scaricano solo gli interventi cambiati («agg» più recente), non tutti.
    Scaricamento completo una volta al giorno: tiene in ordine anche quanto salvato da dispositivi non aggiornati. */
 const JOB_FULL_MS = 864e5;
-const jobKeep = (x, cut) => !!x && ((x.data || '') >= cut || x.stato === 'da_fare' || x.stato === 'in_corso' || x.mul === true || x.rip === true);
+/* sempre tenuti anche se vecchi: aperti e da riprogrammare (non fatto / da completare: altrimenti dopo 60 giorni sparivano anche dall'avviso) */
+const JOB_APERTI = ['da_fare', 'in_corso', 'non_fatto', 'da_completare'];
+const jobKeep = (x, cut) => !!x && ((x.data || '') >= cut || JOB_APERTI.includes(x.stato) || x.mul === true || x.rip === true);
 async function jobsLoad(tok, cut, jobSets, merge){
   const col = fb.collection(fb.db, 'interventi'), m = new Map();
   let ts = 0, full = Date.now(), c = await cacheGet(cacheKey('interventi'));
@@ -5725,7 +5727,7 @@ async function jobsLoad(tok, cut, jobSets, merge){
   if (c && c.docs && c.full && Date.now() - c.full < JOB_FULL_MS) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; LET.jobCache = true; }
   else {
     const t0 = Date.now();
-    const qs = [fb.query(col, fb.where('data', '>=', cut)), fb.query(col, fb.where('stato', 'in', ['da_fare', 'in_corso'])), fb.query(col, fb.where('mul', '==', true)), fb.query(col, fb.where('rip', '==', true))];
+    const qs = [fb.query(col, fb.where('data', '>=', cut)), fb.query(col, fb.where('stato', 'in', JOB_APERTI)), fb.query(col, fb.where('mul', '==', true)), fb.query(col, fb.where('rip', '==', true))];
     let res; try { res = await Promise.all(qs.map(q => fb.getDocs(q))); } catch(e) { fbSnapErr(e); return; }
     if (tok !== subsTok || !usingDb) return;
     res.forEach(sn => sn.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); }));

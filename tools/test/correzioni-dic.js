@@ -2,6 +2,7 @@
 // 1) «Annulla» dopo l'eliminazione di un intervento lo toglie dall'elenco degli eliminati
 // 2) «Riprogramma» di un Non fatto segnato dall'ufficio senza note: torna Da fare e da assegnare
 // 4) eliminazione di un cliente dopo l'anagrafica scaricata intera: non si perdono le eliminazioni precedenti
+// 3) Non fatto / Da completare più vecchi di 60 giorni: restano nelle liste dell'ufficio (e nell'avviso «da riprogrammare»)
 // 6) «Esci»: il dispositivo viene tolto dai promemoria ad app chiusa
 const puppeteer=require('./cdp.js'); const {APP,AUTH,FS}=require('./mock-firebase.js');
 const w=ms=>new Promise(r=>setTimeout(r,ms));
@@ -9,6 +10,9 @@ const pad=n=>String(n).padStart(2,'0'); const day=k=>{const d=new Date(Date.now(
 const D={'utenti/u1':{email:'t@esempio.it',ruolo:'titolare'},'lavoratori/w1':{id:'w1',nome:'Mario Rossi',attivo:true,colore:0},
  'interventi/j1':{id:'j1',data:day(1),cliente:'Anna Ricci',via:'Via Roma 1',durata:60,tipo:'Riparazione',workerId:'w1',stato:'non_fatto',esitoDa:'titolare',esitoIl:new Date().toISOString()},
  'interventi/j2':{id:'j2',data:day(0),cliente:'Bruno Verdi',via:'Via Po 2',durata:60,tipo:'Riparazione',workerId:'w1',stato:'da_fare'},
+ 'interventi/j3':{id:'j3',data:day(90),cliente:'Dario Bianchi',via:'Via Isonzo 3',durata:60,tipo:'Riparazione',workerId:'w1',stato:'non_fatto',causale:'Cliente assente'},
+ 'interventi/j4':{id:'j4',data:day(100),cliente:'Elena Gialli',via:'Via Piave 4',durata:60,tipo:'Riparazione',workerId:'w1',stato:'da_completare',causale:'ORE=2;PERS=1',noteLavoratore:'Manca la fotocellula'},
+ 'interventi/j5':{id:'j5',data:day(90),cliente:'Franco Blu',via:'Via Tevere 5',durata:60,tipo:'Riparazione',workerId:'w1',stato:'fatto'},
  'clienti/c1':{id:'c1',nome:'Carla Neri',tipo:'privato'},
  'impostazioni/clientiEliminati':{id:'clientiEliminati',ids:['cVecchio']},
  'pushTokens/tok1':{token:'T',uid:'u1',ruolo:'titolare',ore:[16]}};
@@ -20,6 +24,10 @@ const click=(p,act,id)=>p.evaluate((act,id)=>{const e=document.createElement('bu
  await p.setBypassServiceWorker(true); await p.setRequestInterception(true);
  p.on('request',r=>{const u=r.url();const m=/firebase-(app|auth|firestore)\.js/.exec(u); if(m) r.respond({status:200,contentType:'application/javascript',headers:{'access-control-allow-origin':'*'},body:{app:APP,auth:AUTH,firestore:FS}[m[1]]}); else if(/localhost/.test(u)) r.continue(); else r.abort();});
  await p.goto((process.argv[2]||'http://localhost:8080/index.html')); await w(2500);
+
+ // 3) avviso in Panoramica: j1 (ieri) + j3 (90 giorni fa) + j4 (100 giorni fa)
+ const av=await p.evaluate(()=>document.body.innerText);
+ ok('Non fatto / Da completare di oltre 60 giorni fa scaricati e nell’avviso «da riprogrammare»', /3 interventi da completare o non fatti da riprogrammare/.test(av), (av.match(/.*da riprogrammare.*/)||[''])[0]);
 
  // 2) Riprogramma di un Non fatto senza note
  await click(p,'edit-job','j1'); await w(700);
