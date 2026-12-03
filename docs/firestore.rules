@@ -155,6 +155,16 @@ service cloud.firestore {
         && request.resource.data.ids is list && request.resource.data.ids.size() <= 300;
     }
 
+    // Notifiche ad app chiusa: ogni telefono/PC di titolare e ufficio salva il proprio "indirizzo" e gli orari scelti.
+    // Le legge e le spedisce solo l'orologio di GitHub (account di servizio, non passa da queste regole).
+    match /pushTokens/{id} {
+      allow create, update: if isOffice() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['token', 'uid', 'ruolo', 'ore', 'agg'])
+        && request.resource.data.token is string && request.resource.data.token.size() < 600
+        && request.resource.data.ore is list && request.resource.data.ore.size() <= 4;
+      allow delete: if isOffice();
+    }
+
     // Tutto il resto è vietato.
     match /{document=**} { allow read, write: if false; }
   }

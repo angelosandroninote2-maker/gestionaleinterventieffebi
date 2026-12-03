@@ -502,6 +502,7 @@ html,body{overflow-x:hidden}
 .np-prom{margin:0 12px 10px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);display:grid;gap:7px;font-size:13.5px}
 .np-prom>span{display:flex;align-items:center;gap:6px;font-weight:600}
 .np-prom small{color:var(--muted);font-size:12px}
+.np-prom small.np-push.ok{color:var(--ok, #1a7f37);font-weight:600}
 .np-ore{display:flex;gap:6px;flex-wrap:wrap}
 .np-ore button{font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
 .np-ore button.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
@@ -4892,7 +4893,57 @@ let notifOpen = false;
 /* promemoria appuntamenti del giorno dopo (titolare e ufficio): orari scelti su questo dispositivo, nessuna lettura in più */
 const PROM_KEY = 'effebi-promemoria-ore', PROM_ORE = [15, 16, 17, 18];
 function promOre(){ try { const v = JSON.parse(lsGet(PROM_KEY) || 'null'); if (Array.isArray(v)) return v.filter(h => PROM_ORE.includes(h)).sort((a, b) => a - b); } catch(e){} return [16]; }
-function promToggle(h){ const o = new Set(promOre()); o.has(h) ? o.delete(h) : o.add(h); lsSet(PROM_KEY, JSON.stringify([...o].sort((a, b) => a - b))); if (notifOpen) renderNotif(); updateBell(); }
+function promToggle(h){ const o = new Set(promOre()); o.has(h) ? o.delete(h) : o.add(h); lsSet(PROM_KEY, JSON.stringify([...o].sort((a, b) => a - b))); if (notifOpen) renderNotif(); updateBell(); pushSync(); }
+/* notifiche anche ad app chiusa (Firebase Cloud Messaging): il dispositivo si registra in pushTokens/{id}
+   con gli orari scelti; le spedisce ogni giorno l'orologio di GitHub (.github/workflows/promemoria.yml, tools/push/invia.mjs) */
+const VAPID = 'BDTMu7pGajb_hGAk9qECXmXEZOgevoJSgtj22zQQ7M4SCBCXHLVJg6DO92MmpUjPQtfdQ3b8gkeF7B2oikX69iQ';
+const PUSH_KEY = 'effebi-push';
+let pushStato = '', pushBusy = null;
+async function pushHash(t){ const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join(''); }
+function pushReg(){
+  if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+  return Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 8000))]).catch(() => null);
+}
+function pushSync(forza){
+  if (pushBusy) return pushBusy;
+  pushBusy = pushSync1(forza).finally(() => { pushBusy = null; if (notifOpen) renderNotif(); });
+  return pushBusy;
+}
+async function pushSync1(forza){
+  if (role === 'lavoratore' || !usingDb || !me || !fb || !fb.app) return;
+  if (!('Notification' in window)) { pushStato = 'nonsupportato'; return; }
+  if (Notification.permission !== 'granted') { pushStato = Notification.permission === 'denied' ? 'negato' : ''; return; }
+  let prev = {}; try { prev = JSON.parse(lsGet(PUSH_KEY) || '{}') || {}; } catch(e){}
+  const ore = promOre(), giorno = todayISO();
+  try {
+    const m = await import(FB_BASE + 'firebase-messaging.js');
+    if (!(await m.isSupported())) { pushStato = 'nonsupportato'; return; }
+    const reg = await pushReg(); if (!reg) { pushStato = 'errore'; logErr('Notifiche ad app chiusa: service worker non pronto', 'pushSync'); return; }
+    const token = await m.getToken(m.getMessaging(fb.app), {vapidKey: VAPID, serviceWorkerRegistration: reg});
+    if (!token) { pushStato = 'errore'; return; }
+    const id = await pushHash(token);
+    if (!forza && prev.id === id && prev.uid === me.uid && JSON.stringify(prev.ore) === JSON.stringify(ore) && prev.il === giorno) { pushStato = 'attivo'; return; }
+    if (prev.id && prev.id !== id) { try { await fb.deleteDoc(fb.doc(fb.db, 'pushTokens', prev.id)); } catch(e){} }
+    await fb.setDoc(fb.doc(fb.db, 'pushTokens', id), {token, uid: me.uid, ruolo: role, ore, agg: fb.serverTimestamp()});
+    lsSet(PUSH_KEY, JSON.stringify({id, uid: me.uid, ore, il: giorno}));
+    pushStato = 'attivo';
+  } catch(e) { pushStato = 'errore'; logErr('Notifiche ad app chiusa: ' + ((e && (e.code || e.message)) || e), 'pushSync'); }
+}
+function pushRiga(){
+  const t = {attivo: '✓ Arriva anche con il gestionale chiuso, su questo dispositivo.',
+    nonsupportato: 'Con il gestionale chiuso non arriva su questo browser (su iPhone: aggiungi l’app alla schermata Home).',
+    negato: 'Notifiche bloccate nelle impostazioni del browser: arriva solo con il gestionale aperto.',
+    errore: 'Con il gestionale chiuso non è ancora attivo: riprova più tardi (dettagli in Controllo).'}[pushStato];
+  return t || 'Premi «Attiva notifiche» per riceverlo anche con il gestionale chiuso.';
+}
+/* apertura da una notifica: ?giorno=AAAA-MM-GG apre Assegna su quel giorno */
+function apriGiorno(g){ if (role === 'lavoratore' || !/^\d{4}-\d{2}-\d{2}$/.test(g || '')) return; notifToggle(false); setDate(g); go('assegna'); }
+function apriGiornoDaLink(){
+  let g = ''; try { g = new URLSearchParams(location.search).get('giorno') || ''; } catch(e){}
+  if (!g) return; try { history.replaceState(null, '', location.pathname); } catch(e){}
+  apriGiorno(g);
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { const d = ev.data || {}; if (d.tipo === 'apri-giorno' && authState === 'ready') apriGiorno(d.giorno); });
 /* giorni da ricordare: domani; se è sabato o domenica si arriva fino al primo giorno feriale (venerdì → sabato, domenica, lunedì) */
 function promGiorni(oggi){
   const out = []; let d = oggi;
@@ -5000,14 +5051,14 @@ function renderNotif(){
     ${ev.length ? `<div class="np-tools"><span>${n ? 'Tocca una notifica per aprirla e segnarla come letta' : 'Nessuna notifica da leggere'}</span><button class="np-all" data-act="notif-all"${n ? '' : ' disabled'}>${ic('check', 15)}Segna tutte come lette</button></div>` : ''}
     ${can && perm !== 'granted' ? `<div class="np-perm">${perm === 'denied' ? 'Le notifiche sul telefono sono bloccate: riattivale dalle impostazioni del browser per questo sito.' : 'Ricevi gli avvisi anche come notifiche del telefono.'}
       ${perm !== 'denied' ? `<button class="btn small primary" data-act="notif-perm">Attiva notifiche</button>` : ''}</div>` : ''}
-    ${role !== 'lavoratore' ? (() => { const o = promOre(); return `<div class="np-prom"><span>${ic('calendar', 15)}Promemoria appuntamenti di domani alle</span><div class="np-ore">${PROM_ORE.map(h => `<button class="${o.includes(h) ? 'on' : ''}" data-act="prom-ora" data-h="${h}" aria-pressed="${o.includes(h)}">${h}:00</button>`).join('')}</div><small>${o.length ? 'Puoi sceglierne più di uno. Vale per questo dispositivo.' : 'Promemoria spento: tocca un orario per attivarlo.'}</small></div>`; })() : ''}
+    ${role !== 'lavoratore' ? (() => { const o = promOre(); return `<div class="np-prom"><span>${ic('calendar', 15)}Promemoria appuntamenti di domani alle</span><div class="np-ore">${PROM_ORE.map(h => `<button class="${o.includes(h) ? 'on' : ''}" data-act="prom-ora" data-h="${h}" aria-pressed="${o.includes(h)}">${h}:00</button>`).join('')}</div><small>${o.length ? 'Puoi sceglierne più di uno. Vale per questo dispositivo.' : 'Promemoria spento: tocca un orario per attivarlo.'}</small>${o.length ? `<small class="np-push ${pushStato === 'attivo' ? 'ok' : ''}">${esc(pushRiga())}</small>` : ''}</div>`; })() : ''}
     ${ev.length ? `<div class="np-list">${list}</div><div class="np-foot">${nlOff ? '<i class="loc"></i>Letto e non letto salvati solo su questo dispositivo' : '<i></i>Letto e non letto allineati su computer e telefono'}</div>`
       : `<p class="muted" style="padding:16px">${role === 'lavoratore' ? 'Qui trovi gli interventi che ti vengono assegnati.' : 'Qui trovi gli interventi iniziati, chiusi o non fatti dai lavoratori e quelli in ritardo.'}</p>`}`;
 }
 async function notifAskPerm(){
   try { await Notification.requestPermission(); } catch(e){}
   renderNotif();
-  if ('Notification' in window && Notification.permission === 'granted') sysNotify({id: 'test', title: 'Notifiche attive', body: 'Riceverai qui gli avvisi del gestionale.'});
+  if ('Notification' in window && Notification.permission === 'granted') { sysNotify({id: 'test', title: 'Notifiche attive', body: 'Riceverai qui gli avvisi del gestionale.'}); pushSync(true); }
 }
 async function sysNotify(e){
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -5896,7 +5947,7 @@ function onAuth(user){
     }
     const d = snap.data(), r = d.ruolo || '', w = d.workerId || '';
     if (r === 'titolare' || r === 'ufficio' || (r === 'lavoratore' && w)) {
-      if (authState !== 'ready' || role !== r || myWorkerId !== w) { role = r; myWorkerId = w; authState = 'ready'; startSubs(); activateLazySection(view); render(); }
+      if (authState !== 'ready' || role !== r || myWorkerId !== w) { role = r; myWorkerId = w; authState = 'ready'; startSubs(); activateLazySection(view); render(); apriGiornoDaLink(); setTimeout(() => pushSync(), 4000); }
     } else {
       stopSubs(); role = ''; authState = r === 'disattivato' ? 'disabled' : (r === 'lavoratore' ? 'nolink' : 'pending'); render();
     }
@@ -5908,7 +5959,7 @@ async function bootFirebase(){
     const [a, au, fs] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-auth.js'), import(FB_BASE + 'firebase-firestore.js')]);
     fb = Object.assign({}, a, au, fs);
     letWrap();
-    const app = fb.initializeApp(FIREBASE_CONFIG);
+    const app = fb.app = fb.initializeApp(FIREBASE_CONFIG);
     fb.auth = fb.getAuth(app);
     try { fb.db = fb.initializeFirestore(app, {localCache: fb.persistentLocalCache({tabManager: fb.persistentMultipleTabManager()})}); }
     catch(e) { fb.db = fb.getFirestore(app); }

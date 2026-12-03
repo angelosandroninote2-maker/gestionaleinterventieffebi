@@ -1,0 +1,44 @@
+# Orologio del promemoria "appuntamenti di domani" (notifiche anche a gestionale chiuso).
+# Gli orari sono in ora UTC: coprono le 15, 16, 17 e 18 di Roma sia con l'ora solare che con quella legale.
+# Prova a mano: Actions → «Promemoria appuntamenti» → Run workflow.
+name: Promemoria appuntamenti
+on:
+  schedule:
+    - cron: '1 13 * * *'
+    - cron: '1 14 * * *'
+    - cron: '1 15 * * *'
+    - cron: '1 16 * * *'
+    - cron: '1 17 * * *'
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'Cosa spedire adesso a tutti i dispositivi registrati'
+        type: choice
+        options: [prova, promemoria]
+        default: prova
+permissions:
+  contents: read
+concurrency:
+  group: promemoria
+  cancel-in-progress: false
+jobs:
+  invia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/push
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installa firebase-admin
+        working-directory: tools/push
+        run: npm install --no-save --no-audit --no-fund firebase-admin@13
+      - name: Spedisci
+        working-directory: tools/push
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          SCHEDULE: ${{ github.event.schedule }}
+          MODO: ${{ github.event.inputs.modo }}
+        run: node invia.mjs

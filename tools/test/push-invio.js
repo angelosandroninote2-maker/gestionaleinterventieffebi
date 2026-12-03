@@ -1,0 +1,42 @@
+// Programmino che spedisce il promemoria ad app chiusa (tools/push/invia.mjs), con un finto Firestore e un finto invio. Solo Node.
+const path=require('path'); const ok=(n,c,x)=>console.log(c?'PASS':'FAIL',n,c?'':(x||''));
+function fintoDb(docs){
+  const col=name=>({ _f:null,
+    where(f,op,v){ const c=col(name); c._f={f,op,v}; return c; },
+    async get(){ const out=[]; for(const k in docs){ if(!k.startsWith(name+'/')) continue; const d=docs[k], f=this._f;
+      if(f&&f.op==='array-contains'&&!(d[f.f]||[]).includes(f.v)) continue; if(f&&f.op==='in'&&!f.v.includes(d[f.f])) continue;
+      out.push({id:k.slice(name.length+1),data:()=>d}); } return {docs:out}; },
+    doc(id){ const k=name+'/'+id; return {async get(){return {exists:k in docs,data:()=>docs[k]};}, async set(v){docs[k]=v;}, async delete(){delete docs[k];}}; } });
+  return {collection:col};
+}
+const J=(id,data,fascia,workerId,o)=>Object.assign({id,data,fascia,cliente:'C'+id,workerId,stato:'da_fare'},o);
+const base=()=>({
+ 'pushTokens/A':{token:'tA',uid:'u1',ruolo:'ufficio',ore:[16]}, 'pushTokens/B':{token:'tB',uid:'u2',ruolo:'titolare',ore:[17]},
+ 'pushTokens/L':{token:'tL',uid:'u3',ruolo:'lavoratore',ore:[16]}, 'pushTokens/D':{token:'tMORTO',uid:'u4',ruolo:'titolare',ore:[16,18]},
+ 'interventi/a1':J('a1','2026-12-04','mattina','w1'),'interventi/a2':J('a2','2026-12-04','mattina','w1'),'interventi/a3':J('a3','2026-12-04','mattina',''),
+ 'interventi/a4':J('a4','2026-12-04','pomeriggio','w1'),'interventi/a5':J('a5','2026-12-04','pomeriggio','w1'),'interventi/a6':J('a6','2026-12-04','','w1'),
+ 'interventi/x1':J('x1','2026-12-04','mattina','w1',{stato:'fatto'}),'interventi/x2':J('x2','2026-12-04','mattina','w1',{rip:true}),
+ 'interventi/b1':J('b1','2026-12-05','mattina','w1'),'interventi/c1':J('c1','2026-12-07','mattina','w1'),'interventi/c2':J('c2','2026-12-07','pomeriggio','')});
+const fintoInvio=sped=>async(tokens,data)=>{ sped.push({tokens,data}); return tokens.map(t=>t==='tMORTO'?{success:false,error:{code:'messaging/registration-token-not-registered'}}:{success:true}); };
+(async()=>{
+ const {esegui}=await import(path.resolve(__dirname,'../push/invia.mjs')); const log=()=>{};
+ let docs=base(), sped=[];
+ let r=await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T15:01:00Z'),schedule:'1 15 * * *',log});
+ ok('giovedì 16:00 (ora solare): solo i dispositivi di titolare/ufficio con le 16', sped.length===1 && sped[0].tokens.join()==='tA,tMORTO', JSON.stringify(sped.map(s=>s.tokens)));
+ ok('stesso testo del gestionale', r.data.title==='Appuntamenti di domani, venerdì 4: 6' && r.data.body==='Mattina 3 · pomeriggio 2 · senza fascia 1 · ⚠ 1 da assegnare', JSON.stringify(r.data));
+ ok('tocco apre il giorno giusto, stessa etichetta della notifica in-app', r.data.giorno==='2026-12-04' && r.data.tag==='promemoria-2026-12-03');
+ ok('dispositivo non più valido tolto', !('pushTokens/D' in docs) && 'pushTokens/A' in docs && r.inviati===1);
+ sped=[]; r=await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T15:40:00Z'),schedule:'1 15 * * *',log});
+ ok('non spedisce due volte la stessa ora', sped.length===0);
+ docs=base(); sped=[]; await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T16:55:00Z'),schedule:'1 15 * * *',log});
+ ok('orologio in ritardo di quasi due ore: conta comunque le 16', sped.length===1 && sped[0].tokens.includes('tA'));
+ docs=base(); sped=[]; await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T13:01:00Z'),schedule:'1 13 * * *',log});
+ ok('in inverno il giro delle 13 UTC (14 a Roma) non spedisce', sped.length===0);
+ docs=base(); docs['pushTokens/A'].ore=[15]; sped=[]; await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-07-02T13:01:00Z'),schedule:'1 13 * * *',log});
+ ok('d’estate il giro delle 13 UTC sono le 15 a Roma', sped.length===1 && sped[0].tokens.join()==='tA');
+ docs=base(); sped=[]; r=await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-04T15:01:00Z'),schedule:'1 15 * * *',log});
+ ok('venerdì: sabato e lunedì', r.data.title==='Appuntamenti di sabato 5 e lunedì 7: 3' && r.data.giorno==='2026-12-05', r.data.title);
+ docs=base(); sped=[]; r=await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T09:00:00Z'),modo:'prova',log});
+ ok('prova a mano: a tutti i dispositivi di titolare/ufficio', sped.length===1 && sped[0].tokens.join()==='tA,tB,tMORTO' && /Prova notifica/.test(r.data.title), JSON.stringify(sped[0]&&sped[0].tokens));
+ process.exit(0);
+})().catch(e=>{console.error(e);process.exit(1);});
