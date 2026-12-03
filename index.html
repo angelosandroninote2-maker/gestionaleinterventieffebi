@@ -499,6 +499,13 @@ html,body{overflow-x:hidden}
 .np-head h2{font-size:18px}
 .np-perm{margin:0 12px 10px;padding:10px 12px;border-radius:10px;background:var(--brand-tint);color:var(--brand-text);display:grid;gap:8px;font-size:14px}
 .np-perm .btn{justify-self:start}
+.np-prom{margin:0 12px 10px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);display:grid;gap:7px;font-size:13.5px}
+.np-prom>span{display:flex;align-items:center;gap:6px;font-weight:600}
+.np-prom small{color:var(--muted);font-size:12px}
+.np-ore{display:flex;gap:6px;flex-wrap:wrap}
+.np-ore button{font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.np-ore button.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+.np-item.k-remind .np-ico{color:var(--brand)}
 .np-list{display:grid;padding:0 6px 8px}
 .np-item{display:flex;gap:10px;text-align:left;border:0;background:none;padding:10px;border-radius:10px;cursor:pointer;color:var(--ink);font:inherit}
 .np-item:hover{background:var(--surface2)}
@@ -4878,6 +4885,34 @@ function openStorico(cid){
 const lsGet = k => { try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
 let notifOpen = false;
+/* promemoria appuntamenti del giorno dopo (titolare e ufficio): orari scelti su questo dispositivo, nessuna lettura in più */
+const PROM_KEY = 'effebi-promemoria-ore', PROM_ORE = [15, 16, 17, 18];
+function promOre(){ try { const v = JSON.parse(lsGet(PROM_KEY) || 'null'); if (Array.isArray(v)) return v.filter(h => PROM_ORE.includes(h)).sort((a, b) => a - b); } catch(e){} return [16]; }
+function promToggle(h){ const o = new Set(promOre()); o.has(h) ? o.delete(h) : o.add(h); lsSet(PROM_KEY, JSON.stringify([...o].sort((a, b) => a - b))); if (notifOpen) renderNotif(); updateBell(); }
+/* giorni da ricordare: domani; se è sabato o domenica si arriva fino al primo giorno feriale (venerdì → sabato, domenica, lunedì) */
+function promGiorni(oggi){
+  const out = []; let d = oggi;
+  for (let i = 0; i < 4; i++) { d = shift(d, 1); out.push(d); const w = parseISO(d).getDay(); if (w !== 0 && w !== 6) break; }
+  return out;
+}
+function promEvento(){
+  if (role === 'lavoratore') return null;
+  const ore = promOre(), now = new Date(), h = ore.filter(x => now.getHours() >= x).pop();
+  if (h === undefined) return null;
+  const oggi = todayISO(), giorni = promGiorni(oggi);
+  const conta = g => { const l = jobs.filter(j => j.data === g && !isClosed(stOf(j)));
+    return {g, n: l.length, m: l.filter(j => fasciaOf(j) === 'mattina').length, p: l.filter(j => fasciaOf(j) === 'pomeriggio').length, a: l.filter(j => !j.workerId).length}; };
+  const dati = giorni.map(conta).filter((x, i, a) => x.n || i === a.length - 1);
+  const tot = dati.reduce((s, x) => s + x.n, 0), nomeG = g => parseISO(g).toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric'});
+  const riga = x => { if (!x.n) return 'nessun appuntamento'; const s = x.n - x.m - x.p, parti = [];
+    if (x.m) parti.push('mattina ' + x.m); if (x.p) parti.push('pomeriggio ' + x.p); if (s) parti.push('senza fascia ' + s);
+    return parti.join(' · ') + (x.a ? ' · ⚠ ' + x.a + ' da assegnare' : ''); };
+  const quando = dati.length === 1 && dati[0].g === giorni[0] ? 'domani, ' + nomeG(dati[0].g) : dati.map(x => nomeG(x.g)).join(' e ');
+  const t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h).toISOString();
+  return {id: 'p-' + oggi + '-' + h, t, kind: 'remind', day: dati[0].g, tag: 'promemoria-' + oggi,
+    title: tot ? 'Appuntamenti di ' + quando + ': ' + tot : 'Nessun appuntamento ' + (dati.length === 1 && dati[0].g === giorni[0] ? 'domani' : quando),
+    body: dati.length === 1 ? cap(riga(dati[0])) : dati.map(x => cap(nomeG(x.g)) + ': ' + riga(x)).join(' — ')};
+}
 function notifEvents(){
   if (authState !== 'ready') return [];
   const ev = [], wById = workerMap(), now = Date.now(), since = now - 7 * 864e5, ok = t => t && Date.parse(t) > since;
@@ -4895,6 +4930,7 @@ function notifEvents(){
         if (due < now && due > since) ev.push({id: 'l-' + j.id + '-' + j.inizioIl, t: new Date(due).toISOString(), kind: 'late', job: j.id,
           title: 'In corso da più del previsto', body: wn + ' · ' + what(j) + ' (previsto ' + fmtDur(durOf(j)) + ')'}); }
     });
+    const pr = promEvento(); if (pr) ev.push(pr);
   }
   return ev.sort((a, b) => a.t < b.t ? 1 : -1).slice(0, 60);
 }
@@ -4940,19 +4976,20 @@ function renderNotif(){
   const p = $('#npanel'); if (!p) return;
   const ev = notifEvents(), st = nlState();
   const can = 'Notification' in window, perm = can ? Notification.permission : 'unsupported';
-  const icoOf = {assign: 'plus', start: 'clock', fatto: 'check', da_completare: 'calendar', non_fatto: 'x', late: 'alert'};
+  const icoOf = {remind: 'calendar', assign: 'plus', start: 'clock', fatto: 'check', da_completare: 'calendar', non_fatto: 'x', late: 'alert'};
   const n = ev.filter(e => !isLetta(e, st)).length;
   const oggi = new Date().toDateString(), ieri = new Date(Date.now() - 864e5).toDateString();
   const grp = t => { const d = new Date(t).toDateString(); return d === oggi ? 'Oggi' : d === ieri ? 'Ieri' : 'Questa settimana'; };
   let last = '', list = '';
   ev.forEach(e => { const g = grp(e.t); if (g !== last) { list += `<div class="np-sec">${g}</div>`; last = g; }
     const u = !isLetta(e, st);
-    list += `<button class="np-item k-${e.kind} ${u ? 'unread' : 'read'}" data-act="notif-go" data-id="${esc(e.job)}" data-nid="${esc(e.id)}"${u ? ' aria-label="Non letta: ' + esc(e.title) + '"' : ''}>
+    list += `<button class="np-item k-${e.kind} ${u ? 'unread' : 'read'}" data-act="notif-go" data-id="${esc(e.job || '')}"${e.day ? ` data-day="${esc(e.day)}"` : ''} data-nid="${esc(e.id)}"${u ? ' aria-label="Non letta: ' + esc(e.title) + '"' : ''}>
         <span class="np-ico">${ic(icoOf[e.kind] || 'alert', 16)}</span><span class="np-txt"><strong>${esc(e.title)}</strong><span>${esc(e.body)}</span><small>${esc(whenTxt(e.t))}</small></span></button>`; });
   p.innerHTML = `<div class="np-head"><h2>Notifiche${n ? `<span class="np-count">${n > 99 ? '99+' : n} ${n === 1 ? 'nuova' : 'nuove'}</span>` : ''}</h2><button class="icon-btn" data-act="notif-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
     ${ev.length ? `<div class="np-tools"><span>${n ? 'Tocca una notifica per aprirla e segnarla come letta' : 'Nessuna notifica da leggere'}</span><button class="np-all" data-act="notif-all"${n ? '' : ' disabled'}>${ic('check', 15)}Segna tutte come lette</button></div>` : ''}
     ${can && perm !== 'granted' ? `<div class="np-perm">${perm === 'denied' ? 'Le notifiche sul telefono sono bloccate: riattivale dalle impostazioni del browser per questo sito.' : 'Ricevi gli avvisi anche come notifiche del telefono.'}
       ${perm !== 'denied' ? `<button class="btn small primary" data-act="notif-perm">Attiva notifiche</button>` : ''}</div>` : ''}
+    ${role !== 'lavoratore' ? (() => { const o = promOre(); return `<div class="np-prom"><span>${ic('calendar', 15)}Promemoria appuntamenti di domani alle</span><div class="np-ore">${PROM_ORE.map(h => `<button class="${o.includes(h) ? 'on' : ''}" data-act="prom-ora" data-h="${h}" aria-pressed="${o.includes(h)}">${h}:00</button>`).join('')}</div><small>${o.length ? 'Puoi sceglierne più di uno. Vale per questo dispositivo.' : 'Promemoria spento: tocca un orario per attivarlo.'}</small></div>`; })() : ''}
     ${ev.length ? `<div class="np-list">${list}</div><div class="np-foot">${nlOff ? '<i class="loc"></i>Letto e non letto salvati solo su questo dispositivo' : '<i></i>Letto e non letto allineati su computer e telefono'}</div>`
       : `<p class="muted" style="padding:16px">${role === 'lavoratore' ? 'Qui trovi gli interventi che ti vengono assegnati.' : 'Qui trovi gli interventi iniziati, chiusi o non fatti dai lavoratori e quelli in ritardo.'}</p>`}`;
 }
@@ -4963,7 +5000,7 @@ async function notifAskPerm(){
 }
 async function sysNotify(e){
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const opt = {body: e.body, tag: e.id, icon: 'icon-192.png', badge: 'icon-192.png', data: {url: APP_URL}};
+  const opt = {body: e.body, tag: e.tag || e.id, icon: 'icon-192.png', badge: 'icon-192.png', data: {url: APP_URL}};
   try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) { await reg.showNotification(e.title, opt); return; } } catch(x){}
   try { new Notification(e.title, opt); } catch(x){}
 }
@@ -5266,9 +5303,12 @@ document.addEventListener('click', e => {
     case 'notif-close': notifToggle(false); break;
     case 'notif-perm': notifAskPerm(); break;
     case 'notif-all': nlMarkAll(); break;
+    case 'prom-ora': promToggle(+t.dataset.h); break;
     case 'notif-go': {
       if (t.dataset.nid) nlMark([t.dataset.nid]);
-      const j = jobs.find(x => x.id === id); notifToggle(false);
+      notifToggle(false);
+      if (t.dataset.day) { setDate(t.dataset.day); go('assegna'); break; }
+      const j = jobs.find(x => x.id === id);
       if (!j) break;
       if (role === 'lavoratore') { setDate(j.data); setTimeout(() => { const c = document.querySelector('.w-job[data-id="' + id + '"]'); if (c) c.scrollIntoView({block: 'center'}); }, 80); }
       else { detailId = id; renderDetail(); }

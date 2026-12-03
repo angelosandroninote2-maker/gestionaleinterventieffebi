@@ -31,6 +31,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 - Non aggiungere listener su intere collezioni grandi né `getDocs` completi senza motivo.
 
 ## Flussi utili
+- Promemoria appuntamenti di domani (titolare/ufficio): orari scelti nella campanella (`promOre`, `promEvento`, `promGiorni`), calcolato in `notifEvents` senza letture.
 - Chiusura lavoratore: `openClose` / `confirmClose` (ore e persone obbligatorie a pulsanti, nota con frasi rapide, firma facoltativa). "Non fatto": `wStatoHtml` con motivi rapidi `NF_QUICK`.
 - Lavoro non finito: «Continua un altro giorno» (`dup-job`) e lo spostamento di data in `saveJob` portano le note in `notePrec`.
 - PDF rapporto di intervento: `buildJobPdf` (senza manodopera/materiale). Pre-fattura: funzione dedicata più sopra.
@@ -39,7 +40,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 ## Test
 In `tools/test/`, tutti con il finto Firebase (`mock-firebase.js`) e **senza installare nulla** (Node 22+ e Chrome): `cdp.js` pilota Chrome direttamente e sostituisce puppeteer.
 Uso: dalla radice del repo `python -m http.server 8080`, poi per esempio `node tools/test/ordine-bft.js http://localhost:8080/index.html` (se Chrome non viene trovato: variabile `CHROME` con il percorso di chrome.exe).
-Test: `ordine-bft.js` (anche `RUOLO=ufficio|lavoratore`), `lavoratore.js`, `da-completare.js`, `controllo.js`, `documenti-sposta.js`, `letture.js`, `note-precedenti.js`, `sposta-data.js`. Lanciali tutti dopo ogni modifica e leggi le righe PASS/FAIL (un test che si blocca con un errore NON è superato).
+Test: `promemoria.js`, `ordine-bft.js` (anche `RUOLO=ufficio|lavoratore`), `lavoratore.js`, `da-completare.js`, `controllo.js`, `documenti-sposta.js`, `letture.js`, `note-precedenti.js`, `sposta-data.js`. Lanciali tutti dopo ogni modifica e leggi le righe PASS/FAIL (un test che si blocca con un errore NON è superato).
 
 ## Altri documenti
 - `docs/STORIA_E_DECISIONI.md`: cosa è stato fatto, decisioni prese, proposte in sospeso. Leggilo prima di lavori importanti.
