@@ -4450,11 +4450,13 @@ function invApply(){
 /* ---------- Magazzino fase 2: listini Somfy/BFT ---------- */
 const FONTI = {prodotti: 'Listino prodotti', ricambi: 'Listino ricambi'};
 const marcaOf = c => /^26/.test(c) ? 'BFT' : 'Somfy';
+/* i codici che iniziano per SP sono ricambi anche se arrivano dal listino prodotti */
+const fonteOf = (c, f) => /^SP/.test(c) ? 'ricambi' : f;
 function buildListino(){
   listMap = {}; listArr = [];
   const docs = listinoDocs.filter(d => Array.isArray(d.items)).sort((a, b) => (a.fonte === b.fonte ? (a.parte || 0) - (b.parte || 0) : a.fonte === 'prodotti' ? -1 : 1));
   docs.forEach(d => d.items.forEach(it => { const c = normCode(it.c); if (!c || listMap[c]) return;
-    const o = {c, d: String(it.d || ''), p: typeof it.p === 'number' ? it.p : null, m: it.m || marcaOf(c), f: d.fonte}; listMap[c] = o; listArr.push(o); }));
+    const o = {c, d: String(it.d || ''), p: typeof it.p === 'number' ? it.p : null, m: it.m || marcaOf(c), f: fonteOf(c, d.fonte)}; listMap[c] = o; listArr.push(o); }));
 }
 const listPrice = a => { const L = a && a.codice ? listMap[normCode(a.codice)] : null; return L && L.p !== null ? L.p : null; };
 const listInfo = f => listinoDocs.find(d => d.id === 'info-' + f);
@@ -4629,7 +4631,7 @@ function artListinoHtml(a){
 function buildCatW(){
   catArr = []; const seen = {};
   catDocs.filter(d => Array.isArray(d.items)).sort((a, b) => (a.fonte === b.fonte ? (a.parte || 0) - (b.parte || 0) : a.fonte === 'prodotti' ? -1 : 1))
-    .forEach(d => d.items.forEach(it => { const c = normCode(it.c); if (c && !seen[c]) { seen[c] = 1; catArr.push({c, d: String(it.d || ''), m: it.m || marcaOf(c), f: d.fonte}); } }));
+    .forEach(d => d.items.forEach(it => { const c = normCode(it.c); if (c && !seen[c]) { seen[c] = 1; catArr.push({c, d: String(it.d || ''), m: it.m || marcaOf(c), f: fonteOf(c, d.fonte)}); } }));
 }
 async function writeCatalogo(f, items){
   const CH = 1500, parts = Math.ceil(items.length / CH);
