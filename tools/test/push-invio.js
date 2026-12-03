@@ -13,13 +13,14 @@ const J=(id,data,fascia,workerId,o)=>Object.assign({id,data,fascia,cliente:'C'+i
 const base=()=>({
  'pushTokens/A':{token:'tA',uid:'u1',ruolo:'ufficio',ore:[16]}, 'pushTokens/B':{token:'tB',uid:'u2',ruolo:'titolare',ore:[17]},
  'pushTokens/L':{token:'tL',uid:'u3',ruolo:'lavoratore',ore:[16]}, 'pushTokens/D':{token:'tMORTO',uid:'u4',ruolo:'titolare',ore:[16,18]},
+ 'utenti/u1':{ruolo:'ufficio'},'utenti/u2':{ruolo:'titolare'},'utenti/u3':{ruolo:'lavoratore'},'utenti/u4':{ruolo:'titolare'},
  'interventi/a1':J('a1','2026-12-04','mattina','w1'),'interventi/a2':J('a2','2026-12-04','mattina','w1'),'interventi/a3':J('a3','2026-12-04','mattina',''),
  'interventi/a4':J('a4','2026-12-04','pomeriggio','w1'),'interventi/a5':J('a5','2026-12-04','pomeriggio','w1'),'interventi/a6':J('a6','2026-12-04','','w1'),
  'interventi/x1':J('x1','2026-12-04','mattina','w1',{stato:'fatto'}),'interventi/x2':J('x2','2026-12-04','mattina','w1',{rip:true}),
  'interventi/b1':J('b1','2026-12-05','mattina','w1'),'interventi/c1':J('c1','2026-12-07','mattina','w1'),'interventi/c2':J('c2','2026-12-07','pomeriggio','')});
 const fintoInvio=sped=>async(tokens,data)=>{ sped.push({tokens,data}); return tokens.map(t=>t==='tMORTO'?{success:false,error:{code:'messaging/registration-token-not-registered'}}:{success:true}); };
 (async()=>{
- const {esegui}=await import(path.resolve(__dirname,'../push/invia.mjs')); const log=()=>{};
+ const {esegui}=await import(require('url').pathToFileURL(path.resolve(__dirname,'../push/invia.mjs')).href); const log=()=>{};
  let docs=base(), sped=[];
  let r=await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T15:01:00Z'),schedule:'1 15 * * *',log});
  ok('giovedì 16:00 (ora solare): solo i dispositivi di titolare/ufficio con le 16', sped.length===1 && sped[0].tokens.join()==='tA,tMORTO', JSON.stringify(sped.map(s=>s.tokens)));
@@ -38,5 +39,7 @@ const fintoInvio=sped=>async(tokens,data)=>{ sped.push({tokens,data}); return to
  ok('venerdì: sabato e lunedì', r.data.title==='Appuntamenti di sabato 5 e lunedì 7: 3' && r.data.giorno==='2026-12-05', r.data.title);
  docs=base(); sped=[]; r=await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T09:00:00Z'),modo:'prova',log});
  ok('prova a mano: a tutti i dispositivi di titolare/ufficio', sped.length===1 && sped[0].tokens.join()==='tA,tB,tMORTO' && /Prova notifica/.test(r.data.title), JSON.stringify(sped[0]&&sped[0].tokens));
+ docs=base(); docs['utenti/u1']={ruolo:'disattivato'}; sped=[]; await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T15:01:00Z'),schedule:'1 15 * * *',log});
+ ok('utente disattivato: non riceve più e il suo dispositivo viene tolto', sped.length===1 && sped[0].tokens.join()==='tMORTO' && !('pushTokens/A' in docs), JSON.stringify(sped.map(s=>s.tokens)));
  process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});

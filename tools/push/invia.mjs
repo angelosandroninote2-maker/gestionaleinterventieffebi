@@ -17,7 +17,13 @@ export async function esegui({db, inviaMulti, ora = new Date(), schedule = '', m
     if (s.exists && (s.data().fatti || []).includes(chiave)) { log('Già spedito per ' + chiave + '.'); return {inviati: 0}; }
   }
   const q = tutti ? db.collection('pushTokens') : db.collection('pushTokens').where('ore', 'array-contains', oraRoma);
-  const tk = (await q.get()).docs.map(d => ({id: d.id, ...d.data()})).filter(t => t.token && (t.ruolo === 'titolare' || t.ruolo === 'ufficio'));
+  const ufficio = r => r === 'titolare' || r === 'ufficio';
+  const tutti0 = (await q.get()).docs.map(d => ({id: d.id, ...d.data()})).filter(t => t.token && ufficio(t.ruolo));
+  // ruolo vero dell'utente (una lettura per persona): chi è stato disattivato o cambiato di ruolo non riceve più nulla
+  const ruoli = {};
+  for (const u of new Set(tutti0.map(t => t.uid))) { const s = await db.collection('utenti').doc(String(u || '-')).get(); ruoli[u] = s.exists ? (s.data().ruolo || '') : ''; }
+  const tk = tutti0.filter(t => ufficio(ruoli[t.uid]));
+  for (const t of tutti0) if (!ufficio(ruoli[t.uid])) { log('Tolto ' + t.id + ': utente non più titolare/ufficio.'); await db.collection('pushTokens').doc(t.id).delete(); }
   if (!tk.length) { log('Nessun dispositivo registrato per le ' + oraRoma + '.'); return {inviati: 0}; }
   let msg;
   if (modo === 'prova') msg = {title: 'Prova notifica ✓', body: 'Funziona: il promemoria arriverà anche con il gestionale chiuso.', tag: 'prova-' + roma.giorno, giorno: ''};

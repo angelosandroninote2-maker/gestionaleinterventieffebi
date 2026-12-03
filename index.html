@@ -2405,7 +2405,7 @@ function saveJob(f, mode){
     workerId: old ? (old.workerId || '') : '', stato: old ? old.stato : 'da_fare',
     notePrec: fd.has('notePrec') ? String(fd.get('notePrec') || '').trim().slice(0, 3000) : (old ? (old.notePrec || '') : '')
   });
-  if (old && old.data && j.data !== old.data && stOf(old) !== 'fatto' && (old.noteLavoratore || old.causale)) {
+  if (old && old.data && j.data !== old.data && stOf(old) !== 'fatto' && (old.noteLavoratore || old.causale || daRiprogr(stOf(old)))) {
     // intervento spostato a un altro giorno: le note del lavoratore passano nelle note dei giorni precedenti
     const np = notePrecDi(old); if (np && !String(j.notePrec || '').includes(np.split('\n').pop())) j.notePrec = np;
     if (daRiprogr(stOf(old)) && canWrite) j.workerId = '';   // riprogrammato (da completare / non fatto): torna «Da assegnare» nel nuovo giorno
@@ -3717,7 +3717,12 @@ function deleteCliente(id){
   if (clientiCompleti) clientiCompleti = clientiCompleti.filter(x => x.id !== id);
   anaPageClientes = anaPageClientes.filter(x => x.id !== id);
   unpersist('clienti', id); clientiCacheSave();
-  if (usingDb && fb) { const ids = (cliDel || []).filter(x => x !== id).concat([id]).slice(-1500); cliDel = ids; fb.setDoc(fb.doc(fb.db, 'impostazioni', 'clientiEliminati'), {id: 'clientiEliminati', ids}).catch(() => {}); }
+  if (usingDb && fb) enqueue('impostazioni/clientiEliminati', async () => {
+    // elenco non ancora letto su questo dispositivo: lo leggo prima, così non si perdono le eliminazioni precedenti
+    if (cliDel === null) { const dd = await fb.getDoc(fb.doc(fb.db, 'impostazioni', 'clientiEliminati')); cliDel = dd.exists() ? (dd.data().ids || []) : []; }
+    const ids = cliDel.filter(x => x !== id).concat([id]).slice(-1500); cliDel = ids;
+    await fb.setDoc(fb.doc(fb.db, 'impostazioni', 'clientiEliminati'), {id: 'clientiEliminati', ids});
+  });
   jobs.forEach(j => { if (j.clienteId === id) { j.clienteId = ''; persist('interventi', j); } });
   cliFormOpen = false; editingClienteId = null; mounted = null; render();
   toast('Cliente eliminato. Le pre-fatture già create restano invariate.');
@@ -4126,6 +4131,8 @@ function ensureClientiLoaded(){
     } else {
       const s = await fb.getDocs(fb.collection(fb.db, 'clienti'));
       s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); ts = Math.max(ts, x.agg || 0); });
+      // elenco dei clienti eliminati: serve anche qui, altrimenti la prossima eliminazione lo sovrascrive perdendo quelli di prima
+      try { const dd = await fb.getDoc(fb.doc(fb.db, 'impostazioni', 'clientiEliminati')); cliDel = dd.exists() ? (dd.data().ids || []) : []; } catch(e){ cliDel = null; }
     }
     if (tok !== subsTok || !usingDb) return;
     clienti = Array.from(m.values());
@@ -4929,6 +4936,14 @@ async function pushSync1(forza){
     pushStato = 'attivo';
   } catch(e) { pushStato = 'errore'; logErr('Notifiche ad app chiusa: ' + ((e && (e.code || e.message)) || e), 'pushSync'); }
 }
+/* «Esci»: questo dispositivo non deve più ricevere i promemoria ad app chiusa (senza campo non blocca l'uscita più di 4 secondi) */
+async function pushStop(){
+  let prev = {}; try { prev = JSON.parse(lsGet(PUSH_KEY) || '{}') || {}; } catch(e){}
+  if (!prev.id || !usingDb || !fb || role === 'lavoratore') return;
+  try { await Promise.race([fb.deleteDoc(fb.doc(fb.db, 'pushTokens', prev.id)), new Promise((_, no) => setTimeout(() => no(new Error('tempo scaduto')), 4000))]);
+    lsSet(PUSH_KEY, '{}'); pushStato = ''; }
+  catch(e) { logErr('Notifiche ad app chiusa: dispositivo non tolto all’uscita (' + ((e && (e.code || e.message)) || e) + ')', 'pushStop'); }
+}
 function pushRiga(){
   const t = {attivo: '✓ Arriva anche con il gestionale chiuso, su questo dispositivo.',
     nonsupportato: 'Con il gestionale chiuso non arriva su questo browser (su iPhone: aggiungi l’app alla schermata Home).',
@@ -5123,7 +5138,7 @@ document.addEventListener('click', e => {
       openClienteForm(t.dataset.tipo, t.dataset.tipo === 'azienda' ? Object.assign(base, {ragione: t.dataset.name}) : Object.assign(base, {nome: parts[0] || '', cognome: parts.slice(1).join(' ')}));
       break;
     }
-    case 'logout': if (fb) fb.signOut(fb.auth); break;
+    case 'logout': if (fb) pushStop().then(() => fb.signOut(fb.auth)); break;
     case 'login-mode': loginMode = t.dataset.mode; render(); break;
     case 'fb-retry': location.reload(); break;
     case 'mul-wopen': mulWOpen = true; render(); break;
@@ -5424,7 +5439,7 @@ document.addEventListener('click', e => {
         const copy = jobs.find(x => x.id === id);
         removeJob(id); editingJobId = null; mounted = null; render();
         let undone = false;
-        toast('Intervento eliminato.', 'Annulla', () => { undone = true; if (copy) { jobs.push(copy); persist('interventi', copy); render(); } });
+        toast('Intervento eliminato.', 'Annulla', () => { undone = true; if (copy) { jobs.push(copy); persist('interventi', copy); if (usingDb) enqueue('interventi/' + id, async () => jobUndelNote(id)); render(); } });
         setTimeout(() => { if (!undone) purgeFoto(id); }, 7600);
       }
       break;
@@ -5677,7 +5692,7 @@ async function cachedLoad(name){
 function cacheSave(name, list, ts, full){ const o = {}; list.forEach(x => { if (x && x.id) o[x.id] = x; }); cacheSet(cacheKey(name), {docs: o, ts, full}); }
 const sinceQ = (name, ts) => fb.query(fb.collection(fb.db, name), fb.where('agg', '>', fb.Timestamp.fromMillis(Math.max(0, ts - CACHE_MARGIN))));
 let cliCacheMeta = null, cliSaveT = null;
-function clientiCacheSave(){ if (!cliCacheMeta || !clientiCompleti) return; clearTimeout(cliSaveT); cliSaveT = setTimeout(() => cacheSave('clienti', clientiCompleti, cliCacheMeta.ts, cliCacheMeta.full), 1500); }
+function clientiCacheSave(){ if (!cliCacheMeta || !clientiCompleti) return; const meta = cliCacheMeta, list = clientiCompleti; clearTimeout(cliSaveT); cliSaveT = setTimeout(() => cacheSave('clienti', list, meta.ts, meta.full), 1500); }
 async function fattLoad(tok){
   const c = await cachedLoad('fatturazione'); if (tok !== subsTok || !usingDb) return;
   const m = new Map(); let ts = 0, full = Date.now();
@@ -5765,6 +5780,8 @@ async function fbWrite(coll, item){
 /* interventi eliminati: elenco (ultimi 1500) letto dalle copie locali per togliere quelli spariti */
 let jobDel = [];
 function jobDelNote(id){ jobDel = jobDel.filter(x => x !== id).concat([id]).slice(-1500); fb.setDoc(fb.doc(fb.db, 'impostazioni', 'interventiEliminati'), {id: 'interventiEliminati', ids: jobDel}).catch(() => {}); }
+/* «Annulla» dopo l'eliminazione: l'intervento torna e va tolto dall'elenco degli eliminati, altrimenti le copie locali lo nascondono */
+function jobUndelNote(id){ if (!jobDel.includes(id)) return; jobDel = jobDel.filter(x => x !== id); fb.setDoc(fb.doc(fb.db, 'impostazioni', 'interventiEliminati'), {id: 'interventiEliminati', ids: jobDel}).catch(() => {}); }
 async function fbRemove(coll, id){
   await fb.deleteDoc(fb.doc(fb.db, coll, id));
   if (coll === 'interventi') {
