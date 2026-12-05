@@ -506,7 +506,18 @@ html,body{overflow-x:hidden}
 .np-ore{display:flex;gap:6px;flex-wrap:wrap}
 .np-ore button{font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
 .np-ore button.on{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
-.np-item.k-remind .np-ico{color:var(--brand)}
+.np-item.k-remind .np-ico,.np-item.k-rimanda .np-ico{color:var(--brand)}
+.np-item.k-rimandato .np-ico{color:#e07b00}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--brand);text-decoration:underline;cursor:pointer}
+.rim-sheet{max-width:620px}
+.rim-info{margin:0 0 10px;font-size:14px;line-height:1.45}
+.rim-all{display:flex;gap:8px;margin:0 0 6px}
+.rim-h{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:14px 0 6px}
+.rim-row{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer}
+.rim-row input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--brand)}
+.rim-txt{display:grid;gap:2px;font-size:14px;min-width:0}
+.rim-txt>span{color:var(--muted)}
+.rim-meta{font-size:13px}.rim-meta em{font-style:normal;color:#c2410c;font-weight:600}
 .np-list{display:grid;padding:0 6px 8px}
 .np-item{display:flex;gap:10px;text-align:left;border:0;background:none;padding:10px;border-radius:10px;cursor:pointer;color:var(--ink);font:inherit}
 .np-item:hover{background:var(--surface2)}
@@ -1850,7 +1861,8 @@ function viewPanoramica(){
   const nfd = day.filter(j => stOf(j) === 'non_fatto').length;
   if (canWrite) { const mm = clienti.filter(c => c.tipo === 'condominio').map(c => manutStato(c)).filter(m => m && (m.scaduta || m.vicina));
     if (mm.length) al.push([mm.some(m => m.scaduta) ? 'bad' : 'warn', 'condo', `${plural(mm.length, 'manutenzione condominio', 'manutenzioni condominio')} scadute o entro 30 giorni`, 'Anagrafica', 'anagrafica']); }
-  if (canWrite) { const dc = jobs.filter(j => daRiprogr(stOf(j)) && j.data <= todayISO()).length; if (dc) al.push(['warn', 'calendar', `${plural(dc, 'intervento da completare o non fatto', 'interventi da completare o non fatti')} da riprogrammare`, 'Vedi', 'archivio', 'open-riprogr-finder']); }
+  if (canWrite) { const dc = jobs.filter(j => daRiprogr(stOf(j)) && j.data <= todayISO()).length; if (dc) al.push(['warn', 'calendar', `${plural(dc, 'intervento da completare o non fatto', 'interventi da completare o non fatti')} da riprogrammare`, 'Vedi', 'archivio', 'open-riprogr-finder']);
+    const rv = rimEvento(); if (rv) al.push(['warn', 'calendar', rv.title, 'Rimanda', 'archivio', 'rim-apri']); }
   if (nfd) al.push(['bad', 'alert', `${plural(nfd, 'intervento non fatto', 'interventi non fatti')} in questa giornata`, 'Vedi', 'archivio']);
   if (urg) al.push(['bad', 'zap', `${plural(urg, 'intervento urgente aperto', 'interventi urgenti aperti')}`, 'Vedi']);
   workers.filter(isActive).forEach(w => { const m = loadOf(w, day); if (m > capOf(w)) al.push(['warn', 'alert', `${esc(w.nome)}: ${esc(fmtDur(m))} in programma, oltre le 8 ore`, 'Riequilibra']); });
@@ -4901,6 +4913,75 @@ let notifOpen = false;
 const PROM_KEY = 'effebi-promemoria-ore', PROM_ORE = [15, 16, 17, 18];
 function promOre(){ try { const v = JSON.parse(lsGet(PROM_KEY) || 'null'); if (Array.isArray(v)) return v.filter(h => PROM_ORE.includes(h)).sort((a, b) => a - b); } catch(e){} return [16]; }
 function promToggle(h){ const o = new Set(promOre()); o.has(h) ? o.delete(h) : o.add(h); lsSet(PROM_KEY, JSON.stringify([...o].sort((a, b) => a - b))); if (notifOpen) renderNotif(); updateBell(); pushSync(); }
+/* «Rimanda i non fatti» (titolare e ufficio): all'orario scelto avviso con gli interventi ancora «da fare» di oggi (e dei giorni passati);
+   con un tocco vanno in «Da programmare» senza lavoratore, con una nota, e il lavoratore riceve un avviso (avvisi/{workerId}) */
+const RIM_KEY = 'effebi-rimanda-ore', RIM_ORE = [17, 18, 19, 20];
+function rimOre(){ try { const v = JSON.parse(lsGet(RIM_KEY) || 'null'); if (Array.isArray(v)) return v.filter(h => RIM_ORE.includes(h)).sort((a, b) => a - b); } catch(e){} return [18]; }
+function rimToggle(h){ const o = new Set(rimOre()); o.has(h) ? o.delete(h) : o.add(h); lsSet(RIM_KEY, JSON.stringify([...o].sort((a, b) => a - b))); if (notifOpen) renderNotif(); updateBell(); pushSync(); }
+function rimLista(){ const oggi = todayISO(); return jobs.filter(j => j.data && j.data <= oggi && stOf(j) === 'da_fare' && !j.rip && !j.mul)
+  .sort((a, b) => (b.data || '').localeCompare(a.data || '') || (a.cliente || '').localeCompare(b.cliente || '')); }
+/* testo dell'avviso: conta solo quelli di oggi (uguale a tools/push/testo.mjs, componiRimanda) */
+function rimTesto(l){
+  const oggi = todayISO(), o = l.filter(j => j.data === oggi), n = o.length, prima = l.length - n;
+  if (!l.length) return null;
+  const nomi = (n ? o : l).slice(0, 3).map(j => j.cliente || j.tipo || 'Intervento');
+  const resto = (n ? n : l.length) - nomi.length;
+  return {title: n ? (n === 1 ? '1 intervento di oggi ancora da fare' : n + ' interventi di oggi ancora da fare') : plural(prima, 'intervento dei giorni scorsi ancora da fare', 'interventi dei giorni scorsi ancora da fare'),
+    body: nomi.join(', ') + (resto > 0 ? ' e altri ' + resto : '') + (n && prima ? ' (+ ' + prima + ' dei giorni scorsi)' : '') + ' — tocca per rimandarli in «Da programmare»'};
+}
+function rimEvento(){
+  if (role === 'lavoratore') return null;
+  const now = new Date(), h = rimOre().filter(x => now.getHours() >= x).pop();
+  if (h === undefined) return null;
+  const tx = rimTesto(rimLista()); if (!tx) return null;
+  const oggi = todayISO();
+  return {id: 'r-' + oggi + '-' + h, t: new Date(now.getFullYear(), now.getMonth(), now.getDate(), h).toISOString(), kind: 'rimanda', rim: 1, tag: 'rimanda-' + oggi, title: tx.title, body: tx.body};
+}
+let rimOpen = false, rimSel = null;
+function rimApri(){ if (role === 'lavoratore') return; notifToggle(false); rimOpen = true; rimSel = new Set(rimLista().map(j => j.id)); rimRender(); }
+function rimRender(){
+  let o = $('#rimOverlay');
+  if (!rimOpen) { if (o) { o.hidden = true; o.innerHTML = ''; } return; }
+  if (!o) { o = document.createElement('div'); o.id = 'rimOverlay'; o.className = 'overlay'; document.body.appendChild(o); }
+  const l = rimLista(), oggi = todayISO(), wm = workerMap(), n = l.filter(j => rimSel.has(j.id)).length;
+  const riga = j => { const w = wm[j.workerId];
+    return `<label class="rim-row"><input type="checkbox" data-act="rim-sel" data-id="${esc(j.id)}"${rimSel.has(j.id) ? ' checked' : ''}>
+      <span class="rim-txt"><strong>${esc(j.cliente || 'Senza cliente')}</strong><span>${esc([j.via, j.tipo].filter(Boolean).join(' · '))}</span>
+      <span class="rim-meta">${j.data !== oggi ? `<em>${esc(fmtShort(j.data))}</em> · ` : ''}${esc(fasciaLabel(j))} · ${w ? esc(w.nome) : '<b>da assegnare</b>'}</span></span></label>`; };
+  const oggiL = l.filter(j => j.data === oggi), primaL = l.filter(j => j.data !== oggi);
+  o.innerHTML = `<div class="sheet rim-sheet" role="dialog" aria-modal="true" aria-label="Rimanda i non fatti"><div class="sheet-head"><div><p class="eyebrow">Interventi ancora da fare</p><h2>Rimanda i non fatti</h2></div><button class="icon-btn" data-act="rim-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
+    ${l.length ? `<p class="muted rim-info">Quelli spuntati vanno in <b>«Da programmare»</b> (senza data e senza lavoratore), con una nota. Il lavoratore riceve un avviso.<br><b>Togli la spunta</b> a quelli fatti ma non ancora chiusi nell'app. Gli interventi «in corso» non sono in elenco.</p>
+    <div class="rim-all"><button class="btn small" data-act="rim-tutti" data-v="1">Seleziona tutti</button><button class="btn small" data-act="rim-tutti" data-v="0">Nessuno</button></div>
+    ${oggiL.length ? `<h3 class="rim-h">Oggi · ${oggiL.length}</h3>${oggiL.map(riga).join('')}` : ''}
+    ${primaL.length ? `<h3 class="rim-h">Giorni scorsi · ${primaL.length}</h3>${primaL.map(riga).join('')}` : ''}
+    <div class="form-actions"><button class="btn primary" data-act="rim-ok"${n ? '' : ' disabled'}>${ic('calendar', 18)}Rimanda ${n ? '(' + n + ')' : ''}</button><button class="btn" data-act="rim-close">Annulla</button></div>`
+    : `<p class="muted rim-info">Nessun intervento «da fare» rimasto per oggi o i giorni scorsi. 👍</p><div class="form-actions"><button class="btn" data-act="rim-close">Chiudi</button></div>`}</div>`;
+  o.hidden = false;
+}
+async function rimApplica(){
+  const oggi = todayISO(), wm = workerMap(), l = rimLista().filter(j => rimSel.has(j.id)), quando = new Date().toISOString();
+  if (!l.length) return;
+  const perW = {};
+  l.forEach(j => {
+    const w = wm[j.workerId], wid = j.workerId || '', giorno = j.data;
+    const pre = fmtShort(giorno) + (w ? ' – ' + w.nome : '') + ': ', cosa = 'non fatto in tempo, rimandato dall’ufficio';
+    const np = notePrecDi(j), ult = np.split('\n').pop();
+    j.notePrec = (ult.startsWith(pre) ? np + ' · ' + cosa : [np, pre + cosa].filter(Boolean).join('\n')).slice(-3000);
+    j.data = ''; j.workerId = ''; j.stato = 'da_fare';
+    ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid'].forEach(k => { j[k] = ''; });
+    persist('interventi', j);
+    if (wid) (perW[wid] = perW[wid] || []).push({id: j.id, il: quando, testo: (j.tipo || 'Intervento') + ' · ' + (j.cliente || '') + ' (era per ' + fmtShort(giorno) + ')'});
+  });
+  if (usingDb && fb) Object.keys(perW).forEach(wid => enqueue('avvisi/' + wid, async () => {
+    const ref = fb.doc(fb.db, 'avvisi', wid), d = await fb.getDoc(ref), lim = new Date(Date.now() - 14 * 864e5).toISOString();
+    const lista = ((d.exists() && d.data().lista) || []).filter(a => a && a.il >= lim).concat(perW[wid]).slice(-40);
+    await fb.setDoc(ref, {lista, agg: fb.serverTimestamp()});
+  }));
+  rimOpen = false; rimSel = null; rimRender(); render();
+  toast(plural(l.length, 'intervento rimandato', 'interventi rimandati') + ' in «Da programmare».');
+}
+/* avvisi per il lavoratore (interventi rimandati dall'ufficio): un solo documento ascoltato */
+let avvisiW = [];
 /* notifiche anche ad app chiusa (Firebase Cloud Messaging): il dispositivo si registra in pushTokens/{id}
    con gli orari scelti; le spedisce ogni giorno l'orologio di GitHub (.github/workflows/promemoria.yml, tools/push/invia.mjs) */
 const VAPID = 'BDTMu7pGajb_hGAk9qECXmXEZOgevoJSgtj22zQQ7M4SCBCXHLVJg6DO92MmpUjPQtfdQ3b8gkeF7B2oikX69iQ';
@@ -4921,7 +5002,7 @@ async function pushSync1(forza){
   if (!('Notification' in window)) { pushStato = 'nonsupportato'; return; }
   if (Notification.permission !== 'granted') { pushStato = Notification.permission === 'denied' ? 'negato' : ''; return; }
   let prev = {}; try { prev = JSON.parse(lsGet(PUSH_KEY) || '{}') || {}; } catch(e){}
-  const ore = promOre(), giorno = todayISO();
+  const ore = promOre(), rim = rimOre(), giorno = todayISO();
   try {
     const m = await import(FB_BASE + 'firebase-messaging.js');
     if (!(await m.isSupported())) { pushStato = 'nonsupportato'; return; }
@@ -4929,10 +5010,10 @@ async function pushSync1(forza){
     const token = await m.getToken(m.getMessaging(fb.app), {vapidKey: VAPID, serviceWorkerRegistration: reg});
     if (!token) { pushStato = 'errore'; return; }
     const id = await pushHash(token);
-    if (!forza && prev.id === id && prev.uid === me.uid && JSON.stringify(prev.ore) === JSON.stringify(ore) && prev.il === giorno) { pushStato = 'attivo'; return; }
+    if (!forza && prev.id === id && prev.uid === me.uid && JSON.stringify(prev.ore) === JSON.stringify(ore) && JSON.stringify(prev.rim) === JSON.stringify(rim) && prev.il === giorno) { pushStato = 'attivo'; return; }
     if (prev.id && prev.id !== id) { try { await fb.deleteDoc(fb.doc(fb.db, 'pushTokens', prev.id)); } catch(e){} }
-    await fb.setDoc(fb.doc(fb.db, 'pushTokens', id), {token, uid: me.uid, ruolo: role, ore, agg: fb.serverTimestamp()});
-    lsSet(PUSH_KEY, JSON.stringify({id, uid: me.uid, ore, il: giorno}));
+    await fb.setDoc(fb.doc(fb.db, 'pushTokens', id), {token, uid: me.uid, ruolo: role, ore, rim, agg: fb.serverTimestamp()});
+    lsSet(PUSH_KEY, JSON.stringify({id, uid: me.uid, ore, rim, il: giorno}));
     pushStato = 'attivo';
   } catch(e) { pushStato = 'errore'; logErr('Notifiche ad app chiusa: ' + ((e && (e.code || e.message)) || e), 'pushSync'); }
 }
@@ -4954,11 +5035,11 @@ function pushRiga(){
 /* apertura da una notifica: ?giorno=AAAA-MM-GG apre Assegna su quel giorno */
 function apriGiorno(g){ if (role === 'lavoratore' || !/^\d{4}-\d{2}-\d{2}$/.test(g || '')) return; notifToggle(false); setDate(g); go('assegna'); }
 function apriGiornoDaLink(){
-  let g = ''; try { g = new URLSearchParams(location.search).get('giorno') || ''; } catch(e){}
-  if (!g) return; try { history.replaceState(null, '', location.pathname); } catch(e){}
-  apriGiorno(g);
+  let g = '', a = ''; try { const u = new URLSearchParams(location.search); g = u.get('giorno') || ''; a = u.get('apri') || ''; } catch(e){}
+  if (!g && !a) return; try { history.replaceState(null, '', location.pathname); } catch(e){}
+  if (a === 'rimanda') rimApri(); else apriGiorno(g);
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { const d = ev.data || {}; if (d.tipo === 'apri-giorno' && authState === 'ready') apriGiorno(d.giorno); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { const d = ev.data || {}; if (d.tipo === 'apri-giorno' && authState === 'ready') apriGiorno(d.giorno); if (d.tipo === 'apri-rimanda' && authState === 'ready') rimApri(); });
 /* giorni da ricordare: domani; se è sabato o domenica si arriva fino al primo giorno feriale (venerdì → sabato, domenica, lunedì) */
 function promGiorni(oggi){
   const out = []; let d = oggi;
@@ -4990,6 +5071,7 @@ function notifEvents(){
   if (role === 'lavoratore') {
     jobs.forEach(j => { if (ok(j.assegnatoIl)) ev.push({id: 'a-' + j.id + '-' + j.assegnatoIl, t: j.assegnatoIl, kind: 'assign', job: j.id,
       title: 'Nuovo intervento assegnato', body: what(j) + ' · ' + fmtShort(j.data) + (fasciaOf(j) ? ', ' + fasciaLabel(j).toLowerCase() : '')}); });
+    avvisiW.forEach(a => { if (a && ok(a.il)) ev.push({id: 'v-' + a.id + '-' + a.il, t: a.il, kind: 'rimandato', job: '', title: 'Intervento rimandato dall’ufficio', body: String(a.testo || '') + ' — non è più nella tua lista'}); });
   } else {
     jobs.forEach(j => {
       const w = wById[j.workerId], wn = w ? w.nome : 'Lavoratore', st = stOf(j);
@@ -5008,6 +5090,7 @@ function notifEvents(){
           title: 'In corso da più del previsto', body: wn + ' · ' + what(j) + ' (previsto ' + fmtDur(durOf(j)) + ')'}); }
     });
     const pr = promEvento(); if (pr) ev.push(pr);
+    const rv = rimEvento(); if (rv) ev.push(rv);
   }
   return ev.sort((a, b) => a.t < b.t ? 1 : -1).slice(0, 60);
 }
@@ -5053,20 +5136,21 @@ function renderNotif(){
   const p = $('#npanel'); if (!p) return;
   const ev = notifEvents(), st = nlState();
   const can = 'Notification' in window, perm = can ? Notification.permission : 'unsupported';
-  const icoOf = {remind: 'calendar', assign: 'plus', start: 'clock', fatto: 'check', da_completare: 'calendar', non_fatto: 'x', late: 'alert'};
+  const icoOf = {rimanda: 'calendar', rimandato: 'calendar', remind: 'calendar', assign: 'plus', start: 'clock', fatto: 'check', da_completare: 'calendar', non_fatto: 'x', late: 'alert'};
   const n = ev.filter(e => !isLetta(e, st)).length;
   const oggi = new Date().toDateString(), ieri = new Date(Date.now() - 864e5).toDateString();
   const grp = t => { const d = new Date(t).toDateString(); return d === oggi ? 'Oggi' : d === ieri ? 'Ieri' : 'Questa settimana'; };
   let last = '', list = '';
   ev.forEach(e => { const g = grp(e.t); if (g !== last) { list += `<div class="np-sec">${g}</div>`; last = g; }
     const u = !isLetta(e, st);
-    list += `<button class="np-item k-${e.kind} ${u ? 'unread' : 'read'}" data-act="notif-go" data-id="${esc(e.job || '')}"${e.day ? ` data-day="${esc(e.day)}"` : ''} data-nid="${esc(e.id)}"${u ? ' aria-label="Non letta: ' + esc(e.title) + '"' : ''}>
+    list += `<button class="np-item k-${e.kind} ${u ? 'unread' : 'read'}" data-act="notif-go" data-id="${esc(e.job || '')}"${e.day ? ` data-day="${esc(e.day)}"` : ''}${e.rim ? ' data-rim="1"' : ''} data-nid="${esc(e.id)}"${u ? ' aria-label="Non letta: ' + esc(e.title) + '"' : ''}>
         <span class="np-ico">${ic(icoOf[e.kind] || 'alert', 16)}</span><span class="np-txt"><strong>${esc(e.title)}</strong><span>${esc(e.body)}</span><small>${esc(whenTxt(e.t))}</small></span></button>`; });
   p.innerHTML = `<div class="np-head"><h2>Notifiche${n ? `<span class="np-count">${n > 99 ? '99+' : n} ${n === 1 ? 'nuova' : 'nuove'}</span>` : ''}</h2><button class="icon-btn" data-act="notif-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
     ${ev.length ? `<div class="np-tools"><span>${n ? 'Tocca una notifica per aprirla e segnarla come letta' : 'Nessuna notifica da leggere'}</span><button class="np-all" data-act="notif-all"${n ? '' : ' disabled'}>${ic('check', 15)}Segna tutte come lette</button></div>` : ''}
     ${can && perm !== 'granted' ? `<div class="np-perm">${perm === 'denied' ? 'Le notifiche sul telefono sono bloccate: riattivale dalle impostazioni del browser per questo sito.' : 'Ricevi gli avvisi anche come notifiche del telefono.'}
       ${perm !== 'denied' ? `<button class="btn small primary" data-act="notif-perm">Attiva notifiche</button>` : ''}</div>` : ''}
     ${role !== 'lavoratore' ? (() => { const o = promOre(); return `<div class="np-prom"><span>${ic('calendar', 15)}Promemoria appuntamenti di domani alle</span><div class="np-ore">${PROM_ORE.map(h => `<button class="${o.includes(h) ? 'on' : ''}" data-act="prom-ora" data-h="${h}" aria-pressed="${o.includes(h)}">${h}:00</button>`).join('')}</div><small>${o.length ? 'Puoi sceglierne più di uno. Vale per questo dispositivo.' : 'Promemoria spento: tocca un orario per attivarlo.'}</small>${o.length ? `<small class="np-push ${pushStato === 'attivo' ? 'ok' : ''}">${esc(pushRiga())}</small>` : ''}</div>`; })() : ''}
+    ${role !== 'lavoratore' ? (() => { const o = rimOre(); return `<div class="np-prom"><span>${ic('calendar', 15)}Interventi di oggi non fatti: avviso alle</span><div class="np-ore">${RIM_ORE.map(h => `<button class="${o.includes(h) ? 'on' : ''}" data-act="rim-ora" data-h="${h}" aria-pressed="${o.includes(h)}">${h}:00</button>`).join('')}</div><small>${o.length ? 'Dall’avviso li rimandi in «Da programmare» con un tocco.' : 'Avviso spento.'} <button class="linkbtn" data-act="rim-apri">Apri ora l’elenco</button></small></div>`; })() : ''}
     ${ev.length ? `<div class="np-list">${list}</div><div class="np-foot">${nlOff ? '<i class="loc"></i>Letto e non letto salvati solo su questo dispositivo' : '<i></i>Letto e non letto allineati su computer e telefono'}</div>`
       : `<p class="muted" style="padding:16px">${role === 'lavoratore' ? 'Qui trovi gli interventi che ti vengono assegnati.' : 'Qui trovi gli interventi iniziati, chiusi o non fatti dai lavoratori e quelli in ritardo.'}</p>`}`;
 }
@@ -5381,10 +5465,17 @@ document.addEventListener('click', e => {
     case 'notif-perm': notifAskPerm(); break;
     case 'notif-all': nlMarkAll(); break;
     case 'prom-ora': promToggle(+t.dataset.h); break;
+    case 'rim-ora': rimToggle(+t.dataset.h); break;
+    case 'rim-apri': rimApri(); break;
+    case 'rim-close': rimOpen = false; rimRender(); break;
+    case 'rim-sel': if (rimSel) { t.checked ? rimSel.add(t.dataset.id) : rimSel.delete(t.dataset.id); rimRender(); } break;
+    case 'rim-tutti': if (rimSel) { rimSel = new Set(t.dataset.v === '1' ? rimLista().map(j => j.id) : []); rimRender(); } break;
+    case 'rim-ok': rimApplica(); break;
     case 'notif-go': {
       if (t.dataset.nid) nlMark([t.dataset.nid]);
       notifToggle(false);
       if (t.dataset.day) { setDate(t.dataset.day); go('assegna'); break; }
+      if (t.dataset.rim) { rimApri(); break; }
       const j = jobs.find(x => x.id === id);
       if (!j) break;
       if (role === 'lavoratore') { setDate(j.data); setTimeout(() => { const c = document.querySelector('.w-job[data-id="' + id + '"]'); if (c) c.scrollIntoView({block: 'center'}); }, 80); }
@@ -5949,6 +6040,8 @@ function startSubs(){
   } else {
     workerSubs(tok, sub, sync);
     sub(fb.doc(fb.db, 'lavoratori', myWorkerId), s => { workers = s.exists() ? [s.data()] : []; render(); });
+    avvisiW = []; unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'avvisi', myWorkerId), s => { avvisiW = s.exists() ? (s.data().lista || []) : []; setTimeout(notifyCheck, 0); updateBell(); },
+      e => logErr('Avvisi del lavoratore: ' + ((e && (e.code || e.message)) || e), 'letture')));
   }
   nlRemote = null; nlOff = false;
   unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'notifLette', me.uid), s => { nlRemote = s.exists() ? s.data() : null; updateBell(); }, () => { nlOff = true; updateBell(); }));

@@ -41,5 +41,23 @@ const fintoInvio=sped=>async(tokens,data)=>{ sped.push({tokens,data}); return to
  ok('prova a mano: a tutti i dispositivi di titolare/ufficio', sped.length===1 && sped[0].tokens.join()==='tA,tB,tMORTO' && /Prova notifica/.test(r.data.title), JSON.stringify(sped[0]&&sped[0].tokens));
  docs=base(); docs['utenti/u1']={ruolo:'disattivato'}; sped=[]; await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-03T15:01:00Z'),schedule:'1 15 * * *',log});
  ok('utente disattivato: non riceve più e il suo dispositivo viene tolto', sped.length===1 && sped[0].tokens.join()==='tMORTO' && !('pushTokens/A' in docs), JSON.stringify(sped.map(s=>s.tokens)));
+ // «Rimanda i non fatti» (campo rim, 17–20)
+ docs=base(); docs['pushTokens/A'].rim=[18]; docs['pushTokens/B'].ore=[18]; sped=[];
+ await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-04T17:01:00Z'),schedule:'1 17 * * *',log});
+ const rm=sped.find(x=>x.data.tag.startsWith('rimanda-')), pm=sped.find(x=>x.data.tag.startsWith('promemoria-'));
+ ok('venerdì 18:00: promemoria a chi ha scelto le 18, «rimanda» a chi l’ha scelto', sped.length===2 && rm && rm.tokens.join()==='tA' && pm && pm.tokens.join()==='tB,tMORTO', JSON.stringify(sped.map(x=>[x.data.tag,x.tokens])));
+ ok('testo «rimanda»: interventi di oggi ancora da fare (non i fatti, non le riparazioni)', rm && rm.data.title==='6 interventi di oggi ancora da fare' && rm.data.body==='Ca1, Ca2, Ca3 e altri 3 — tocca per rimandarli in «Da programmare»' && rm.data.apri==='rimanda', JSON.stringify(rm&&rm.data));
+ sped=[]; await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-04T17:30:00Z'),schedule:'1 17 * * *',log});
+ ok('«rimanda» non spedito due volte nello stesso giro', sped.length===0);
+ docs=base(); docs['pushTokens/A'].rim=[18]; ['a1','a2','a3','a4','a5','a6'].forEach(k=>docs['interventi/'+k].stato='fatto'); sped=[];
+ await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-04T17:01:00Z'),schedule:'1 17 * * *',log});
+ ok('tutti fatti: nessun avviso «rimanda»', !sped.some(x=>x.data.tag.startsWith('rimanda-')));
+ docs=base(); docs['pushTokens/A'].rim=[20]; sped=[];
+ await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-04T18:01:00Z'),schedule:'1 18 * * *',log});
+ ok('inverno: il giro delle 18 UTC sono le 19 (nessuno ha le 19)', sped.length===0);
+ await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-04T19:01:00Z'),schedule:'1 19 * * *',log});
+ ok('inverno: il giro delle 19 UTC sono le 20', sped.length===1 && sped[0].tokens.join()==='tA');
+ docs=base(); sped=[]; await esegui({db:fintoDb(docs),inviaMulti:fintoInvio(sped),ora:new Date('2026-12-04T10:00:00Z'),modo:'rimanda',log});
+ ok('«rimanda» a mano: a tutti', sped.length===1 && sped[0].tokens.join()==='tA,tB,tMORTO' && sped[0].data.apri==='rimanda');
  process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});

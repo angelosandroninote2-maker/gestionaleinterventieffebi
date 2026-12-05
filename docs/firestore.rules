@@ -159,10 +159,17 @@ service cloud.firestore {
     // Le legge e le spedisce solo l'orologio di GitHub (account di servizio, non passa da queste regole).
     match /pushTokens/{id} {
       allow create, update: if isOffice() && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['token', 'uid', 'ruolo', 'ore', 'agg'])
+        && request.resource.data.keys().hasOnly(['token', 'uid', 'ruolo', 'ore', 'rim', 'agg'])
         && request.resource.data.token is string && request.resource.data.token.size() < 600
-        && request.resource.data.ore is list && request.resource.data.ore.size() <= 4;
+        && request.resource.data.ore is list && request.resource.data.ore.size() <= 4
+        && (!('rim' in request.resource.data) || (request.resource.data.rim is list && request.resource.data.rim.size() <= 4));
       allow delete: if isOffice();
+    }
+
+    // Avvisi per il lavoratore (es. interventi rimandati dall'ufficio): li scrive l'ufficio, il lavoratore legge solo i suoi.
+    match /avvisi/{wid} {
+      allow read: if isOffice() || (isWorker() && myWorker() == wid);
+      allow write: if isOffice();
     }
 
     // Tutto il resto è vietato.

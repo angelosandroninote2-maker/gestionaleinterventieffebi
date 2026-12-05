@@ -1,5 +1,5 @@
 /* Service worker: l'app si apre anche con poco campo. Non intercetta mai i dati (Firestore/Auth). */
-const VERSION = 'v43';
+const VERSION = 'v44';
 const SHELL = 'shell-' + VERSION, SDK = 'sdk-' + VERSION;
 const SHELL_FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon-48.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting())); });
@@ -21,9 +21,10 @@ self.addEventListener('push', e => {
   let p = {}; try { p = e.data ? e.data.json() : {}; } catch(x) { p = {data: {body: e.data ? e.data.text() : ''}}; }
   const d = Object.assign({}, p.notification || {}, p.data || {});
   const giorno = /^\d{4}-\d{2}-\d{2}$/.test(d.giorno || '') ? d.giorno : '';
-  const url = self.registration.scope + (giorno ? '?giorno=' + giorno : '');
+  const apri = d.apri === 'rimanda' ? 'rimanda' : '';
+  const url = self.registration.scope + (giorno ? '?giorno=' + giorno : apri ? '?apri=' + apri : '');
   e.waitUntil(self.registration.showNotification(d.title || 'Effebi Gestionale', {body: d.body || '', tag: d.tag || 'effebi', renotify: true,
-    icon: 'icon-192.png', badge: 'icon-192.png', data: {url, giorno}}));
+    icon: 'icon-192.png', badge: 'icon-192.png', data: {url, giorno, apri}}));
 });
 
 // tocco su una notifica: porta in primo piano l'app (o la apre); con un giorno apre Assegna su quel giorno
@@ -33,6 +34,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil(self.clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
     for (const c of list) { if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
       if (d.giorno) c.postMessage({tipo: 'apri-giorno', giorno: d.giorno});
+      if (d.apri === 'rimanda') c.postMessage({tipo: 'apri-rimanda'});
       return c.focus(); } }
     return self.clients.openWindow(url);
   }));

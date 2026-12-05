@@ -1,5 +1,6 @@
 # Orologio del promemoria "appuntamenti di domani" (notifiche anche a gestionale chiuso).
-# Gli orari sono in ora UTC: coprono le 15, 16, 17 e 18 di Roma sia con l'ora solare che con quella legale.
+# Gli orari sono in ora UTC: coprono le 15–20 di Roma sia con l'ora solare che con quella legale
+# (promemoria di domani 15–18, «rimanda i non fatti» 17–20).
 # Prova a mano: Actions → «Promemoria appuntamenti» → Run workflow.
 name: Promemoria appuntamenti
 on:
@@ -9,12 +10,14 @@ on:
     - cron: '1 15 * * *'
     - cron: '1 16 * * *'
     - cron: '1 17 * * *'
+    - cron: '1 18 * * *'
+    - cron: '1 19 * * *'
   workflow_dispatch:
     inputs:
       modo:
         description: 'Cosa spedire adesso a tutti i dispositivi registrati'
         type: choice
-        options: [prova, promemoria]
+        options: [prova, promemoria, rimanda]
         default: prova
 permissions:
   contents: read

@@ -21,7 +21,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 ## Dati principali
 - `interventi`: data (YYYY-MM-DD o vuota = "Da programmare"), fascia, cliente/clienteId, via, tipo, durata, stato (da_fare/in_corso/fatto/da_completare/non_fatto; `da_completare` = lavoro iniziato, bisogna tornare: ore in `causale`, cosa manca in `noteLavoratore`; non_fatto e da_completare li riprogramma l'ufficio con «Riprogramma» → torna da_fare e da assegnare, note in notePrec, vedi `daRiprogr`), priorita (= urgenza: normale/urgente/urgentissimo, mostrate come Normale/Urgente/Molto urgente, vedi `PRIO`; mancante = normale), automazione e automazione2 (tipo impianto e "Tipo di impianto 2" facoltativo, MAIUSCOLO, lista `AUTOMAZIONI`, normalizzati con `autoNorm`, vedi `impiantiOf`), noteLavoratore, causale (per i "fatto" contiene `ORE=x;PERS=y`), notePrec (note dei giorni precedenti, vedi `notePrecDi`). `rip:true` = motori/centraline, `mul:true` = muletti.
 - `fatturazione/{idIntervento}`: importo, prefat, preFatturaId, noteFatt (separati dagli interventi per i permessi).
-- `clienti`, `prefatture`, `articoli`, `listino`, `materiali`, `movimenti`, `foto`, `firme`, `tipi`, `impostazioni` (doc `azienda`, `clientiEliminati`), `notifLette`, `lavoratori`, `utenti`, `catalogo`, `pushTokens`.
+- `clienti`, `prefatture`, `articoli`, `listino`, `materiali`, `movimenti`, `foto`, `firme`, `tipi`, `impostazioni` (doc `azienda`, `clientiEliminati`), `notifLette`, `lavoratori`, `utenti`, `catalogo`, `pushTokens`, `avvisi` (avvisi per il lavoratore, doc = workerId).
 - Ordine BFT (popup del Magazzino, `bftOpen`), diviso in Ricambi e Prodotti (`bft.tipo`, `bftRef`): `ordineBft` (doc `bozza`, `impostazioni`, `contatore` per i ricambi; gli stessi con `-prodotti` per i prodotti) e `ordiniFornitore` (storico, campo `tipo`). PDF con `buildBftPdf`.
 
 ## Letture Firebase (piano Spark: 50.000 letture/giorno) — ATTENZIONE
@@ -33,6 +33,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 ## Flussi utili
 - Notifiche di chiusura: dal lavoratore (`esitoDa:'lavoratore'`) e, dal v40, da titolare/ufficio (`esitoDa` titolare/ufficio + `esitoUid`: la ricevono gli altri, non chi ha chiuso).
 - Promemoria appuntamenti di domani (titolare/ufficio): orari scelti nella campanella (`promOre`, `promEvento`, `promGiorni`), calcolato in `notifEvents` senza letture. Anche ad app chiusa (dal v41): `pushSync` registra il dispositivo in `pushTokens` (con «Esci» `pushStop` lo toglie; l'invio controlla anche il ruolo vero in `utenti`), l'orologio `.github/workflows/promemoria.yml` + `tools/push/invia.mjs` (segreto `FIREBASE_SA`) spedisce; se cambi la regola dei giorni o il testo, cambiala anche in `tools/push/testo.mjs`.
+- «Rimanda i non fatti» (dal v44, titolare/ufficio): orari 17–20 nella campanella (`rimOre`), avviso `rimEvento`, elenco `rimRender`, `rimApplica` → «Da programmare» senza lavoratore + `avvisi/{workerId}`; ad app chiusa campo `rim` in `pushTokens` e lavoro `rimanda` in `tools/push/invia.mjs`.
 - Chiusura lavoratore: `openClose` / `confirmClose` (ore e persone obbligatorie a pulsanti, nota con frasi rapide, firma facoltativa). "Non fatto": `wStatoHtml` con motivi rapidi `NF_QUICK`.
 - Lavoro non finito: «Continua un altro giorno» (`dup-job`) e lo spostamento di data in `saveJob` portano le note in `notePrec`.
 - PDF rapporto di intervento: `buildJobPdf` (senza manodopera/materiale). Pre-fattura: funzione dedicata più sopra.
@@ -41,7 +42,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 ## Test
 In `tools/test/`, tutti con il finto Firebase (`mock-firebase.js`) e **senza installare nulla** (Node 22+ e Chrome): `cdp.js` pilota Chrome direttamente e sostituisce puppeteer.
 Uso: dalla radice del repo `python -m http.server 8080`, poi per esempio `node tools/test/ordine-bft.js http://localhost:8080/index.html` (se Chrome non viene trovato: variabile `CHROME` con il percorso di chrome.exe).
-Test: `push-app.js`, `push-invio.js` (solo Node, senza server), `chiusure-ufficio.js`, `promemoria.js`, `ordine-bft.js` (anche `RUOLO=ufficio|lavoratore`), `lavoratore.js`, `da-completare.js`, `controllo.js`, `documenti-sposta.js`, `letture.js`, `note-precedenti.js`, `sposta-data.js`, `correzioni-dic.js`. Lanciali tutti dopo ogni modifica e leggi le righe PASS/FAIL (un test che si blocca con un errore NON è superato).
+Test: `rimanda.js`, `push-app.js`, `push-invio.js` (solo Node, senza server), `chiusure-ufficio.js`, `promemoria.js`, `ordine-bft.js` (anche `RUOLO=ufficio|lavoratore`), `lavoratore.js`, `da-completare.js`, `controllo.js`, `documenti-sposta.js`, `letture.js`, `note-precedenti.js`, `sposta-data.js`, `correzioni-dic.js`. Lanciali tutti dopo ogni modifica e leggi le righe PASS/FAIL (un test che si blocca con un errore NON è superato).
 
 ## Altri documenti
 - `docs/STORIA_E_DECISIONI.md`: cosa è stato fatto, decisioni prese, proposte in sospeso. Leggilo prima di lavori importanti.

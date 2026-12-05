@@ -39,3 +39,14 @@ export function componi(jobs, oggi){
     title: tot ? 'Appuntamenti di ' + quando + ': ' + tot : 'Nessun appuntamento ' + (soloDomani ? 'domani' : quando),
     body: dati.length === 1 ? cap(riga(dati[0])) : dati.map(x => cap(nomeG(x.g)) + ': ' + riga(x)).join(' — ')};
 }
+
+/* «Rimanda i non fatti»: interventi di oggi ancora da fare (uguale a rimTesto in index.html, che però conta anche i giorni scorsi) */
+export function componiRimanda(jobs, oggi){
+  const o = jobs.filter(j => j.data === oggi && (j.stato || 'da_fare') === 'da_fare' && !j.rip && !j.mul)
+    .sort((a, b) => (a.cliente || '').localeCompare(b.cliente || ''));
+  if (!o.length) return null;
+  const nomi = o.slice(0, 3).map(j => j.cliente || j.tipo || 'Intervento'), resto = o.length - nomi.length;
+  return {title: o.length === 1 ? '1 intervento di oggi ancora da fare' : o.length + ' interventi di oggi ancora da fare',
+    body: nomi.join(', ') + (resto > 0 ? ' e altri ' + resto : '') + ' — tocca per rimandarli in «Da programmare»',
+    tag: 'rimanda-' + oggi, apri: 'rimanda', giorno: ''};
+}
