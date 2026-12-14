@@ -112,7 +112,7 @@ service cloud.firestore {
     match /materiali/{id} {
       allow read: if isOffice();
       allow create: if isOffice()
-                    && request.resource.data.keys().hasOnly(['id', 'jobId', 'workerId', 'clienteId', 'giorno', 'codice', 'articoloId', 'descrizione', 'marca', 'qta', 'seriale', 'creato', 'da', 'applicato', 'rev', 'pend', 'aperto', 'verificato', 'annullato', 'preFatturaId', 'prezzo', 'motoreId'])
+                    && request.resource.data.keys().hasOnly(['id', 'jobId', 'workerId', 'clienteId', 'giorno', 'codice', 'articoloId', 'descrizione', 'marca', 'qta', 'seriale', 'creato', 'da', 'applicato', 'rev', 'pend', 'aperto', 'verificato', 'annullato', 'preFatturaId', 'prezzo', 'motoreId', 'modDa', 'modRuolo'])
                     && request.resource.data.qta is int && request.resource.data.qta >= 1 && request.resource.data.qta <= 999
                     && request.resource.data.applicato == 0 && request.resource.data.rev == 0
                     && request.resource.data.pend == true && request.resource.data.aperto == true

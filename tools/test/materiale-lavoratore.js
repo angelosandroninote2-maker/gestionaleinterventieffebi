@@ -17,6 +17,8 @@ const D={'lavoratori/w1':{id:'w1',nome:'Mario Rossi',attivo:true,colore:0,ripara
  'articoli/a2':{id:'a2',codice:'R222',codici:[],descrizione:'SP SCHEDA LINX',marca:'BFT',categoria:'Ricambi',giacenza:5},
  'clienti/c1':{id:'c1',tipo:'privato',nome:'Anna',cognome:'Ricci'},'clienti/c2':{id:'c2',tipo:'privato',nome:'Bruno',cognome:'Verdi'},
  'interventi/j1':{id:'j1',clienteId:'c1',data:day(0),cliente:'Anna Ricci',via:'Via Roma 1',durata:60,tipo:'Riparazione',workerId:'w1',stato:'in_corso'},
+ 'clienti/c3':{id:'c3',tipo:'privato',nome:'Carla',cognome:'Bianchi'},
+ 'interventi/j2':{id:'j2',clienteId:'c3',data:day(2),cliente:'Carla Bianchi',via:'Via Po 3',durata:60,tipo:'Riparazione',workerId:'w1',stato:'da_completare',causale:'ORE=3;PERS=2',noteLavoratore:'Manca il motore',esitoDa:'lavoratore'},
  'interventi/r1':{id:'r1',rip:true,num:'R-2026-001',data:day(1),cliente:'Bruno Verdi',clienteId:'c2',modello:'BFT Ares 1500',difetto:'Non parte',workerId:'w1',stato:'da_fare'}};
 async function open(b,utente,mobile){const p=await (await b.createBrowserContext()).newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
  await p.setViewport(mobile?{width:420,height:900,isMobile:true}:{width:1366,height:900});
@@ -42,6 +44,11 @@ const pdfShot=async(b,nome)=>{ if(!OUT) return; const f=path.join(OUT,nome+'.pdf
  await goView(p,'magazzino'); await w(300); await click(p,'[data-act="mag-tab"][data-tab="inventario"]'); await w(1200);
  await shot(p,'7a-giacenze-prima','#artList');
  let g0=await giac(p); ok('giacenze iniziali: fotocellula 10, scheda 5', g0.a1===10&&g0.a2===5, JSON.stringify(g0));
+ // ---------- 8a) «Da completare» riprogrammato: la giornata chiusa resta nelle ore ----------
+ await goView(p,'panoramica'); await act(p,'open-job','j2'); await w(500); await click(p,'#overlay [data-act="edit-job"].primary'); await w(600);
+ await p.evaluate(d=>{const i=document.querySelector('#jobForm [name=data]'); i.value=d; document.querySelector('#jobForm').requestSubmit();},day(0)); await w(900);
+ let j2=await p.evaluate(()=>__mock.docs['interventi/j2']);
+ ok('riprogrammato: giornata del '+day(2)+' (3 h × 2 persone) conservata in «giornate», intervento di nuovo «Da fare»', j2.stato==='da_fare' && j2.data===day(0) && !j2.causale && (j2.giornate||[]).length===1 && j2.giornate[0].data===day(2) && j2.giornate[0].ore===3 && j2.giornate[0].pers===2, JSON.stringify(j2));
  Object.assign(D, await p.evaluate(()=>__mock.docs));
  // ---------- 1) lavoratore: intervento ----------
  p=await open(b,{email:'x@esempio.it',ruolo:'lavoratore',workerId:'w1'},true);
@@ -126,6 +133,8 @@ const pdfShot=async(b,nome)=>{ if(!OUT) return; const f=path.join(OUT,nome+'.pdf
  await shot(p,'3c-ufficio-quantita-modificata','#matBox');
  st=await p.evaluate(()=>({a1:__mock.docs['articoli/a1'].giacenza, mov:Object.values(__mock.docs).filter(d=>d&&d.tipo==='scarico'&&d.articoloId==='a1').map(d=>d.qta).sort()}));
  ok('quantità 2→3: giacenza 7 e un solo movimento in più con la sola differenza (−1)', st.a1===7 && st.mov.length===2 && st.mov.includes(-1) && st.mov.includes(-2), JSON.stringify(st));
+ st=await p.evaluate(()=>Object.values(__mock.docs).filter(d=>d&&d.tipo==='scarico'&&d.articoloId==='a1').map(d=>({q:d.qta,chi:d.chi,ruolo:d.ruolo})));
+ ok('correzione attribuita a chi la fa davvero (utente e ruolo), lo scarico iniziale al lavoratore', st.some(m=>m.q===-1&&m.chi==='x@esempio.it (Titolare)'&&m.ruolo==='titolare') && st.some(m=>m.q===-2&&m.chi==='Lavoratore: Mario Rossi'&&m.ruolo==='lavoratore'), JSON.stringify(st));
  await act(p,'close-detail'); await goView(p,'magazzino'); await w(300); await click(p,'[data-act="mag-tab"][data-tab="inventario"]'); await w(500);
  await act(p,'art-open','a1'); await w(1200);
  await shot(p,'3d-movimenti-fotocellula');
@@ -172,7 +181,24 @@ const pdfShot=async(b,nome)=>{ if(!OUT) return; const f=path.join(OUT,nome+'.pdf
  // lo ricollego, così entra nella pre-fattura
  await act(p,'open-job','j1'); await w(500); await click(p,'[data-act="mot-pick"][data-id="j1"]'); await w(400); await click(p,'[data-act="mot-use"][data-id="j1"]'); await w(1500);
  ok('motore ricollegato: di nuovo «Usato»', await p.evaluate(id=>__mock.docs['motoriSmontati/'+id].stato==='usato',mo.id));
+ // ---------- 8) giornate: chiusura, correzione, manodopera su tutte le giornate ----------
+ await act(p,'close-detail'); await act(p,'open-job','j2'); await w(500);
+ await p.evaluate(()=>{const e=document.createElement('button'); e.dataset.act='set-stato'; e.dataset.st='fatto'; e.dataset.id='j2'; document.body.appendChild(e); e.click(); e.remove();}); await w(400);
+ await p.evaluate(()=>{document.querySelector('[data-act="q-pick"][data-q="ore"][data-v="1"]').click(); document.querySelector('[data-act="q-pick"][data-q="pers"][data-v="1"]').click(); document.getElementById('closeOk').click();}); await w(800);
+ await act(p,'open-job','j2'); await w(500);
+ ok('scheda: giornate precedenti e ultima giornata, totale 7 h (3×2 + 1×1)', await p.evaluate(()=>{const t=document.getElementById('sheet').textContent; return /Giornate di lavoro precedenti/.test(t)&&/Totale 7 h/.test(t)&&/Ore dell’ultima giornata/.test(t);}), await p.evaluate(()=>document.getElementById('sheet').textContent.slice(0,1400)));
+ await shot(p,'8b-scheda-giornate','[data-gio="0"]');
+ await p.evaluate(()=>{const s=document.querySelector('select[data-gio="0"][data-gk="ore"]'); s.value='2.5'; s.dispatchEvent(new Event('change',{bubbles:true}));}); await w(700);
+ j2=await p.evaluate(()=>__mock.docs['interventi/j2']);
+ ok('ufficio corregge le ore della prima giornata (3 h → 2 h 30)', j2.giornate[0].ore===2.5 && j2.giornate[0].pers===2 && j2.causale==='ORE=1;PERS=1', JSON.stringify(j2));
+ ok('manodopera su tutte le giornate: (2,5×2 + 1×1) = 6 h × 30 € = 180 €', await p.evaluate(()=>{const t=document.getElementById('sheet').textContent; return /Totale 6 h/.test(t)&&/2 giornate/.test(t)&&/180,00/.test(t);}), await p.evaluate(()=>(document.querySelector('.closebox')||{}).textContent));
+ await shot(p,'8c-scheda-giornate-corrette','[data-gio="0"]');
+ await click(p,'[data-act="job-pdf"][data-id="j2"]'); await w(1500);
+ const pdf2=(await savePdf(p,'^Intervento_.*Carla|^Intervento_.*carla','8e-pdf-giornate')).replace(/\\/g,'');
+ ok('PDF: dettaglio per giornata (data, ore, persone), totale ore e manodopera per giornata', new RegExp('Giornata del '+day(2).split('-').reverse().join('/')).test(pdf2) && /Totale ore di lavoro/.test(pdf2) && /6 h/.test(pdf2) && /Manodopera del/.test(pdf2) && /Totale \(IVA esclusa\): 180,00/.test(pdf2), pdf2.length);
+ await click(p,'[data-act="job-prefat"][data-id="j2"]'); await w(400);
  // ---------- 5) pre-fattura e PDF ----------
+ await act(p,'close-detail'); await act(p,'open-job','j1'); await w(600);
  await click(p,'[data-act="job-prefat"][data-id="j1"]'); await w(500);
  ok('icona verde: intervento in pre-fatturazione', await p.evaluate(()=>!!(__mock.docs['fatturazione/j1']||{}).prefat));
  await shot(p,'5a-icona-verde-pre-fatture');
@@ -186,14 +212,22 @@ const pdfShot=async(b,nome)=>{ if(!OUT) return; const f=path.join(OUT,nome+'.pdf
  ok('totale intervento: manodopera 120 (al posto del tipo) + fotocellula 150 + scheda 80 + motore 150 = 500 €', pf.some(g=>/Anna Ricci/.test(g.t)&&/500,00/.test(g.imp)), JSON.stringify(pf.map(g=>g.t+' '+g.imp)));
  ok('totale riparazione: 1,5 h × 30 € + scheda 80 € = 125 €', pf.some(g=>/Bruno Verdi/.test(g.t)&&/125,00/.test(g.imp)), JSON.stringify(pf.map(g=>g.t+' '+g.imp)));
  await shot(p,'5c-prefatturazione-motore','.pfgroup:nth-of-type(2)');
+ ok('pre-fatturazione: lavoro su 2 giornate = 180 € con il dettaglio', pf.some(g=>/Carla Bianchi/.test(g.t)&&/180,00/.test(g.imp)&&/2 giornate/.test(g.txt)), JSON.stringify(pf.map(g=>g.t+' '+g.imp)));
+ await p.evaluate(()=>{const g=[...document.querySelectorAll('.pfgroup')].find(g=>/Carla Bianchi/.test(g.querySelector('h3').textContent)); if(g) g.scrollIntoView();}); await shot(p,'8d-prefatturazione-giornate');
+ await p.evaluate(()=>{const g=[...document.querySelectorAll('.pfgroup')].find(g=>/Carla Bianchi/.test(g.querySelector('h3').textContent)); g.querySelector('[data-act="pf-create"]').click();}); await w(1200);
+ const r2=await p.evaluate(()=>{const k=Object.keys(__mock.docs).find(k=>k.startsWith('prefatture/')&&(__mock.docs[k].righe||[]).some(r=>r.jobId==='j2')); return k?__mock.docs[k].righe:null;});
+ ok('pre-fattura: una riga di manodopera per giornata (5 h → 150 €, 1 h → 30 €)', r2 && r2.filter(r=>r.ore).length===2 && r2.some(r=>r.ore&&r.qta===5&&r.importo===150&&new RegExp(day(2).split('-').reverse().join('/')).test(r.descrizione)) && r2.some(r=>r.ore&&r.qta===1&&r.importo===30), JSON.stringify(r2));
+ await savePdf(p,'^PF-','8f-pdf-prefattura-giornate');
  await p.evaluate(()=>{const g=[...document.querySelectorAll('.pfgroup')].find(g=>/Anna Ricci/.test(g.querySelector('h3').textContent)); g.querySelector('[data-act="pf-create"]').click();}); await w(1200);
- const righe=await p.evaluate(()=>{const k=Object.keys(__mock.docs).find(k=>k.startsWith('prefatture/')); return k?__mock.docs[k].righe:null;});
+ const righe=await p.evaluate(()=>{const k=Object.keys(__mock.docs).find(k=>k.startsWith('prefatture/')&&(__mock.docs[k].righe||[]).some(r=>r.jobId==='j1')); return k?__mock.docs[k].righe:null;});
  ok('pre-fattura creata: manodopera (4 ore × 30 €) e materiale con prezzi, senza la riga del tipo', righe && righe.some(r=>r.ore&&r.qta===4&&r.prezzo===30&&r.importo===120) && righe.some(r=>/FOTOCELLULA/.test(r.descrizione)&&r.importo===150) && righe.some(r=>/Motore smontato/.test(r.descrizione)&&r.importo===150) && !righe.some(r=>r.descrizione==='Riparazione'), JSON.stringify(righe));
- const ppf=await savePdf(p,'^PF-','5e-pdf-prefattura'); ok('PDF della pre-fattura salvato', /PF-/.test(ppf)||ppf.length>1000, ppf.length);
+ ok('PDF del lavoro: matricola del motore smontato una sola volta', (pdf.match(/AB123/g)||[]).length===1, (pdf.match(/AB123/g)||[]).length);
+ const ppf=await savePdf(p,'^PF-','5e-pdf-prefattura');
+ ok('PDF della pre-fattura: matricola del motore smontato una sola volta', (ppf.match(/AB123/g)||[]).length===1, (ppf.match(/AB123/g)||[]).length); ok('PDF della pre-fattura salvato', /PF-/.test(ppf)||ppf.length>1000, ppf.length);
  // ---------- 7b) giacenze dopo ----------
  await goView(p,'magazzino'); await w(300); await click(p,'[data-act="mag-tab"][data-tab="inventario"]'); await w(800);
  await shot(p,'7b-giacenze-dopo','#artList');
  const g1=await giac(p); ok('giacenze dopo: fotocellula 10→7 (3 usate), scheda 5→3 (intervento + motore); il motore smontato non tocca le giacenze', g1.a1===7&&g1.a2===3, JSON.stringify(g1));
  ok('nessun errore JavaScript (ufficio/titolare)', !p.errs.length, JSON.stringify(p.errs));
- await pdfShot(b,'5d-pdf-rapporto-intervento'); await pdfShot(b,'5e-pdf-prefattura');
+ await pdfShot(b,'5d-pdf-rapporto-intervento'); await pdfShot(b,'8e-pdf-giornate'); await pdfShot(b,'8f-pdf-prefattura-giornate'); await pdfShot(b,'5e-pdf-prefattura');
  await b.close(); process.exit(0);})().catch(e=>{console.error(e);process.exit(1);});

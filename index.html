@@ -2145,7 +2145,8 @@ function renderDetail(){
       ${j.descrizione ? `<div><dt>Lavoro</dt><dd>${esc(j.descrizione)}</dd></div>` : ''}
       ${isClosed(st) && j.esitoIl ? `<div><dt>Esito</dt><dd>${STATI[st]} · ${esc(whenTxt(j.esitoIl))}${j.esitoDa === 'lavoratore' ? ' (dal lavoratore)' : j.esitoDa === 'titolare' ? ' (dal titolare)' : ''}</dd></div>` : ''}
       ${st === 'non_fatto' && j.causale ? `<div><dt>Motivo (non fatto)</dt><dd>${esc(j.causale)}</dd></div>` : ''}${st === 'da_completare' && hoursOf(j) ? `<div><dt>Ore (primo giorno)</dt><dd>${esc(hoursTxt(hoursOf(j)))}</dd></div>` : ''}
-      ${st === 'fatto' ? (canWrite ? `<div><dt>Ore di lavoro</dt><dd><div class="fgrid"><select id="dOre" data-hrs="1" data-id="${esc(j.id)}" aria-label="Ore di lavoro">${oreOpts((hoursOf(j) || {}).ore)}</select><select id="dPers" data-hrs="1" data-id="${esc(j.id)}" aria-label="Persone al lavoro">${persOpts((hoursOf(j) || {}).pers)}</select></div>${hoursOf(j) ? `<small class="muted">${esc(hoursTxt(hoursOf(j)))}</small>` : ''}</dd></div>` : (hoursOf(j) ? `<div><dt>Ore di lavoro</dt><dd>${esc(hoursTxt(hoursOf(j)))}</dd></div>` : '')) : ''}
+      ${giornateOf(j).length ? `<div><dt>Giornate di lavoro precedenti</dt><dd>${giornateHtml(j)}</dd></div>` : ''}
+      ${st === 'fatto' ? (canWrite ? `<div><dt>${giornateOf(j).length ? 'Ore dell’ultima giornata' : 'Ore di lavoro'}</dt><dd><div class="fgrid"><select id="dOre" data-hrs="1" data-id="${esc(j.id)}" aria-label="Ore di lavoro">${oreOpts((hoursOf(j) || {}).ore)}</select><select id="dPers" data-hrs="1" data-id="${esc(j.id)}" aria-label="Persone al lavoro">${persOpts((hoursOf(j) || {}).pers)}</select></div>${hoursOf(j) ? `<small class="muted">${esc(hoursTxt(hoursOf(j)))}</small>` : ''}</dd></div>` : (hoursOf(j) ? `<div><dt>Ore di lavoro</dt><dd>${esc(hoursTxt(hoursOf(j)))}</dd></div>` : '')) : ''}
       ${j.firmaIl ? `<div><dt>Firma del cliente</dt><dd>${esc([j.firmaNome, j.firmaRuolo].filter(Boolean).join(' – ') || 'Firmato')} · ${esc(whenTxt(j.firmaIl))}${firmaCache[j.id] && firmaCache[j.id].data ? `<br><img class="sigimg" alt="Firma del cliente" src="${firmaCache[j.id].data}">` : ''}</dd></div>` : ''}
       ${j.notePrec ? `<div><dt>Note dei giorni precedenti</dt><dd style="white-space:pre-wrap">${esc(j.notePrec)}</dd></div>` : ''}
       ${j.noteLavoratore && !canWrite ? `<div><dt>Nota del lavoratore</dt><dd>${esc(j.noteLavoratore)}</dd></div>` : ''}
@@ -2423,7 +2424,7 @@ function saveJob(f, mode){
     // intervento spostato a un altro giorno: le note del lavoratore passano nelle note dei giorni precedenti
     const np = notePrecDi(old); if (np && !String(j.notePrec || '').includes(np.split('\n').pop())) j.notePrec = np;
     if (daRiprogr(stOf(old)) && canWrite) j.workerId = '';   // riprogrammato (da completare / non fatto): torna «Da assegnare» nel nuovo giorno
-    if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid'].forEach(k => { j[k] = ''; }); }
+    if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { giornataArchivia(old, j); j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid'].forEach(k => { j[k] = ''; }); }
   }
   if (!j.notePrec) delete j.notePrec;
   const i = jobs.findIndex(x => x.id === j.id);
@@ -2857,7 +2858,10 @@ function buildJobPdf(j, mats, az, firma){
   if (j.amministratore) rows.splice(1 + (j.automazione ? 1 : 0) + (j.automazione2 ? 1 : 0), 0, ['Amministratore', j.amministratore]);
   if (isUrg(j)) rows.push(['Urgenza', PRIO[j.priorita]]);
   if (j.inizioIl) rows.push(['Iniziato', abs(j.inizioIl)]);
-  { const hh = st === 'fatto' ? hoursOf(j) : null; if (hh) rows.push(['Ore di lavoro', fmtOre(hh.ore)], ['Persone al lavoro', String(hh.pers)]); }
+  { const gl = giorniLavoro(j), hh = st === 'fatto' ? hoursOf(j) : null;
+    if (gl.length > 1) { gl.forEach(g => rows.push(['Giornata del ' + (g.data ? dmy(g.data) : '—'), fmtOre(g.ore) + ' × ' + g.pers + (g.pers === 1 ? ' persona' : ' persone') + ' = ' + fmtOre(g.oreTot)]));
+      rows.push(['Totale ore di lavoro', fmtOre(round2(gl.reduce((a, g) => a + g.oreTot, 0))) + ' (ore × persone, ' + plural(gl.length, 'giornata', 'giornate') + ')']); }
+    else if (hh) rows.push(['Ore di lavoro', fmtOre(hh.ore)], ['Persone al lavoro', String(hh.pers)]); }
   if (st === 'non_fatto' && j.causale) rows.push(['Motivo (non fatto)', j.causale]);
   if (j.descrizione) rows.push(['Lavoro richiesto', j.descrizione]);
   if (j.notePrec) rows.push(['Note dei giorni precedenti', j.notePrec]);
@@ -2869,9 +2873,9 @@ function buildJobPdf(j, mats, az, firma){
   y += 18;
   /* materiale e manodopera con i prezzi (il PDF lo generano solo titolare e ufficio) */
   { const mo = manodOf(j), voci = [];
-    if (mo) voci.push({d: 'Manodopera: ' + fmtOre(mo.ore) + (mo.pers > 1 ? ' × ' + mo.pers + ' persone' : '') + ' (ore)', q: mo.oreTot, p: mo.costo, i: mo.importo});
+    if (mo) mo.giorni.forEach(g => voci.push({d: 'Manodopera' + (mo.giorni.length > 1 ? ' del ' + (g.data ? dmy(g.data) : '—') : '') + ': ' + fmtOre(g.ore) + (g.pers > 1 ? ' × ' + g.pers + ' persone' : '') + ' (ore)', q: g.oreTot, p: mo.costo, i: g.importo}));
     else if (st === 'fatto' && importoOf(j) > 0) voci.push({d: tipoText(j) || j.tipo || 'Intervento', q: 1, p: importoOf(j), i: importoOf(j)});
-    (mats || []).filter(m => !m.annullato).forEach(m => { const pr = matPrezzo(m), q = Number(m.qta) || 0; voci.push({d: (m.descrizione || m.codice) + (m.codice && !m.motoreId ? ' – cod. ' + m.codice : '') + (m.seriale ? ' – S/N ' + m.seriale : ''), q, p: pr, i: pr === null ? null : round2(pr * q)}); });
+    (mats || []).filter(m => !m.annullato).forEach(m => { const pr = matPrezzo(m), q = Number(m.qta) || 0; voci.push({d: (m.descrizione || m.codice) + (m.codice && !m.motoreId ? ' – cod. ' + m.codice : '') + (m.seriale && !m.motoreId ? ' – S/N ' + m.seriale : ''), q, p: pr, i: pr === null ? null : round2(pr * q)}); });
     if (voci.length) {
       const cQ = R - 170, cP = R - 90, cI = R;
       need(48); doc.text(L, y, 'MATERIALE E MANODOPERA', 8, {bold: true, color: GREY}); y += 8;
@@ -3784,10 +3788,34 @@ function pfGroups(){
 }
 /* manodopera: ore × persone × costo orario (Dati azienda). Se ci sono le ore e il costo orario, prende il posto dell'importo del tipo di intervento */
 const costoOra = () => { const v = Number(azienda && azienda.costoOra); return isFinite(v) && v > 0 ? v : 0; };
-const manodOf = j => { const h = j && (j.rip || stOf(j) === 'fatto') && (!j.rip || j.stato === 'fatto') ? hoursOf(j) : null, c = costoOra();
-  if (!h || !c) return null; const oreTot = round2(h.ore * h.pers); return {ore: h.ore, pers: h.pers, oreTot, costo: c, importo: round2(oreTot * c)}; };
+/* giornate di lavoro: quelle già chiuse dello stesso intervento riprogrammato (campo giornate: {data, ore, pers, w}) + quella attuale (causale ORE=x;PERS=y) */
+const giornateOf = j => Array.isArray(j && j.giornate) ? j.giornate.filter(g => g && Number(g.ore) > 0 && Number(g.pers) > 0) : [];
+const giorniLavoro = j => { const l = giornateOf(j).map(g => ({data: g.data || '', ore: Number(g.ore), pers: Number(g.pers), prec: true})); const h = hoursOf(j);
+  if (h) l.push({data: j.data || '', ore: h.ore, pers: h.pers}); l.forEach(g => { g.oreTot = round2(g.ore * g.pers); }); return l; };
+const giornoTxt = g => (g.data ? dmy(g.data) : 'senza data') + ': ' + fmtOre(g.ore) + ' × ' + g.pers + (g.pers === 1 ? ' persona' : ' persone');
+/* scheda intervento (ufficio/titolare): ore e persone di ogni giornata precedente, correggibili finché non è in pre-fattura */
+function giornateHtml(j){
+  const lock = !canWrite || !!j.preFatturaId, gl = giornateOf(j), h = hoursOf(j), tot = round2(giorniLavoro(j).reduce((a, g) => a + g.oreTot, 0));
+  return gl.map((g, i) => `<div class="giorno" style="margin:0 0 6px"><b>${esc(g.data ? dmy(g.data) : 'Giorno senza data')}</b>${lock ? ' · ' + esc(fmtOre(g.ore) + ' × ' + g.pers + (Number(g.pers) === 1 ? ' persona' : ' persone')) :
+      `<div class="fgrid"><select data-gio="${i}" data-gk="ore" data-id="${esc(j.id)}" aria-label="Ore del ${esc(dmy(g.data))}">${oreOpts(Number(g.ore))}</select><select data-gio="${i}" data-gk="pers" data-id="${esc(j.id)}" aria-label="Persone del ${esc(dmy(g.data))}">${persOpts(Number(g.pers))}</select></div>`}</div>`).join('')
+    + `<small class="muted">${h ? 'Ultima giornata (' + esc(dmy(j.data) || '—') + '): ' + esc(hoursTxt(h)) : 'Ultima giornata: ore non ancora indicate'} · <b>Totale ${esc(fmtOre(tot))}</b> di lavoro (ore × persone, tutte le giornate)</small>`;
+}
+/* riprogrammazione di un lavoro non finito: le ore della giornata chiusa passano in "giornate" (contano nella manodopera) */
+function giornataArchivia(old, j){
+  const h = hoursOf(old); if (!h || stOf(old) === 'fatto') return;
+  const g = {data: old.data || '', ore: h.ore, pers: h.pers}; if (old.workerId) g.w = old.workerId;
+  const prev = giornateOf(old);
+  j.giornate = prev.some(x => x.data === g.data && Number(x.ore) === g.ore && Number(x.pers) === g.pers) ? prev : prev.concat([g]).slice(-30);
+}
+const manodOf = j => { if (!j || (j.rip ? j.stato !== 'fatto' : stOf(j) !== 'fatto')) return null; const c = costoOra(), giorni = giorniLavoro(j);
+  if (!giorni.length || !c) return null; giorni.forEach(g => { g.importo = round2(g.oreTot * c); });
+  const g0 = giorni[giorni.length - 1], oreTot = round2(giorni.reduce((a, g) => a + g.oreTot, 0));
+  return {giorni, ore: g0.ore, pers: g0.pers, oreTot, costo: c, importo: round2(giorni.reduce((a, g) => a + g.importo, 0))}; };
+const manodRighe = (j, m) => m.giorni.map((g, i) => ({jobId: j.id, data: g.data || j.data, descrizione: jobTitolo(j) + ' – manodopera' + (m.giorni.length > 1 ? ' del ' + (g.data ? dmy(g.data) : 'giorno senza data') : ''),
+  dettaglio: [i === 0 ? j.via : '', fmtOre(g.ore) + (g.pers > 1 ? ' × ' + g.pers + ' persone' : '') + ' (ore)', i === m.giorni.length - 1 ? j.noteFatt : ''].filter(Boolean).join(' – '), qta: g.oreTot, prezzo: m.costo, importo: g.importo, ore: true}));
 const baseOf = j => { const m = manodOf(j); return m ? m.importo : j.rip ? round2(Number(j.importo) || 0) : importoOf(j); };
-const manodTxt = m => fmtOre(m.ore) + (m.pers > 1 ? ' × ' + m.pers + ' persone = ' + fmtOre(m.oreTot) : '') + ' × ' + fmtEur(m.costo) + '/ora';
+const manodTxt = m => m.giorni && m.giorni.length > 1 ? plural(m.giorni.length, 'giornata', 'giornate') + ' (' + m.giorni.map(g => (g.data ? dmy(g.data).slice(0, 5) : '—') + ' ' + fmtOre(g.ore) + (g.pers > 1 ? ' × ' + g.pers : '')).join(' + ') + ') = ' + fmtOre(m.oreTot) + ' × ' + fmtEur(m.costo) + '/ora'
+  : fmtOre(m.ore) + (m.pers > 1 ? ' × ' + m.pers + ' persone = ' + fmtOre(m.oreTot) : '') + ' × ' + fmtEur(m.costo) + '/ora';
 const jobTitolo = j => j.rip ? 'Riparazione ' + (j.cat === 'c' ? 'centralina' : 'motore') + ' ' + (j.num || '') + ' – ' + (j.modello || '') + (j.matricola ? ' (matr. ' + j.matricola + ')' : '') : (j.tipo || 'Intervento');
 const jobTot = j => baseOf(j) + matBillable(j.id).reduce((s, m) => s + (Number(m.qta) || 0) * (matPrezzo(m) || 0), 0);
 function pfTotals(sel, iva, rit){
@@ -3890,10 +3918,10 @@ function pfCreate(key){
   const pf = {
     id: uid(), numero: 'PF-' + anno + '-' + String(prog).padStart(3, '0'), anno, prog, data: todayISO(), clienteId: c.id,
     destinatario: Object.assign({}, c),
-    righe: sel.flatMap(j => [manodOf(j) ? (m => ({jobId: j.id, data: j.data, descrizione: jobTitolo(j) + ' – manodopera', dettaglio: [j.via, fmtOre(m.ore) + (m.pers > 1 ? ' × ' + m.pers + ' persone' : '') + ' (ore)', j.noteFatt].filter(Boolean).join(' – '), qta: m.oreTot, prezzo: m.costo, importo: m.importo, ore: true}))(manodOf(j))
-        : {jobId: j.id, data: j.data, descrizione: jobTitolo(j), dettaglio: [j.via, j.noteFatt].filter(Boolean).join(' – '), qta: 1, prezzo: baseOf(j), importo: baseOf(j)}]
+    righe: sel.flatMap(j => (manodOf(j) ? manodRighe(j, manodOf(j))
+        : [{jobId: j.id, data: j.data, descrizione: jobTitolo(j), dettaglio: [j.via, j.noteFatt].filter(Boolean).join(' – '), qta: 1, prezzo: baseOf(j), importo: baseOf(j)}])
       .concat(matBillable(j.id).map(m => { const pr = matPrezzo(m) || 0, q = Number(m.qta) || 0;
-        return {jobId: j.id, data: j.data, descrizione: m.descrizione || m.codice, dettaglio: ['Cod. ' + m.codice, m.seriale ? 'S/N ' + m.seriale : ''].filter(Boolean).join(' – '), qta: q, prezzo: round2(pr), importo: round2(pr * q), materialeId: m.id}; }))),
+        return {jobId: j.id, data: j.data, descrizione: m.descrizione || m.codice, dettaglio: m.motoreId ? 'Motore smontato riutilizzato' : ['Cod. ' + m.codice, m.seriale ? 'S/N ' + m.seriale : ''].filter(Boolean).join(' – '), qta: q, prezzo: round2(pr), importo: round2(pr * q), materialeId: m.id}; }))),
     iva, imponibile: t.imponibile, ivaImporto: t.ivaImporto, totale: t.totale, stato: 'pre', note: '',
     ritenuta: rit ? t.ritenuta : 0, netto: rit ? t.netto : t.totale
   };
@@ -4763,6 +4791,7 @@ function matAdd(j, voce, qta, seriale){
   const doc = {id, jobId: j.id, workerId: j.workerId || '', clienteId: j.clienteId || '', giorno: j.data, codice: normCode(voce.codice), articoloId: voce.articoloId || '',
     descrizione: String(voce.d || '').slice(0, 160), marca: voce.m || '', qta, seriale: String(seriale || '').trim().slice(0, 60), creato: new Date().toISOString(),
     da: role === 'lavoratore' ? 'lavoratore' : 'ufficio', applicato: 0, rev: 0, pend: true, aperto: true, verificato: false, annullato: false, preFatturaId: '', prezzo: null};
+  if (role !== 'lavoratore') Object.assign(doc, matAutore());
   const box = role === 'lavoratore' ? matW : matD; (box[j.id] = box[j.id] || []).push(doc);
   if (canWrite) materiali.push(doc);
   fb.setDoc(fb.doc(fb.db, 'materiali', id), doc).catch(e => toast(e && e.code === 'permission-denied' ? 'Non posso registrare il materiale: permesso negato.' : 'Materiale non salvato. Riprova.'));
@@ -4771,14 +4800,19 @@ function matAdd(j, voce, qta, seriale){
 function matRemove(m){
   if (!m || m.annullato) return;
   if (m.motoreId) motRelease(m);
-  const patch = role === 'lavoratore' ? {annullato: true, pend: true} : {annullato: true, pend: true, rev: (Number(m.rev) || 0) + 1};
+  const patch = role === 'lavoratore' ? {annullato: true, pend: true} : Object.assign({annullato: true, pend: true, rev: (Number(m.rev) || 0) + 1}, matAutore());
   Object.assign(m, patch);
   fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), patch).catch(() => toast('Non sono riuscito a togliere il materiale.'));
   render();
 }
+/* chi ha cambiato il materiale (ufficio/titolare): finisce nel movimento di magazzino, anche se lo scarico lo applica un altro dispositivo */
+const matAutore = () => ({modDa: chiSono() || 'ufficio', modRuolo: role || ''});
+const movChi = m => m.modDa ? {chi: m.modDa + ' (' + (ROLE_LABEL[m.modRuolo] || m.modRuolo || 'Ufficio') + ')', ruolo: m.modRuolo || ''}
+  : m.da === 'lavoratore' ? {chi: 'Lavoratore' + ((workers.find(w => w.id === m.workerId) || {}).nome ? ': ' + workers.find(w => w.id === m.workerId).nome : ''), ruolo: 'lavoratore'}
+  : {chi: (chiSono() || 'ufficio') + ' (' + (ROLE_LABEL[role] || 'Ufficio') + ')', ruolo: role || ''};
 function matSetQta(m, v){
   v = parseInt(v, 10); if (!m || !isFinite(v) || v < 1 || v > 999 || v === Number(m.qta)) return;
-  const patch = {qta: v, pend: true, rev: (Number(m.rev) || 0) + 1}; Object.assign(m, patch);
+  const patch = Object.assign({qta: v, pend: true, rev: (Number(m.rev) || 0) + 1}, matAutore()); Object.assign(m, patch);
   fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), patch).catch(() => toast('Quantità non salvata.'));
 }
 function matVerifica(jobId){
@@ -4814,7 +4848,7 @@ async function matConsolida(){
     if (m.annullato && !m.preFatturaId) patch.aperto = false;
     { const jj = anyJob(m.jobId); if (m.verificato && jj && !jj.rip && stOf(jj) === 'non_fatto') patch.aperto = false; }
     b.update(fb.doc(fb.db, 'materiali', m.id), patch);
-    if (delta !== 0) { const mid = newId('m'); b.set(fb.doc(fb.db, 'movimenti', mid), {id: mid, articoloId: aid, tipo: 'scarico', qta: -delta, nota: (anyJob(m.jobId) || {}).cliente || '', jobId: m.jobId, chi: m.da === 'lavoratore' ? 'lavoratore' : chiSono(), quando: new Date().toISOString()}); }
+    if (delta !== 0) { const mid = newId('m'); b.set(fb.doc(fb.db, 'movimenti', mid), {id: mid, articoloId: aid, tipo: 'scarico', qta: -delta, nota: (anyJob(m.jobId) || {}).cliente || '', jobId: m.jobId, chi: movChi(m).chi, ruolo: movChi(m).ruolo, quando: new Date().toISOString()}); }
     try { await b.commit(); } catch(e) { /* già applicato da un altro dispositivo dell'ufficio */ }
   }
 }
@@ -4824,7 +4858,7 @@ const matDaVerificare = () => materiali.filter(m => !m.annullato && !m.verificat
 function matRowHtml(m, opt){
   const pr = opt.prezzi ? matPrezzo(m) : null;
   return `<div class="matrow${m.annullato ? ' gone' : ''}"><span class="mat-main"><strong>${opt.editQ ? '' : esc(m.qta) + ' × '}${esc(m.descrizione || m.codice)}</strong>
-      <small>${[m.codice, m.seriale ? 'S/N ' + m.seriale : '', opt.prezzi ? (pr === null ? 'prezzo da listino mancante' : fmtEur(pr) + ' cad.') : ''].filter(Boolean).map(esc).join(' · ')}${opt.tag && !m.verificato ? ' <span class="tag late">Da verificare</span>' : ''}</small></span>
+      <small>${[m.motoreId ? 'Motore smontato riutilizzato' : m.codice, m.seriale && !m.motoreId ? 'S/N ' + m.seriale : '', opt.prezzi ? (pr === null ? 'prezzo da listino mancante' : fmtEur(pr) + ' cad.') : ''].filter(Boolean).map(esc).join(' · ')}${opt.tag && !m.verificato ? ' <span class="tag late">Da verificare</span>' : ''}</small></span>
     ${opt.editQ ? `<input type="number" class="matq" data-matqta="${esc(m.id)}" min="1" max="999" value="${esc(m.qta)}" aria-label="Quantità">` : ''}
     ${opt.del ? `<button class="icon-btn small" data-act="mat-del" data-mid="${esc(m.id)}" data-job="${esc(m.jobId)}" aria-label="Togli">${ic('x', 16)}</button>` : ''}</div>`;
 }
@@ -4890,7 +4924,7 @@ function motUse(j, mo){
   const id = newId('u'), now = new Date().toISOString();
   const doc = {id, jobId: j.id, workerId: j.workerId || '', clienteId: j.clienteId || '', giorno: j.data || '', codice: 'MOTORE-SMONTATO', articoloId: '',
     descrizione: ('Motore smontato ' + motNome(mo)).slice(0, 160), marca: String(mo.marca || '').slice(0, 60), qta: 1, seriale: String(mo.matricola || '').slice(0, 60), creato: now,
-    da: 'ufficio', applicato: 0, rev: 0, pend: true, aperto: true, verificato: true, annullato: false, preFatturaId: '', prezzo: Number(mo.prezzo) > 0 ? round2(mo.prezzo) : null, motoreId: mo.id};
+    da: 'ufficio', applicato: 0, rev: 0, pend: true, aperto: true, verificato: true, annullato: false, preFatturaId: '', prezzo: Number(mo.prezzo) > 0 ? round2(mo.prezzo) : null, motoreId: mo.id, ...matAutore()};
   (matD[j.id] = matD[j.id] || []).push(doc); materiali.push(doc);
   fb.setDoc(fb.doc(fb.db, 'materiali', id), doc).catch(e => toast(e && e.code === 'permission-denied' ? 'Non posso registrare il motore nel materiale: vanno aggiornate le regole.' : 'Materiale non salvato. Riprova.'));
   Object.assign(mo, {stato: 'usato', usatoJobId: j.id, usatoMatId: id, usatoCliente: String(j.cliente || '').slice(0, 120), usatoIl: now, usatoDove: jobTitolo(j).slice(0, 160)});
@@ -5212,7 +5246,7 @@ async function rimApplica(){
     const pre = fmtShort(giorno) + (w ? ' – ' + w.nome : '') + ': ', cosa = 'non fatto in tempo, rimandato dall’ufficio';
     const np = notePrecDi(j), ult = np.split('\n').pop();
     j.notePrec = (ult.startsWith(pre) ? np + ' · ' + cosa : [np, pre + cosa].filter(Boolean).join('\n')).slice(-3000);
-    j.data = ''; j.workerId = ''; j.stato = 'da_fare';
+    giornataArchivia(Object.assign({}, j), j); j.data = ''; j.workerId = ''; j.stato = 'da_fare';
     ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid'].forEach(k => { j[k] = ''; });
     persist('interventi', j);
     if (wid) (perW[wid] = perW[wid] || []).push({id: j.id, il: quando, testo: (j.tipo || 'Intervento') + ' · ' + (j.cliente || '') + ' (era per ' + fmtShort(giorno) + ')'});
@@ -5839,6 +5873,10 @@ document.addEventListener('change', e => {
   else if (t.id === 'fVia') scheduleMaps(true);
   else if (t.matches && t.matches('select[data-act="u-ruolo"]')) setUserRole(t.dataset.uid, t.value);
   else if (t.matches && t.matches('select[data-act="u-worker"]')) setUserWorker(t.dataset.uid, t.value);
+  else if (t.dataset && t.dataset.gio !== undefined && t.dataset.gk) {
+    const j = jobs.find(x => x.id === t.dataset.id), i = Number(t.dataset.gio), v = Number(t.value) || 0;
+    if (j && canWrite && !j.preFatturaId && v > 0) { const gl = giornateOf(j).map(g => Object.assign({}, g)); if (gl[i]) { gl[i][t.dataset.gk === 'pers' ? 'pers' : 'ore'] = v; j.giornate = gl; persist('interventi', j); render(); toast('Ore della giornata del ' + dmy(gl[i].data) + ' corrette.'); } }
+  }
   else if (t.dataset && t.dataset.ripore) { ripOre = Number(t.value) || ''; render(); }
   else if (t.dataset && t.dataset.riphrs) { const r = anyJob(t.dataset.id), v = Number(t.value) || 0; if (r && r.rip && canWrite && !r.preFatturaId) { r.causale = v ? hoursPack(v, 1) : ''; ripWrite(r); render(); toast(v ? 'Ore salvate.' : 'Ore tolte.'); } }
   else if (t.dataset && t.dataset.hrs) {
