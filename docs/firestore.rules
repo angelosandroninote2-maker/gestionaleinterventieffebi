@@ -42,11 +42,16 @@ service cloud.firestore {
       return !keys.hasAny(['noteLavoratore'])
         || (resource.data.get('noteLavoratore', '') == '' && request.resource.data.get('noteLavoratore', '') != '');
     }
+    // Materiale usato indicato dal lavoratore (matUsato): solo codice, descrizione e quantita, MAI prezzi; al massimo 40 righe.
+    // Si cambia solo finche l'intervento e aperto: dopo la chiusura lo modificano solo ufficio e titolare.
+    function matOk() {
+      return request.resource.data.get('matUsato', []) is list && request.resource.data.get('matUsato', []).size() <= 40;
+    }
     function workerUpdateOk() {
       let keys = request.resource.data.diff(resource.data).affectedKeys();
-      return notaOk(keys) && (closedSt(statoPrima())
+      return notaOk(keys) && matOk() && (closedSt(statoPrima())
         ? keys.hasOnly(['noteLavoratore', 'agg'])
-        : keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'firmaIl', 'firmaNome', 'firmaRuolo', 'agg'])
+        : keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'firmaIl', 'firmaNome', 'firmaRuolo', 'matUsato', 'agg'])
           && statoDopo() in ['da_fare', 'in_corso', 'fatto', 'non_fatto', 'da_completare']
           && (statoDopo() != 'non_fatto'
               || (request.resource.data.get('causale', '') is string && request.resource.data.get('causale', '').size() >= 3))
@@ -57,8 +62,8 @@ service cloud.firestore {
     // (Ricevuto, Riparato e provato, Non riparato, e rimetterlo da riparare) finché non è consegnato.
     function ripWorkerOk() {
       let keys = request.resource.data.diff(resource.data).affectedKeys();
-      return resource.data.get('consegnato', false) != true
-        && keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'esitoIl', 'esitoDa', 'agg'])
+      return resource.data.get('consegnato', false) != true && matOk()
+        && keys.hasOnly(['stato', 'noteLavoratore', 'causale', 'esitoIl', 'esitoDa', 'matUsato', 'agg'])
         && statoDopo() in ['da_fare', 'fatto', 'non_fatto'];
     }
     // Lista dei motori muletto (mul): chi ripara può aggiornarla quante volte vuole.
@@ -98,12 +103,16 @@ service cloud.firestore {
     match /listino/{id}   { allow read: if isOffice(); allow write: if isOwner(); }
     // Magazzino: tutto interno, solo titolare e ufficio. I lavoratori non vedono né toccano nulla.
     match /articoli/{id}  { allow read, write: if isOffice(); }
-    // Materiale usato negli interventi: lo registra l'ufficio. Ogni modifica aumenta "rev",
+    // Catalogo SENZA prezzi (codice, descrizione, marca) per la ricerca del materiale dei lavoratori: lo scrive il titolare dai listini.
+    match /catalogo/{id}  { allow read: if isOffice() || isWorker(); allow write: if isOwner(); }
+    // Motori smontati (pezzi singoli riusati negli interventi): solo titolare e ufficio. I lavoratori non li vedono.
+    match /motoriSmontati/{id} { allow read, write: if isOffice(); }
+    // Materiale usato negli interventi: lo registra l'ufficio (anche quello indicato dal lavoratore, alla chiusura). Ogni modifica aumenta "rev",
     // così lo scarico dal magazzino non viene mai contato due volte.
     match /materiali/{id} {
       allow read: if isOffice();
       allow create: if isOffice()
-                    && request.resource.data.keys().hasOnly(['id', 'jobId', 'workerId', 'clienteId', 'giorno', 'codice', 'articoloId', 'descrizione', 'marca', 'qta', 'seriale', 'creato', 'da', 'applicato', 'rev', 'pend', 'aperto', 'verificato', 'annullato', 'preFatturaId', 'prezzo'])
+                    && request.resource.data.keys().hasOnly(['id', 'jobId', 'workerId', 'clienteId', 'giorno', 'codice', 'articoloId', 'descrizione', 'marca', 'qta', 'seriale', 'creato', 'da', 'applicato', 'rev', 'pend', 'aperto', 'verificato', 'annullato', 'preFatturaId', 'prezzo', 'motoreId'])
                     && request.resource.data.qta is int && request.resource.data.qta >= 1 && request.resource.data.qta <= 999
                     && request.resource.data.applicato == 0 && request.resource.data.rev == 0
                     && request.resource.data.pend == true && request.resource.data.aperto == true

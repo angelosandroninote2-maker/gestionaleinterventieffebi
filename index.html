@@ -1776,7 +1776,8 @@ function render(){
   else if (view === 'utenti') { mounted = null; $('#app').innerHTML = viewUtenti(); }
   else if (view === 'controllo') { mounted = null; $('#app').innerHTML = viewControllo(); }
   else if (view === 'muletti') { mounted = null; const a = document.activeElement, fid = a && a.id && /^mul[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid && a.type !== 'date' && a.type !== 'number' ? a.selectionStart : null; $('#app').innerHTML = viewMuletti(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { if (fs !== null) n.setSelectionRange(fs, fs); } catch(e){} } } }
-  else if (view === 'riparazioni') { mounted = null; const a = document.activeElement, fid = a && a.id && /^rip[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0; $('#app').innerHTML = viewRiparazioni(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } } }
+  else if (view === 'riparazioni') { mounted = null; const a = document.activeElement, fid = a && a.id && /^rip[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0, mq = a && a.dataset && a.dataset.matq ? {id: a.dataset.matq, s: a.selectionStart} : null; $('#app').innerHTML = viewRiparazioni(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } }
+    if (mq) { const n = document.querySelector('input[data-matq="' + mq.id + '"]'); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(mq.s, mq.s); } catch(e){} } } }
   else if (view === 'centraline') { mounted = null; const a = document.activeElement, fid = a && a.id && /^cen[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0; $('#app').innerHTML = viewCentraline(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } } }
   else if (view === 'manuali') { mounted = null; const a = document.activeElement, fid = a && a.id && /^man[TUCB]$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0; $('#app').innerHTML = viewManuali(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } } }
   else if (view === 'archivio') { if (mounted !== 'archivio') { mountArchivio(); mounted = 'archivio'; } refreshArchivio(); }
@@ -2104,7 +2105,7 @@ function viewAssegna(){
 function renderDetail(){
   const ov = $('#overlay'), sh = $('#sheet');
   const j = detailId ? jobs.find(x => x.id === detailId) : null;
-  fotoSubDetail(j ? j.id : ''); matSubDetail(j ? j.id : '');
+  fotoSubDetail(j ? j.id : ''); matSubDetail(j ? j.id : (view === 'riparazioni' && ripMatId && rips.some(r => r.id === ripMatId) ? ripMatId : ''));
   if (j && j.firmaIl && firmaCache[j.id] === undefined) firmaGet(j.id).then(() => { if (detailId === j.id) renderDetail(); });
   if (!j) { detailId = null; ov.hidden = true; sh.innerHTML = ''; return; }
   const wById = workerMap();
@@ -2117,7 +2118,8 @@ function renderDetail(){
   const pfn = locked ? ((prefatture.find(p => p.id === j.preFatturaId) || {}).numero || '') : '';
   const closing = canWrite && st === 'fatto' ? `
     <div class="closebox"><h4>Chiusura intervento</h4>
-      <label class="field"><span>Importo per la pre-fattura (€, IVA esclusa)</span><input type="number" id="dImporto" data-id="${esc(j.id)}" step="0.01" min="0" inputmode="decimal" value="${esc(String(importoOf(j)))}"${locked ? ' disabled' : ''}></label>
+      ${manodOf(j) ? `<p style="margin:0 0 8px"><b>Manodopera per la pre-fattura:</b> ${esc(manodTxt(manodOf(j)))} = <b>${esc(fmtEur(manodOf(j).importo))}</b><br><small class="muted">Con le ore di lavoro si usa la manodopera al posto dell’importo del tipo di intervento. Il costo orario si cambia in Pre-fatturazione → Dati della tua azienda.</small></p>`
+        : `<label class="field"><span>Importo per la pre-fattura (€, IVA esclusa)</span><input type="number" id="dImporto" data-id="${esc(j.id)}" step="0.01" min="0" inputmode="decimal" value="${esc(String(importoOf(j)))}"${locked ? ' disabled' : ''}></label>${hoursOf(j) && !costoOra() ? '<small class="muted" style="display:block;margin:-6px 0 8px">Ci sono le ore di lavoro: imposta il costo orario in Pre-fatturazione → Dati della tua azienda per calcolare la manodopera.</small>' : ''}`}
       <label class="field"><span>Nota sulla riga della pre-fattura (facoltativa)</span><input id="dNoteF" data-id="${esc(j.id)}" maxlength="160" value="${esc(j.noteFatt || '')}"${locked ? ' disabled' : ''}></label>
       <p class="muted" style="font-size:14px">${locked ? 'Già inserito nella pre-fattura ' + esc(pfn) + '.' : j.prefat ? 'In pre-fatturazione: lo trovi nella pagina Pre-fatturazione.' : 'Non ancora mandato in pre-fatturazione: usa l’icona verde in alto.'}</p></div>` : '';
   const wasHidden = ov.hidden;
@@ -2542,7 +2544,7 @@ function indirizzoCliente(c){
   const loc = [c.cap, c.citta].filter(Boolean).join(' ') + (c.prov ? ' (' + c.prov + ')' : '');
   return [c.via, loc].filter(x => x && String(x).trim()).join(', ');
 }
-const billable = () => jobs.filter(j => stOf(j) === 'fatto' && !j.preFatturaId && j.prefat === true);
+const billable = () => jobs.filter(j => stOf(j) === 'fatto' && !j.preFatturaId && j.prefat === true).concat(rips.filter(r => r.stato === 'fatto' && !r.preFatturaId && r.prefat === true));
 const fattiDaMandare = () => jobs.filter(j => stOf(j) === 'fatto' && !j.preFatturaId && j.prefat !== true);
 function setPrefat(id, on){
   const j = jobs.find(x => x.id === id); if (!j || !canWrite) return;
@@ -2778,7 +2780,7 @@ function buildPrefatturaPdf(pf, az){
     if (!r.materialeId) doc.text(colData, y + 14, dmy(r.data), 9);
     l1.forEach((t, i) => doc.text(colDesc, y + 14 + i * 12, t, 10, {bold: true}));
     l2.forEach((t, i) => doc.text(colDesc, y + 14 + l1.length * 12 + i * 11, t, 8.5, {color: GREY}));
-    doc.text(colQ, y + 14, String(r.qta == null ? 1 : r.qta), 9.5, {align: 'right'});
+    doc.text(colQ, y + 14, String(r.qta == null ? 1 : r.qta).replace('.', ','), 9.5, {align: 'right'});
     doc.text(colP, y + 14, eur(r.prezzo), 9.5, {align: 'right'});
     doc.text(colI, y + 14, eur(r.importo), 9.5, {align: 'right', bold: true});
     y += h;
@@ -2865,6 +2867,26 @@ function buildJobPdf(j, mats, az, firma){
     doc.text(L, y + 13, k, 9, {bold: true, color: GREY}); lines.forEach((t, i) => doc.text(L + 140, y + 13 + i * 13, t, 10)); y += lines.length * 13 + 8;
     doc.line(L, y, R, y, 0.3, [0.9, 0.9, 0.92]); });
   y += 18;
+  /* materiale e manodopera con i prezzi (il PDF lo generano solo titolare e ufficio) */
+  { const mo = manodOf(j), voci = [];
+    if (mo) voci.push({d: 'Manodopera: ' + fmtOre(mo.ore) + (mo.pers > 1 ? ' × ' + mo.pers + ' persone' : '') + ' (ore)', q: mo.oreTot, p: mo.costo, i: mo.importo});
+    else if (st === 'fatto' && importoOf(j) > 0) voci.push({d: tipoText(j) || j.tipo || 'Intervento', q: 1, p: importoOf(j), i: importoOf(j)});
+    (mats || []).filter(m => !m.annullato).forEach(m => { const pr = matPrezzo(m), q = Number(m.qta) || 0; voci.push({d: (m.descrizione || m.codice) + (m.codice && !m.motoreId ? ' – cod. ' + m.codice : '') + (m.seriale ? ' – S/N ' + m.seriale : ''), q, p: pr, i: pr === null ? null : round2(pr * q)}); });
+    if (voci.length) {
+      const cQ = R - 170, cP = R - 90, cI = R;
+      need(48); doc.text(L, y, 'MATERIALE E MANODOPERA', 8, {bold: true, color: GREY}); y += 8;
+      doc.rect(L, y, W, 18, LIGHT); doc.text(L + 6, y + 12.5, 'Descrizione', 8.5, {bold: true, color: GREY});
+      doc.text(cQ, y + 12.5, 'Q.tà', 8.5, {bold: true, color: GREY, align: 'right'}); doc.text(cP, y + 12.5, 'Prezzo', 8.5, {bold: true, color: GREY, align: 'right'}); doc.text(cI - 6, y + 12.5, 'Importo', 8.5, {bold: true, color: GREY, align: 'right'}); y += 18;
+      let tot = 0, manca = false;
+      voci.forEach(v => { const lines = pdfWrap(String(v.d), cQ - L - 50, 9.5, false); need(lines.length * 12 + 8);
+        lines.forEach((t, i) => doc.text(L + 6, y + 13 + i * 12, t, 9.5));
+        doc.text(cQ, y + 13, String(v.q).replace('.', ','), 9.5, {align: 'right'}); doc.text(cP, y + 13, v.p === null ? '—' : eur(v.p), 9.5, {align: 'right'});
+        doc.text(cI - 6, y + 13, v.i === null ? 'prezzo mancante' : eur(v.i), 9.5, {align: 'right', bold: v.i !== null});
+        if (v.i === null) manca = true; else tot += v.i;
+        y += lines.length * 12 + 6; doc.line(L, y, R, y, 0.3, [0.9, 0.9, 0.92]); });
+      need(24); y += 16; doc.text(cI - 6, y, 'Totale (IVA esclusa): ' + eur(round2(tot)) + (manca ? ' (alcuni prezzi mancano)' : ''), 10.5, {bold: true, align: 'right'}); y += 14;
+    }
+  }
   y += 10;
   /* firme */
   need(70);
@@ -2880,7 +2902,8 @@ function buildJobPdf(j, mats, az, firma){
 async function jobPdf(id){
   const j = jobs.find(x => x.id === id); if (!j) return;
   if (j.clienteId && !clienteById(j.clienteId) && usingDb && fb && canWrite) { try { const cd = await fb.getDoc(fb.doc(fb.db, 'clienti', j.clienteId)); if (cd.exists() && !clienteById(j.clienteId)) clienti.push(cd.data()); } catch(e){} }
-  const mats = [];
+  let mats = [];
+  if (usingDb && fb && canWrite) { try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'materiali'), fb.where('jobId', '==', id))); mats = sn.docs.map(d => d.data()).filter(m => !m.annullato); } catch(e) { mats = matOf(id).filter(m => !m.annullato); } }
   const fd = j.firmaIl ? await firmaGet(id) : null;
   let firma = null;
   if (fd && fd.data) { try { firma = {bin: atob(String(fd.data).split(',')[1] || ''), pw: fd.w || 600, ph: fd.h || 200, nome: fd.nome, ruolo: fd.ruolo, quando: fd.quando}; } catch(e){} }
@@ -3759,7 +3782,14 @@ function pfGroups(){
   return Array.from(map.values()).map(g => { g.jobs.sort((a, b) => a.data.localeCompare(b.data) || byFascia(a, b)); return g; })
     .sort((a, b) => a.nome.localeCompare(b.nome));
 }
-const jobTot = j => importoOf(j) + matBillable(j.id).reduce((s, m) => s + (Number(m.qta) || 0) * (matPrezzo(m) || 0), 0);
+/* manodopera: ore × persone × costo orario (Dati azienda). Se ci sono le ore e il costo orario, prende il posto dell'importo del tipo di intervento */
+const costoOra = () => { const v = Number(azienda && azienda.costoOra); return isFinite(v) && v > 0 ? v : 0; };
+const manodOf = j => { const h = j && (j.rip || stOf(j) === 'fatto') && (!j.rip || j.stato === 'fatto') ? hoursOf(j) : null, c = costoOra();
+  if (!h || !c) return null; const oreTot = round2(h.ore * h.pers); return {ore: h.ore, pers: h.pers, oreTot, costo: c, importo: round2(oreTot * c)}; };
+const baseOf = j => { const m = manodOf(j); return m ? m.importo : j.rip ? round2(Number(j.importo) || 0) : importoOf(j); };
+const manodTxt = m => fmtOre(m.ore) + (m.pers > 1 ? ' × ' + m.pers + ' persone = ' + fmtOre(m.oreTot) : '') + ' × ' + fmtEur(m.costo) + '/ora';
+const jobTitolo = j => j.rip ? 'Riparazione ' + (j.cat === 'c' ? 'centralina' : 'motore') + ' ' + (j.num || '') + ' – ' + (j.modello || '') + (j.matricola ? ' (matr. ' + j.matricola + ')' : '') : (j.tipo || 'Intervento');
+const jobTot = j => baseOf(j) + matBillable(j.id).reduce((s, m) => s + (Number(m.qta) || 0) * (matPrezzo(m) || 0), 0);
 function pfTotals(sel, iva, rit){
   const imponibile = round2(sel.reduce((s, j) => s + jobTot(j), 0));
   if (rit) { const ivaImporto = round2(imponibile * iva / 100), ritenuta = round2(imponibile * 0.04), totale = round2(imponibile + ivaImporto);
@@ -3780,8 +3810,8 @@ function pfGroupHtml(g){
       <button class="btn small primary" data-act="pf-newcli" data-tipo="privato" data-name="${esc(g.nome)}">Crea come privato</button>
       <button class="btn small" data-act="pf-newcli" data-tipo="azienda" data-name="${esc(g.nome)}">Crea come azienda</button></div></div>`}
     <div class="pf-rows">${g.jobs.map(j => `<label class="pf-row"><input type="checkbox" data-act="pf-sel" data-id="${esc(j.id)}"${pfOff.has(j.id) ? '' : ' checked'}>
-      <div class="pf-main"><strong>${esc(j.tipo || 'Intervento')}</strong> ${tagsOf(j)}<small>${esc(dmy(j.data))} · ${esc(j.via)}${impiantiOf(j).length ? ' · ' + esc(impiantiOf(j).join(' + ')) : ''}${j.noteFatt ? ' · ' + esc(j.noteFatt) : ''}</small></div>
-      <div class="pf-imp">${importoOf(j) === 0 ? '<span class="tag late">Importo mancante</span>' : ''}${esc(fmtEur(importoOf(j)))}</div></label>
+      <div class="pf-main"><strong>${esc(jobTitolo(j))}</strong> ${j.rip ? '' : tagsOf(j)}<small>${esc([dmy(j.data), j.via, j.rip ? '' : impiantiOf(j).join(' + '), manodOf(j) ? 'Manodopera ' + manodTxt(manodOf(j)) : '', j.noteFatt].filter(Boolean).join(' · '))}</small></div>
+      <div class="pf-imp">${baseOf(j) === 0 ? '<span class="tag late">Importo mancante</span>' : ''}${esc(fmtEur(baseOf(j)))}</div></label>
       <div class="pf-mats">${matBillable(j.id).map(m => { const pr = matPrezzo(m); return `<div class="pf-mat"><span>${esc(m.qta)} × ${esc(m.descrizione || m.codice)} <small class="muted">${esc(m.codice)}</small>${pr === null ? ' <span class="tag late">Prezzo mancante</span>' : ''}</span><span>${esc(fmtEur((Number(m.qta) || 0) * (pr || 0)))}</span></div>`; }).join('')}
         <div class="pf-acts"><button class="btn small ghost pf-addmat" data-act="pf-mat" data-id="${esc(j.id)}">${ic('plus', 14)}${matBillable(j.id).length ? 'Modifica materiale' : 'Materiale usato'}</button>
         <button class="btn small ghost" data-act="pf-unsend" data-id="${esc(j.id)}">Togli dalla pre-fatturazione</button></div></div>`).join('')}</div>
@@ -3822,6 +3852,7 @@ function aziendaPanelInner(){
     <div class="inner"><form id="aziendaForm" autocomplete="off"><div class="fgrid">
       ${f('ragione', 'Ragione sociale')}${f('piva', 'Partita IVA')}${f('cf', 'Codice fiscale')}${f('telefono', 'Telefono')}${f('email', 'Email')}
       ${f('indirizzo', 'Indirizzo completo', 'Via, CAP, città', true)}${f('iban', 'IBAN')}${f('pagamento', 'Condizioni di pagamento', 'Es. Bonifico bancario a 30 giorni', true)}
+      <label class="field"><span>Costo orario della manodopera (€ all’ora, IVA esclusa)</span><input name="costoOra" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Es. 35" value="${esc(a.costoOra ? String(a.costoOra) : '')}"></label>
     </div><div class="form-actions"><button class="btn primary" type="submit">${ic('check', 18)}Salva dati azienda</button></div></form></div>`;
 }
 function mountPrefat(){
@@ -3834,7 +3865,8 @@ function refreshPrefat(){
 }
 function saveAzienda(f){
   const fd = new FormData(f), g = k => String(fd.get(k) || '').trim().slice(0, 200);
-  azienda = {id: 'azienda', ragione: g('ragione'), piva: g('piva'), cf: g('cf'), telefono: g('telefono'), email: g('email'), indirizzo: g('indirizzo'), iban: g('iban'), pagamento: g('pagamento')};
+  const co = parseFloat(g('costoOra').replace(',', '.'));
+  azienda = {id: 'azienda', ragione: g('ragione'), piva: g('piva'), cf: g('cf'), telefono: g('telefono'), email: g('email'), indirizzo: g('indirizzo'), iban: g('iban'), pagamento: g('pagamento'), costoOra: isFinite(co) && co > 0 ? round2(co) : 0};
   persist('impostazioni', azienda);
   refreshPrefat();
   toast('Dati azienda salvati.');
@@ -3858,14 +3890,15 @@ function pfCreate(key){
   const pf = {
     id: uid(), numero: 'PF-' + anno + '-' + String(prog).padStart(3, '0'), anno, prog, data: todayISO(), clienteId: c.id,
     destinatario: Object.assign({}, c),
-    righe: sel.flatMap(j => [{jobId: j.id, data: j.data, descrizione: j.tipo || 'Intervento', dettaglio: [j.via, j.noteFatt].filter(Boolean).join(' – '), qta: 1, prezzo: importoOf(j), importo: importoOf(j)}]
+    righe: sel.flatMap(j => [manodOf(j) ? (m => ({jobId: j.id, data: j.data, descrizione: jobTitolo(j) + ' – manodopera', dettaglio: [j.via, fmtOre(m.ore) + (m.pers > 1 ? ' × ' + m.pers + ' persone' : '') + ' (ore)', j.noteFatt].filter(Boolean).join(' – '), qta: m.oreTot, prezzo: m.costo, importo: m.importo, ore: true}))(manodOf(j))
+        : {jobId: j.id, data: j.data, descrizione: jobTitolo(j), dettaglio: [j.via, j.noteFatt].filter(Boolean).join(' – '), qta: 1, prezzo: baseOf(j), importo: baseOf(j)}]
       .concat(matBillable(j.id).map(m => { const pr = matPrezzo(m) || 0, q = Number(m.qta) || 0;
         return {jobId: j.id, data: j.data, descrizione: m.descrizione || m.codice, dettaglio: ['Cod. ' + m.codice, m.seriale ? 'S/N ' + m.seriale : ''].filter(Boolean).join(' – '), qta: q, prezzo: round2(pr), importo: round2(pr * q), materialeId: m.id}; }))),
     iva, imponibile: t.imponibile, ivaImporto: t.ivaImporto, totale: t.totale, stato: 'pre', note: '',
     ritenuta: rit ? t.ritenuta : 0, netto: rit ? t.netto : t.totale
   };
   prefatture.push(pf); persist('prefatture', pf);
-  sel.forEach(j => { j.preFatturaId = pf.id; j.clienteId = c.id; persist('interventi', j);
+  sel.forEach(j => { j.preFatturaId = pf.id; j.clienteId = c.id; if (j.rip) ripWrite(j); else persist('interventi', j);
     matBillable(j.id).forEach(m => { const patch = {preFatturaId: pf.id, aperto: false, verificato: true, clienteId: c.id, rev: (Number(m.rev) || 0) + 1};
       if (m.prezzo === null || m.prezzo === undefined) patch.prezzo = matPrezzo(m); Object.assign(m, patch);
       if (usingDb) fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), patch).catch(() => {}); }); });
@@ -3878,6 +3911,7 @@ function pfDelete(id){
   prefatture = prefatture.filter(x => x.id !== id);
   unpersist('prefatture', id);
   jobs.forEach(j => { if (j.preFatturaId === id) { j.preFatturaId = ''; persist('interventi', j); } });
+  rips.concat(cens).forEach(r => { if (r.preFatturaId === id) { r.preFatturaId = ''; ripWrite(r); } });
   if (usingDb) fb.getDocs(fb.query(fb.collection(fb.db, 'materiali'), fb.where('preFatturaId', '==', id))).then(sn => sn.docs.forEach(d => { const m = d.data();
     fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), {preFatturaId: '', aperto: true, rev: (Number(m.rev) || 0) + 1}).catch(() => {}); })).catch(() => {});
   render();
@@ -4246,12 +4280,19 @@ function undoScan(mid){
 }
 function magFlash(kind, msg){ const f = $('#scanFlash'); if (!f) return; f.className = 'scanflash k-' + kind; f.textContent = msg; }
 function mountMagazzino(){
-  if (magTab !== 'carico' && magTab !== 'inventario') magTab = 'carico';
+  if (magTab !== 'carico' && magTab !== 'inventario' && magTab !== 'motori') magTab = 'carico';
+  if (magTab === 'motori') ensureMotori();
   const tab = (t, icon, label, pill) => `<button role="tab" data-act="mag-tab" data-tab="${t}" aria-selected="${magTab === t}">${ic(icon, 16)}${label}${pill || ''}</button>`;
   const head = `<div class="pagehead"><div><h2>Magazzino</h2><p class="sub">Somfy e BFT: entrate con la pistola e controllo della merce</p></div>${canWrite ? `<button class="btn primary" id="bftOpenBtn" data-act="bft-open" style="align-self:flex-start">${ic('cart', 17)}Ordine BFT</button>` : ''}</div>
-    <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span>')}</div>`;
+    <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
   let body = '';
-  if (magTab === 'carico') {
+  if (magTab === 'motori') {
+    body = `${motDraft ? motFormHtml() : ''}<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Motori smontati</h2>${motDraft ? '' : `<button class="btn primary" data-act="mot-new">${ic('plus', 16)}Carica motore</button>`}</div>
+      <p class="muted" style="margin:6px 0 10px">Pezzi singoli caricati a mano. Per riusarne uno: apri l’intervento → Materiale usato → «Motore smontato». Non li vedono i lavoratori.</p>
+      <div class="magtools"><label class="field" style="margin:0;flex:1"><span>Cerca</span><input type="search" id="motQ" value="${esc(motQ)}" placeholder="Marca, modello, matricola, cliente"></label>
+        <label class="field" style="margin:0"><span>Mostra</span><select id="motFlt">${opts([['disponibile', 'Disponibili'], ['usato', 'Usati']], motFlt)}</select></label></div>
+      <div id="motList" style="margin-top:12px"></div></section>`;
+  } else if (magTab === 'carico') {
     body = `<section class="panel scanpanel"><h2 class="panel-title">Merce entrata</h2>
       <form id="scanForm" autocomplete="off"><div class="scanrow">
         <label class="field scanfield"><span>Spara il codice a barre</span><input id="scanIn" name="code" inputmode="none" autocomplete="off" spellcheck="false" placeholder="In attesa della pistola…"></label>
@@ -4298,6 +4339,7 @@ function refreshMagazzino(){
   if (bft.open && bft.idxSrc !== listArr) { bftPills(); bftRes(); }
   if (!bft.open && canWrite && listArr.length && bft.idxSrc !== listArr) (window.requestIdleCallback || setTimeout)(() => { if (bft.idxSrc !== listArr) bftIndex(); });
   const ca = $('#magCntA'), cd = null, cl = $('#magCntL');
+  { const ml = $('#motList'); if (ml) ml.innerHTML = motListHtml(); const mc = $('#magCntM'); if (mc) mc.textContent = motori.filter(mo => mo.stato !== 'usato').length; }
   const an = $('#abbNote'); if (an) { const n = daAbbinare().length;
     an.innerHTML = magFlt === 'abbinare' ? '<p class="muted" style="margin:10px 0 0">Codici sparati che non sono nel listino: aprili e abbinali all’articolo giusto (o scrivi tu la descrizione). Da lì in poi la pistola li riconosce.</p>'
       : n ? `<div class="notice" style="margin:10px 0 0"><span>${plural(n, 'codice da abbinare', 'codici da abbinare')} tra quelli sparati.</span><button class="btn small" data-act="mag-flt" data-f="abbinare">Mostra</button></div>` : ''; }
@@ -4658,8 +4700,11 @@ function buildCatW(){
 async function writeCatalogo(f, items){
   const CH = 1500, parts = Math.ceil(items.length / CH);
   for (let i = 0; i < parts; i++) await fb.setDoc(fb.doc(fb.db, 'catalogo', f + '-' + (i + 1)), {id: f + '-' + (i + 1), fonte: f, parte: i + 1, items: items.slice(i * CH, (i + 1) * CH)});
-  for (const d of catDocs.filter(d => d.fonte === f && !d.info && Number(d.parte) > parts)) await fb.deleteDoc(fb.doc(fb.db, 'catalogo', d.id));
-  await fb.setDoc(fb.doc(fb.db, 'catalogo', 'info-' + f), {id: 'info-' + f, fonte: f, info: true, n: items.length, quando: new Date().toISOString()});
+  const old = catDocs.find(d => d.id === 'info-' + f), oldParts = Math.max(Number(old && old.parti) || 0, ...catDocs.filter(d => d.fonte === f && !d.info).map(d => Number(d.parte) || 0));
+  for (let i = parts + 1; i <= oldParts; i++) await fb.deleteDoc(fb.doc(fb.db, 'catalogo', f + '-' + i));
+  const info = {id: 'info-' + f, fonte: f, info: true, n: items.length, parti: parts, quando: new Date().toISOString()};
+  await fb.setDoc(fb.doc(fb.db, 'catalogo', 'info-' + f), info);
+  catDocs = catDocs.filter(d => d.id !== info.id && !(d.fonte === f && !d.info)).concat([info]);
 }
 let catSyncing = false, lstLoaded = false, catLoaded = false;
 async function ensureCatalogo(){   // il titolare tiene allineato il catalogo dei lavoratori con i listini già importati
@@ -4674,13 +4719,14 @@ async function ensureCatalogo(){   // il titolare tiene allineato il catalogo de
   }
 }
 /* voci cercabili: articoli in magazzino (con descrizione) + catalogo */
-function matCerca(q, max){
+const artFonte = a => { const L = listMap[normCode(a.codice)]; return L ? L.f : (a.categoria === 'Ricambi' ? 'ricambi' : 'prodotti'); };
+function matCerca(q, max, f){
   q = norm(String(q || '').trim()); if (!q) return [];
   const words = q.split(/\s+/), out = [], seen = {};
   const hit = h => words.every(w => h.includes(w));
-  articoli.filter(a => a.descrizione).forEach(a => { if (out.length < max && hit(norm([a.descrizione, a.codice, a.marca].concat(a.codici || []).join(' ')))) { out.push({key: 'a:' + a.id, articoloId: a.id, codice: a.codice || (a.codici || [])[0] || '', d: a.descrizione, m: a.marca || ''}); if (a.codice) seen[normCode(a.codice)] = 1; } });
+  articoli.filter(a => a.descrizione && (!f || artFonte(a) === f)).forEach(a => { if (out.length < max && hit(norm([a.descrizione, a.codice, a.marca].concat(a.codici || []).join(' ')))) { out.push({key: 'a:' + a.id, articoloId: a.id, codice: a.codice || (a.codici || [])[0] || '', d: a.descrizione, m: a.marca || ''}); if (a.codice) seen[normCode(a.codice)] = 1; } });
   const src = canWrite && listArr.length ? listArr : catArr;
-  for (const L of src) { if (out.length >= max) break; if (seen[L.c]) continue; if (hit(norm(L.c + ' ' + L.d + ' ' + L.m))) out.push({key: 'c:' + L.c, articoloId: '', codice: L.c, d: L.d, m: L.m}); }
+  for (const L of src) { if (out.length >= max) break; if (seen[L.c] || (f && L.f !== f)) continue; if (hit(norm(L.c + ' ' + L.d + ' ' + L.m))) out.push({key: 'c:' + L.c, articoloId: '', codice: L.c, d: L.d, m: L.m}); }
   return out;
 }
 function matDaCodice(raw){   // codice letto dalla fotocamera -> voce
@@ -4708,7 +4754,7 @@ function matSubDetail(id){
   matKeyD = id; matD = {};
   if (!id) return;
   matUnsubD = fb.onSnapshot(fb.query(fb.collection(fb.db, 'materiali'), fb.where('jobId', '==', id)), snap => {
-    matD = {[id]: matSort(snap.docs.map(d => d.data()))}; renderDetail(); }, fbSnapErr);
+    matD = {[id]: matSort(snap.docs.map(d => d.data()))}; if (detailId === id) renderDetail(); else render(); }, fbSnapErr);
 }
 function matAdd(j, voce, qta, seriale){
   if (!usingDb || !j || !voce) return;
@@ -4724,6 +4770,7 @@ function matAdd(j, voce, qta, seriale){
 }
 function matRemove(m){
   if (!m || m.annullato) return;
+  if (m.motoreId) motRelease(m);
   const patch = role === 'lavoratore' ? {annullato: true, pend: true} : {annullato: true, pend: true, rev: (Number(m.rev) || 0) + 1};
   Object.assign(m, patch);
   fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), patch).catch(() => toast('Non sono riuscito a togliere il materiale.'));
@@ -4747,6 +4794,11 @@ async function matConsolida(){
   for (const m of materiali.filter(x => x.pend && !matBusy[x.id + '|' + x.rev])) {
     const k = m.id + '|' + m.rev; matBusy[k] = true;
     const target = matTarget(m), delta = target - (Number(m.applicato) || 0);
+    if (m.motoreId) {   // motore smontato: pezzo singolo, non è un articolo del magazzino
+      const patch = {applicato: target, pend: false, rev: (Number(m.rev) || 0) + 1}; if (m.annullato && !m.preFatturaId) patch.aperto = false;
+      try { await fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), patch); } catch(e){}
+      continue;
+    }
     let a = m.articoloId ? artById(m.articoloId) : null;
     if (!a && m.codice) a = articoli.find(x => normCode(x.codice) === normCode(m.codice)) || (codeMap[normCode(m.codice)] ? artById(codeMap[normCode(m.codice)]) : null);
     const b = fb.writeBatch(fb.db);
@@ -4760,9 +4812,9 @@ async function matConsolida(){
     if (aid && m.articoloId !== aid) patch.articoloId = aid;
     if (m.prezzo === null || m.prezzo === undefined) { const L = listMap[normCode(m.codice)]; if (L && L.p !== null) patch.prezzo = L.p; }   // prezzo fissato al primo scarico
     if (m.annullato && !m.preFatturaId) patch.aperto = false;
-    { const jj = jobs.find(x => x.id === m.jobId); if (m.verificato && jj && stOf(jj) === 'non_fatto') patch.aperto = false; }
+    { const jj = anyJob(m.jobId); if (m.verificato && jj && !jj.rip && stOf(jj) === 'non_fatto') patch.aperto = false; }
     b.update(fb.doc(fb.db, 'materiali', m.id), patch);
-    if (delta !== 0) { const mid = newId('m'); b.set(fb.doc(fb.db, 'movimenti', mid), {id: mid, articoloId: aid, tipo: 'scarico', qta: -delta, nota: (jobs.find(j => j.id === m.jobId) || {}).cliente || '', jobId: m.jobId, chi: m.da === 'lavoratore' ? 'lavoratore' : chiSono(), quando: new Date().toISOString()}); }
+    if (delta !== 0) { const mid = newId('m'); b.set(fb.doc(fb.db, 'movimenti', mid), {id: mid, articoloId: aid, tipo: 'scarico', qta: -delta, nota: (anyJob(m.jobId) || {}).cliente || '', jobId: m.jobId, chi: m.da === 'lavoratore' ? 'lavoratore' : chiSono(), quando: new Date().toISOString()}); }
     try { await b.commit(); } catch(e) { /* già applicato da un altro dispositivo dell'ufficio */ }
   }
 }
@@ -4805,15 +4857,95 @@ function matStripWorker(j){
 function matStripOffice(j){
   const l = matOf(j.id).filter(m => !m.annullato), st = stOf(j);
   const locked = l.some(m => m.preFatturaId) || !!j.preFatturaId;
-  const canAdd = st === 'fatto' && !locked;
-  return `<div class="fotobox matbox" id="matBox"><span class="fl">Materiale usato${l.length ? ' (' + l.length + ')' : ''}</span>
-    ${l.map(m => matRowHtml(m, {prezzi: true, editQ: !locked, del: !locked})).join('')}
+  const canAdd = (j.rip ? j.stato === 'fatto' : (st === 'fatto' || st === 'da_completare')) && !locked;
+  const pend = matLines(j).filter(x => !matSynced(j).includes(x.k));
+  const tot = l.reduce((s, m) => s + (Number(m.qta) || 0) * (matPrezzo(m) || 0), 0);
+  return `<div class="fotobox matbox" id="matBox"><span class="fl">Materiale usato${l.length ? ' (' + l.length + ')' : ''}${l.length ? ' · ' + esc(fmtEur(tot)) : ''}</span>
+    ${pend.length ? `<div class="notice" style="margin:4px 0 8px"><span>Indicato da chi lavora${jobChiuso(j) ? ' (lo sto registrando nel magazzino)' : ': si registra e si scarica dal magazzino alla chiusura'}: ${pend.map(x => esc((Number(x.q) || 1) + ' × ' + (x.d || x.c))).join(', ')}</span></div>` : ''}
+    ${l.map(m => matRowHtml(m, {prezzi: true, editQ: !locked && !m.motoreId, del: !locked})).join('')}
     ${locked ? '<small class="muted">Già in pre-fattura: non modificabile.</small>'
-      : canAdd ? (wMat[j.id] ? matPanelHtml(j) : `<button class="btn small ph-add" data-act="mat-open" data-id="${esc(j.id)}">${ic('plus', 14)}Aggiungi materiale usato</button>`)
-      : `<small class="muted">${st === 'non_fatto' ? 'Intervento non fatto: niente materiale da pre-fatturare.' : 'Il materiale usato si aggiunge quando l’intervento è segnato «Fatto».'}</small>`}</div>`;
+      : canAdd ? (wMat[j.id] ? matPanelHtml(j) : motPickFor === j.id ? motPickHtml(j) : `<div class="job-actions"><button class="btn small ph-add" data-act="mat-open" data-id="${esc(j.id)}">${ic('plus', 14)}Aggiungi materiale usato</button><button class="btn small" data-act="mot-pick" data-id="${esc(j.id)}">${ic('engine', 14)}Motore smontato</button></div>`)
+      : `<small class="muted">${st === 'non_fatto' && !j.rip ? 'Intervento non fatto: niente materiale da pre-fatturare.' : j.rip ? 'Il materiale si modifica quando la riparazione è «Riparato e provato».' : 'L’ufficio modifica il materiale quando l’intervento è «Fatto» o «Da completare».'}</small>`}</div>`;
+}
+/* ---------- Motori smontati (solo titolare e ufficio): pezzi singoli caricati a mano, riusati negli interventi ----------
+   raccolta motoriSmontati: marca, modello, matricola, provenienza (cliente / intervento), data, prezzo, note,
+   stato disponibile | usato, usatoJobId/usatoMatId/usatoCliente/usatoIl, storico [{quando, cosa, chi}] */
+let motori = [], motLoaded = false, motDraft = null, motFlt = 'disponibile', motQ = '', motPickFor = '';
+function ensureMotori(){
+  if (!usingDb || !canWrite || !fb) return;
+  sectionSub('mag-motori', fb.collection(fb.db, 'motoriSmontati'), s => { motori = s.docs.map(d => d.data()); motLoaded = true; render(); });
+}
+const motNome = mo => [mo.marca, mo.modello].filter(Boolean).join(' ') + (mo.matricola ? ' (matr. ' + mo.matricola + ')' : '');
+const motWrite = mo => { mo.agg = new Date().toISOString(); return fb.setDoc(fb.doc(fb.db, 'motoriSmontati', mo.id), cleanObj(mo)).catch(e => toast(e && e.code === 'permission-denied' ? 'Il database non permette di salvare il motore: vanno aggiornate le regole.' : 'Motore non salvato. Riprova.')); };
+const motStorico = (mo, cosa) => { mo.storico = (Array.isArray(mo.storico) ? mo.storico : []).concat([{quando: new Date().toISOString(), cosa: String(cosa).slice(0, 200), chi: chiSono()}]).slice(-50); };
+function motPickHtml(j){
+  const l = motori.filter(mo => mo.stato !== 'usato').sort((a, b) => motNome(a).localeCompare(motNome(b)));
+  return `<div class="matadd"><strong>Scegli il motore smontato da usare</strong>
+    ${!motLoaded ? '<p class="muted" style="margin:0">Carico i motori…</p>' : l.length ? l.map(mo => `<button class="abbrow" data-act="mot-use" data-id="${esc(j.id)}" data-mid="${esc(mo.id)}"><span><strong>${esc(motNome(mo))}</strong><small>${esc([mo.provCliente ? 'da ' + mo.provCliente : '', mo.data ? dmy(mo.data) : '', mo.prezzo ? fmtEur(mo.prezzo) : 'prezzo non indicato'].filter(Boolean).join(' · '))}</small></span><span class="btn small">Usa</span></button>`).join('')
+      : '<p class="muted" style="margin:0">Nessun motore smontato disponibile. Si caricano da Magazzino → Motori smontati.</p>'}
+    <div class="job-actions"><button class="btn ghost" data-act="mot-pick-x" data-id="${esc(j.id)}">Annulla</button></div></div>`;
+}
+function motUse(j, mo){
+  if (!j || !mo || mo.stato === 'usato' || !usingDb) return;
+  const id = newId('u'), now = new Date().toISOString();
+  const doc = {id, jobId: j.id, workerId: j.workerId || '', clienteId: j.clienteId || '', giorno: j.data || '', codice: 'MOTORE-SMONTATO', articoloId: '',
+    descrizione: ('Motore smontato ' + motNome(mo)).slice(0, 160), marca: String(mo.marca || '').slice(0, 60), qta: 1, seriale: String(mo.matricola || '').slice(0, 60), creato: now,
+    da: 'ufficio', applicato: 0, rev: 0, pend: true, aperto: true, verificato: true, annullato: false, preFatturaId: '', prezzo: Number(mo.prezzo) > 0 ? round2(mo.prezzo) : null, motoreId: mo.id};
+  (matD[j.id] = matD[j.id] || []).push(doc); materiali.push(doc);
+  fb.setDoc(fb.doc(fb.db, 'materiali', id), doc).catch(e => toast(e && e.code === 'permission-denied' ? 'Non posso registrare il motore nel materiale: vanno aggiornate le regole.' : 'Materiale non salvato. Riprova.'));
+  Object.assign(mo, {stato: 'usato', usatoJobId: j.id, usatoMatId: id, usatoCliente: String(j.cliente || '').slice(0, 120), usatoIl: now, usatoDove: jobTitolo(j).slice(0, 160)});
+  motStorico(mo, 'Usato: ' + jobTitolo(j) + ' – ' + (j.cliente || '') + (j.data ? ' del ' + dmy(j.data) : ''));
+  motWrite(mo); motPickFor = ''; render(); renderDetail(); toast('Motore aggiunto al materiale: ' + motNome(mo));
+}
+/* materiale tolto dall'intervento: il motore torna disponibile */
+function motRelease(m){
+  const mo = motori.find(x => x.id === m.motoreId); if (!mo || mo.usatoMatId !== m.id) return;
+  const j = anyJob(m.jobId);
+  Object.assign(mo, {stato: 'disponibile', usatoJobId: '', usatoMatId: '', usatoCliente: '', usatoIl: '', usatoDove: ''});
+  motStorico(mo, 'Tolto da: ' + (j ? jobTitolo(j) + ' – ' + (j.cliente || '') : 'intervento') + ': di nuovo disponibile');
+  motWrite(mo);
+}
+function motFormHtml(){
+  const d = motDraft, f = (id, lb, v, ex) => `<label class="field"><span>${lb}</span><input id="${id}" value="${esc(v || '')}" autocomplete="off"${ex || ''}></label>`;
+  return `<section class="panel"><h2 class="panel-title">${d.id ? 'Modifica motore' : 'Nuovo motore smontato'}</h2><div class="fgrid">
+    ${f('motMarca', 'Marca', d.marca, ' maxlength="60" placeholder="Es. BFT"')}${f('motModello', 'Modello', d.modello, ' maxlength="80" placeholder="Es. Ares 1500"')}
+    ${f('motMatr', 'Matricola (facoltativa)', d.matricola, ' maxlength="60"')}${f('motData', 'Smontato il', d.data, ' type="date"')}
+    ${f('motCli', 'Cliente da cui proviene', d.provCliente, ' maxlength="120"')}${f('motInt', 'Intervento di provenienza (facoltativo)', d.provIntervento, ' maxlength="120" placeholder="Es. sostituzione del 12/12, R-2026-010"')}
+    ${f('motPrezzo', 'Prezzo (€, IVA esclusa)', d.prezzo ? String(d.prezzo) : '', ' type="number" step="0.01" min="0" inputmode="decimal"')}</div>
+    <label class="field"><span>Note (facoltative)</span><textarea id="motNote" maxlength="500" rows="2">${esc(d.note || '')}</textarea></label>
+    <div class="job-actions"><button class="btn primary" data-act="mot-save">${ic('check', 16)}Salva</button><button class="btn ghost" data-act="mot-cancel">Annulla</button></div></section>`;
+}
+function motListHtml(){
+  if (!motLoaded) return '<p class="muted">Carico i motori…</p>';
+  const q = norm(motQ.trim());
+  const l = motori.filter(mo => (motFlt === 'usato' ? mo.stato === 'usato' : mo.stato !== 'usato') && (!q || norm([mo.marca, mo.modello, mo.matricola, mo.provCliente, mo.provIntervento, mo.usatoCliente, mo.note].join(' ')).includes(q)))
+    .sort((a, b) => motFlt === 'usato' ? String(b.usatoIl || '').localeCompare(String(a.usatoIl || '')) : String(b.data || '').localeCompare(String(a.data || '')));
+  if (!l.length) return `<p class="muted">${motFlt === 'usato' ? 'Nessun motore ancora riutilizzato.' : 'Nessun motore smontato disponibile.'}</p>`;
+  return `<div class="rows">${l.map(mo => { const usato = mo.stato === 'usato', st = Array.isArray(mo.storico) ? mo.storico : [];
+    return `<div class="row ${usato ? 'st-fatto' : ''}"><div class="row-main"><strong>${esc(motNome(mo) || 'Motore')}</strong> <span class="stat st-${usato ? 'fatto' : 'da_fare'}">${usato ? 'Usato' : 'Disponibile'}</span>
+      <small>${esc([mo.provCliente ? 'Da ' + mo.provCliente : '', mo.provIntervento, mo.data ? 'smontato il ' + dmy(mo.data) : '', mo.prezzo ? fmtEur(mo.prezzo) : 'prezzo non indicato'].filter(Boolean).join(' · '))}</small>
+      ${usato ? `<small><b>Finito in:</b> ${esc([mo.usatoDove, mo.usatoCliente, mo.usatoIl ? whenTxt(mo.usatoIl) : ''].filter(Boolean).join(' · '))}</small>` : ''}
+      ${mo.note ? `<small>${esc(mo.note)}</small>` : ''}
+      ${st.length ? `<details><summary class="muted">Storico (${st.length})</summary>${st.slice().reverse().map(h => `<small style="display:block">${esc(whenTxt(h.quando))}: ${esc(h.cosa)}</small>`).join('')}</details>` : ''}</div>
+      <div class="acts">${usato && mo.usatoJobId && jobs.some(x => x.id === mo.usatoJobId) ? `<button class="btn small" data-act="open-job" data-id="${esc(mo.usatoJobId)}">Apri intervento</button>` : ''}
+        <button class="btn small" data-act="mot-edit" data-id="${esc(mo.id)}">${ic('edit', 14)}Modifica</button>
+        ${usato ? '' : `<button class="icon-btn small" data-act="mot-del" data-id="${esc(mo.id)}" aria-label="Elimina">${ic('trash', 16)}</button>`}</div></div>`; }).join('')}</div>`;
+}
+function motSave(){
+  const d = motDraft; if (!d || !usingDb) return;
+  const v = id => String(($('#' + id) || {}).value || '').trim();
+  const marca = v('motMarca').slice(0, 60), modello = v('motModello').slice(0, 80);
+  if (!marca && !modello) { toast('Scrivi almeno la marca o il modello.'); return; }
+  const pr = parseFloat(v('motPrezzo').replace(',', '.'));
+  let mo = d.id ? motori.find(x => x.id === d.id) : null;
+  const dati = {marca, modello, matricola: v('motMatr').slice(0, 60), data: /^\d{4}-\d{2}-\d{2}$/.test(v('motData')) ? v('motData') : '', provCliente: v('motCli').slice(0, 120),
+    provIntervento: v('motInt').slice(0, 120), prezzo: isFinite(pr) && pr > 0 ? round2(pr) : 0, note: v('motNote').slice(0, 500)};
+  if (!mo) { mo = Object.assign({id: newId('ms'), stato: 'disponibile', creato: new Date().toISOString(), storico: []}, dati); motStorico(mo, 'Caricato in magazzino' + (dati.provCliente ? ' (da ' + dati.provCliente + ')' : '')); motori.push(mo); }
+  else { Object.assign(mo, dati); motStorico(mo, 'Scheda modificata'); }
+  motWrite(mo); motDraft = null; mounted = null; render(); toast('Motore salvato: ' + motNome(mo));
 }
 function matQuick(jid, raw){
-  const j = jobs.find(x => x.id === jid), st = wMat[jid]; if (!j || !st) return;
+  const j = anyJob(jid), st = wMat[jid]; if (!j || !st) return;
   let v = matDaCodice(raw);
   if (!v) { const r = matCerca(raw, 2); if (r.length === 1) v = r[0]; }
   if (!v) { toast('Codice ' + String(raw).trim() + ' non trovato: cercalo per nome.'); return; }
@@ -4822,6 +4954,119 @@ function matQuick(jid, raw){
   else matAdd(j, v, 1, '');
   st.q = ''; st.pick = null; renderDetail();
   setTimeout(() => { const i = document.querySelector('input[data-matq="' + jid + '"]'); if (i) { i.value = ''; i.focus(); } }, 0);
+}
+/* ---- materiale usato indicato da chi lavora (interventi e motori in laboratorio) ----
+   Le righe stanno nell'intervento stesso (campo matUsato: codice, descrizione, quantità; MAI prezzi), così il lavoratore
+   non legge la raccolta "materiali" (che ha i prezzi). Con l'intervento chiuso, il gestionale dell'ufficio trasforma ogni riga
+   in un documento "materiali" con id fisso (w<intervento>_<riga>): lo scarico dal magazzino lo fa poi matConsolida, una volta sola.
+   Le righe già registrate finiscono in matSyncK e non vengono più rilette. */
+const MAT_MAX = 40;
+let wmS = {};   // ricerca del materiale aperta, per intervento: {q, f}
+const anyJob = id => jobs.find(x => x.id === id) || rips.find(x => x.id === id) || cens.find(x => x.id === id) || null;
+const matLines = j => Array.isArray(j && j.matUsato) ? j.matUsato : [];
+const matSynced = j => Array.isArray(j && j.matSyncK) ? j.matSyncK : [];
+const jobChiuso = j => j.rip ? (j.stato === 'fatto' || j.stato === 'non_fatto') : isClosed(stOf(j));
+const wMatOpen = j => !!j && !jobChiuso(j) && !j.consegnato && !j.preFatturaId;
+/* catalogo senza prezzi per i lavoratori (raccolta "catalogo", scritta dal titolare dai listini): letto solo quando serve,
+   tenuto sul telefono e riscaricato solo se il titolare ha reimportato i listini (2 letture di controllo) */
+const CAT_LS = 'effebi-catalogo';
+let catBusy = null;
+function catEnsure(){
+  if (canWrite || catLoaded || !usingDb || !fb) return Promise.resolve();
+  if (catBusy) return catBusy;
+  catBusy = (async () => {
+    let cache = null; try { cache = JSON.parse(localStorage.getItem(CAT_LS) || 'null'); } catch(e){}
+    try {
+      const infos = await Promise.all(['prodotti', 'ricambi'].map(f => fb.getDoc(fb.doc(fb.db, 'catalogo', 'info-' + f)).then(d => d.exists() ? d.data() : null)));
+      const sig = infos.map(i => i ? i.quando : '').join('|');
+      if (cache && cache.sig === sig && Array.isArray(cache.docs)) catDocs = cache.docs;
+      else if (sig === '|') catDocs = [];
+      else { const sn = await fb.getDocs(fb.collection(fb.db, 'catalogo')); catDocs = sn.docs.map(d => d.data()).filter(d => !d.info);
+        try { localStorage.setItem(CAT_LS, JSON.stringify({sig, docs: catDocs})); } catch(e){} }
+    } catch(e) { logErr('Catalogo: ' + ((e && (e.code || e.message)) || e), 'materiale'); if (cache && Array.isArray(cache.docs)) catDocs = cache.docs; }
+    buildCatW(); catLoaded = true; render();
+  })().finally(() => { catBusy = null; });
+  return catBusy;
+}
+/* titolare: tiene il catalogo dei lavoratori allineato ai listini importati (legge solo i 2 documenti info) */
+async function catSyncTit(){
+  if (role !== 'titolare' || catSyncing || !usingDb || !lstLoaded) return;
+  if (!catLoaded) {
+    try { const sn = await Promise.all(['prodotti', 'ricambi'].map(f => fb.getDoc(fb.doc(fb.db, 'catalogo', 'info-' + f))));
+      catDocs = sn.filter(d => d.exists()).map(d => d.data()); catLoaded = true; } catch(e) { return; }
+  }
+  ensureCatalogo();
+}
+function wMatResHtml(jid){
+  const st = wmS[jid]; if (!st) return '';
+  if (!canWrite && !catLoaded) return '<p class="muted" style="margin:0">Carico il catalogo…</p>';
+  if (!canWrite && !catArr.length) return '<p class="muted" style="margin:0">Il catalogo non è ancora pronto: avvisa l’ufficio e scrivi il materiale nella nota.</p>';
+  if (!String(st.q || '').trim()) return '<p class="muted" style="margin:0">Scrivi una parola o un codice: compaiono i suggerimenti.</p>';
+  const res = matCerca(st.q, 10, st.f || '');
+  if (!res.length) return '<p class="muted" style="margin:0">Nessun articolo trovato.</p>';
+  return res.map(v => `<button class="abbrow" data-act="wm-pick" data-id="${esc(jid)}" data-key="${esc(v.key)}"><span><strong>${esc(v.d)}</strong><small>${esc(v.codice)}${v.m ? ' · ' + esc(v.m) : ''}</small></span><span class="btn small">${ic('plus', 14)}Aggiungi</span></button>`).join('');
+}
+/* riquadro "Materiale usato" di chi lavora: niente prezzi */
+function wMatHtml(j){
+  const id = esc(j.id), l = matLines(j), done = matSynced(j), open = wMatOpen(j), st = wmS[j.id];
+  const rows = l.map(x => { const lock = !open || done.includes(x.k);
+    return `<div class="matrow"><span class="mat-main"><strong>${esc(x.d || x.c)}</strong><small>${esc(x.c)}${x.m ? ' · ' + esc(x.m) : ''}</small></span>
+      ${lock ? `<b class="matqv">${esc(x.q)} pz</b>` : `<span class="matqrow"><button class="btn small" data-act="wm-q" data-id="${id}" data-k="${esc(x.k)}" data-d="-1" aria-label="Meno">−</button><b class="matqv">${esc(x.q)}</b><button class="btn small" data-act="wm-q" data-id="${id}" data-k="${esc(x.k)}" data-d="1" aria-label="Più">+</button></span>
+        <button class="icon-btn small" data-act="wm-del" data-id="${id}" data-k="${esc(x.k)}" aria-label="Togli">${ic('x', 16)}</button>`}</div>`; }).join('');
+  const seg = st ? `<div class="seg" role="group" aria-label="Tipo di materiale">${[['', 'Tutto'], ['ricambi', 'Ricambi'], ['prodotti', 'Prodotti']].map(([v, lb]) => `<button type="button" data-act="wm-f" data-id="${id}" data-f="${v}" aria-pressed="${(st.f || '') === v}">${lb}</button>`).join('')}</div>` : '';
+  const add = !open ? '' : l.length >= MAT_MAX ? '<small class="muted">Numero massimo di righe raggiunto.</small>'
+    : st ? `<div class="matadd">${seg}<label class="field" style="margin:0"><span>Cerca il materiale (nome o codice)</span><input type="search" data-wmatq="${id}" value="${esc(st.q || '')}" placeholder="Es. fotocellula, scheda, codice…" autocomplete="off"></label>
+        <div class="matres" data-wmatres="${id}">${wMatResHtml(j.id)}</div>
+        <div class="job-actions"><button class="btn ghost" data-act="wm-close" data-id="${id}">Chiudi la ricerca</button></div></div>`
+    : `<button class="btn ph-add" data-act="wm-open" data-id="${id}">${ic('plus', 16)}Aggiungi materiale</button>`;
+  return `<div class="fotobox matbox"><span class="fl">Materiale usato${l.length ? ' (' + l.length + ')' : ''}${open ? ' <small class="muted">facoltativo</small>' : ''}</span>
+    ${rows || (open ? '' : '<small class="muted">Nessun materiale indicato.</small>')}${add}
+    ${open && l.length ? '<small class="muted">Dopo la chiusura non si modifica più.</small>' : ''}</div>`;
+}
+function wMatSave(j, list){ j.matUsato = list; if (j.rip) ripWrite(j); else persist('interventi', j); render(); }
+function wMatAdd(j, v){
+  if (!wMatOpen(j)) return;
+  const l = matLines(j).slice(), done = matSynced(j), c = normCode(v.codice);
+  const i = l.findIndex(x => x.c === c && !done.includes(x.k));
+  if (i >= 0) l[i] = Object.assign({}, l[i], {q: Math.min(999, (Number(l[i].q) || 0) + 1)});
+  else {
+    if (l.length >= MAT_MAX) { toast('Numero massimo di righe raggiunto.'); return; }
+    const r = {k: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), c, d: String(v.d || '').slice(0, 120), m: String(v.m || '').slice(0, 30), q: 1};
+    if (v.articoloId) r.a = v.articoloId;
+    l.push(r);
+  }
+  wMatSave(j, l); toast('Aggiunto: ' + (v.d || c) + (i >= 0 ? ' (ora ' + l[i].q + ')' : ''));
+}
+function wMatQ(j, k, d){ if (!wMatOpen(j) || matSynced(j).includes(k)) return; wMatSave(j, matLines(j).map(x => x.k === k ? Object.assign({}, x, {q: Math.max(1, Math.min(999, (Number(x.q) || 0) + d))}) : x)); }
+function wMatDel(j, k){ if (!wMatOpen(j) || matSynced(j).includes(k)) return; wMatSave(j, matLines(j).filter(x => x.k !== k)); }
+/* dopo un ridisegno, rimette il cursore nella casella di ricerca del materiale */
+function wmFocusKeep(o){
+  const a = document.activeElement; if (!o || !a || !o.contains(a) || !a.dataset || a.dataset.wmatq === undefined) return () => {};
+  const id = a.dataset.wmatq, s = a.selectionStart;
+  return () => { const n = o.querySelector('input[data-wmatq="' + id + '"]'); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(s, s); } catch(e){} } };
+}
+/* ufficio: righe del lavoratore di interventi chiusi -> documenti "materiali" (poi scarico dal magazzino in matConsolida) */
+let matSyncBusy = {};
+function matSyncWorker(){
+  if (!canWrite || !usingDb || !fb || !matLoaded) return;
+  jobs.concat(rips, cens).forEach(j => {
+    const l = matLines(j), done = matSynced(j);
+    const nuove = l.filter(x => x && x.k && !done.includes(x.k) && Number(x.q) >= 1);
+    if (!nuove.length || !jobChiuso(j) || matSyncBusy[j.id + '|' + nuove.map(x => x.k).join(',')]) return;
+    matSyncBusy[j.id + '|' + nuove.map(x => x.k).join(',')] = true;
+    const b = fb.writeBatch(fb.db), now = new Date().toISOString();
+    nuove.forEach(x => {
+      const id = ('w' + j.id + '_' + x.k).replace(/[^\w-]/g, '').slice(0, 120);
+      if (materiali.some(m => m.id === id)) return;
+      const doc = {id, jobId: j.id, workerId: j.workerId || '', clienteId: j.clienteId || '', giorno: j.data || '', codice: normCode(x.c), articoloId: x.a || '',
+        descrizione: String(x.d || '').slice(0, 160), marca: x.m || '', qta: Math.max(1, Math.min(999, parseInt(x.q, 10) || 1)), seriale: '', creato: now,
+        da: 'lavoratore', applicato: 0, rev: 0, pend: true, aperto: true, verificato: false, annullato: false, preFatturaId: '', prezzo: null};
+      materiali.push(doc); b.set(fb.doc(fb.db, 'materiali', id), doc);
+    });
+    j.matSyncK = done.concat(nuove.map(x => x.k));
+    b.commit().then(() => { if (j.rip) ripWrite(j); else persist('interventi', j); ensureMagData(); setTimeout(matConsolida, 0); })
+      .catch(e => { logErr('Materiale del lavoratore: ' + ((e && (e.code || e.message)) || e), 'registrazione'); });
+  });
 }
 /* lettura del codice a barre con la fotocamera del telefono */
 let camStream = null, camTimer = null;
@@ -5242,6 +5487,9 @@ document.addEventListener('click', e => {
       mulWDirty = false; mulWrite(d); render(); toast('Lista salvata.'); break;
     }
     case 'rip-label': { const r = rips.find(x => x.id === t.dataset.id); if (r) ripLabel(r); break; }
+    case 'rip-mat': { ripMatId = ripMatId === id ? '' : id; if (ripMatId) ensureMagData(); render(); break; }
+    case 'rip-prefat': { const r = rips.find(x => x.id === id); if (!r || r.preFatturaId) break; if (r.stato !== 'fatto') { toast('Va in pre-fatturazione solo una riparazione «Riparato e provato».'); break; }
+      r.prefat = !r.prefat; ripWrite(r); render(); toast(r.prefat ? 'Mandata in Pre-fatturazione.' : 'Tolta dalla Pre-fatturazione.', r.prefat ? 'Apri' : '', r.prefat ? () => go('prefat') : null); break; }
     case 'rip-wa': {
       const r = rips.find(x => x.id === t.dataset.id); if (!r) break;
       const n = waNum(r.telefono); if (!n) { toast('Questo numero non sembra un cellulare: WhatsApp non funziona. Chiama il cliente.'); break; }
@@ -5287,12 +5535,15 @@ document.addEventListener('click', e => {
     case 'rip-wclose': ripWOpen = false; ripWId = null; render(); break;
     case 'rip-wtab': ripWTab = t.dataset.tab; render(); break;
     case 'rip-wback': ripWId = null; render(); break;
-    case 'rip-wopen': { const r = rips.find(x => x.id === t.dataset.id); if (r) { ripWId = r.id; ripNote = r.noteLavoratore || ''; render(); } break; }
+    case 'rip-wopen': { const r = rips.find(x => x.id === t.dataset.id); if (r) { ripWId = r.id; ripNote = r.noteLavoratore || ''; ripOre = (hoursOf(r) || {}).ore || ''; render(); } break; }
+    case 'rip-ore': ripOre = Number(t.dataset.v) || ''; render(); break;
     case 'rip-wok': case 'rip-wno': case 'rip-wsave': case 'rip-wre': {
       const r = rips.find(x => x.id === ripWId); if (!r || r.consegnato) break;
       const a = t.dataset.act, nota = String(ripNote || '').trim().slice(0, 500), now = new Date().toISOString();
       if (a === 'rip-wno' && nota.length < 3) { toast('Scrivi perché non è stato riparato.'); break; }
+      if (a === 'rip-wok' && !ripOre) { toast('Indica quante ore ci sono volute.'); break; }
       r.noteLavoratore = nota;
+      if ((a === 'rip-wok' || a === 'rip-wsave') && ripOre && r.stato === 'da_fare') r.causale = hoursPack(ripOre, 1);
       if (a === 'rip-wok') { r.stato = 'fatto'; r.esitoIl = now; r.esitoDa = 'lavoratore'; }
       if (a === 'rip-wno') { r.stato = 'non_fatto'; r.causale = nota.slice(0, 300); r.esitoIl = now; r.esitoDa = 'lavoratore'; }
       if (a === 'rip-wre') r.stato = 'da_fare';
@@ -5406,7 +5657,15 @@ document.addEventListener('click', e => {
       delete wNF[id]; setStato(id, 'non_fatto', why); wOpenId = null; render(); toast('Segnato come non fatto. L’ufficio riceve l’avviso.');
       break;
     }
-    case 'mag-tab': magTab = t.dataset.tab; mounted = null; render(); break;
+    case 'mag-tab': magTab = t.dataset.tab; motDraft = null; mounted = null; render(); break;
+    case 'mot-new': motDraft = {id: '', marca: '', modello: '', matricola: '', data: todayISO(), provCliente: '', provIntervento: '', prezzo: 0, note: ''}; mounted = null; render(); { const i = $('#motMarca'); if (i) i.focus(); } break;
+    case 'mot-edit': { const mo = motori.find(x => x.id === id); if (mo) { motDraft = Object.assign({}, mo); mounted = null; render(); window.scrollTo(0, 0); } break; }
+    case 'mot-cancel': motDraft = null; mounted = null; render(); break;
+    case 'mot-save': motSave(); break;
+    case 'mot-del': { const mo = motori.find(x => x.id === id); if (mo && mo.stato !== 'usato') toast('Eliminare ' + motNome(mo) + '?', 'Elimina', () => { motori = motori.filter(x => x.id !== mo.id); render(); fb.deleteDoc(fb.doc(fb.db, 'motoriSmontati', mo.id)).catch(() => toast('Non sono riuscito a eliminare il motore.')); }); break; }
+    case 'mot-pick': ensureMotori(); delete wMat[id]; motPickFor = id; render(); renderDetail(); break;
+    case 'mot-pick-x': motPickFor = ''; render(); renderDetail(); break;
+    case 'mot-use': { const j = anyJob(id), mo = motori.find(x => x.id === t.dataset.mid); if (j && mo) motUse(j, mo); break; }
     case 'bft-open': bftOpen(); break;
     case 'imp-ok': { const f = $('#impFonte'), v = $('#impVer'); if (impPrev && f) impPrev.fonte = f.value; if (impPrev && v && v.value.trim()) impPrev.versione = v.value.trim().slice(0, 40); doImport(); break; }
     case 'imp-cancel': impPrev = null; refreshMagazzino(); break;
@@ -5430,17 +5689,24 @@ document.addEventListener('click', e => {
       fb.deleteDoc(fb.doc(fb.db, 'articoli', id)).catch(() => toast('Non sono riuscito a eliminare l’articolo.'));
       toast('Articolo eliminato.'); break;
     }
-    case 'mat-open': wMat[id] = {q: '', pick: null, qta: 1, ser: ''}; render(); renderDetail(); { const i = document.querySelector('input[data-matq="' + id + '"]'); if (i) i.focus(); } break;
+    case 'wm-open': wmS[id] = {q: '', f: ''}; catEnsure(); render(); { const i = document.querySelector('input[data-wmatq="' + id + '"]'); if (i) i.focus(); } break;
+    case 'wm-close': delete wmS[id]; render(); break;
+    case 'wm-f': { const st = wmS[id]; if (st) { st.f = t.dataset.f || ''; render(); const i = document.querySelector('input[data-wmatq="' + id + '"]'); if (i && st.q) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } break; }
+    case 'wm-pick': { const st = wmS[id], j = anyJob(id); if (!st || !j) break; const v = matCerca(st.q, 40, st.f || '').find(x => x.key === t.dataset.key); if (v) { st.q = ''; wMatAdd(j, v); } break; }
+    case 'wm-q': { const j = anyJob(id); if (j) wMatQ(j, t.dataset.k, Number(t.dataset.d) || 0); break; }
+    case 'wm-del': { const j = anyJob(id), x = j && matLines(j).find(r => r.k === t.dataset.k); if (x) toast('Togliere «' + (x.d || x.c) + '»?', 'Togli', () => wMatDel(j, x.k)); break; }
+    case 'mat-open': ensureMagData(); motPickFor = ''; wMat[id] = {q: '', pick: null, qta: 1, ser: ''}; render(); renderDetail(); { const i = document.querySelector('input[data-matq="' + id + '"]'); if (i) i.focus(); } break;
     case 'mat-close': delete wMat[id]; render(); renderDetail(); break;
     case 'mat-back': if (wMat[id]) { wMat[id].pick = null; render(); renderDetail(); } break;
     case 'mat-pick': { const st = wMat[id]; if (!st) break; const v = matCerca(st.q, 40).find(x => x.key === t.dataset.key); if (v) { st.pick = v; st.qta = 1; render(); renderDetail(); } break; }
     case 'mat-q': { const st = wMat[id]; if (st) { st.qta = Math.max(1, Math.min(999, st.qta + Number(t.dataset.d))); render(); renderDetail(); } break; }
-    case 'mat-ok': { const st = wMat[id], j = jobs.find(x => x.id === id); if (st && st.pick && j) { matAdd(j, st.pick, st.qta, st.ser); delete wMat[id]; render(); renderDetail(); } break; }
+    case 'mat-ok': { const st = wMat[id], j = anyJob(id); if (st && st.pick && j) { matAdd(j, st.pick, st.qta, st.ser); delete wMat[id]; render(); renderDetail(); } break; }
     case 'mat-del': { const m = matOf(t.dataset.job).find(x => x.id === t.dataset.mid); if (m) toast('Togliere «' + (m.descrizione || m.codice) + '»?', 'Togli', () => { matRemove(m); renderDetail(); }); break; }
-    case 'pf-mat': ensureMagData(); detailId = id; wMat[id] = wMat[id] || {q: '', pick: null, qta: 1, ser: ''}; renderDetail();
+    case 'pf-mat': if ((anyJob(id) || {}).rip) { ensureMagData(); ripMatId = id; ripTab = ripState(anyJob(id)); view = 'riparazioni'; mounted = null; render(); window.scrollTo(0, 0); break; }
+      ensureMagData(); detailId = id; wMat[id] = wMat[id] || {q: '', pick: null, qta: 1, ser: ''}; renderDetail();
       setTimeout(() => { const b = $('#matBox'); if (b) b.scrollIntoView({block: 'center'}); const i = document.querySelector('input[data-matq="' + id + '"]'); if (i) i.focus(); }, 60); break;
     case 'job-prefat': { const j = jobs.find(x => x.id === id); if (j) setPrefat(id, !j.prefat); break; }
-    case 'pf-unsend': setPrefat(id, false); break;
+    case 'pf-unsend': { const r = rips.find(x => x.id === id); if (r) { if (!r.preFatturaId) { r.prefat = false; ripWrite(r); render(); toast('Tolta dalla Pre-fatturazione.'); } } else setPrefat(id, false); break; }
     case 'job-pdf': jobPdf(id); break;
     case 'mag-flt': magFlt = t.dataset.f; mounted = null; render(); break;
     case 'inv-start': inv = {start: new Date().toISOString(), counts: {}}; invSave(); mounted = null; render(); break;
@@ -5557,6 +5823,7 @@ document.addEventListener('change', e => {
   if (t.dataset && t.dataset.flt) { flt[t.dataset.flt] = t.value; refreshArchivio(); return; }
   if (t.id === 'dateInput') setDate(t.value);
   else if (t.id === 'magFlt') { magFlt = t.value; refreshMagazzino(); }
+  else if (t.id === 'motFlt') { motFlt = t.value; refreshMagazzino(); }
   else if (t.dataset && t.dataset.matqta) { const m = matOf(detailId).find(x => x.id === t.dataset.matqta); if (m) { matSetQta(m, t.value); renderDetail(); } }
   else if (t.classList && t.classList.contains('qsel')) qPick(t.dataset.q, Number(t.value) || 0);
   else if (t.id === 'dNoteL') { const j = jobs.find(x => x.id === t.dataset.id); if (j && canWrite) { j.noteLavoratore = t.value.trim().slice(0, 500); persist('interventi', j); toast('Nota aggiornata.'); } }
@@ -5572,6 +5839,8 @@ document.addEventListener('change', e => {
   else if (t.id === 'fVia') scheduleMaps(true);
   else if (t.matches && t.matches('select[data-act="u-ruolo"]')) setUserRole(t.dataset.uid, t.value);
   else if (t.matches && t.matches('select[data-act="u-worker"]')) setUserWorker(t.dataset.uid, t.value);
+  else if (t.dataset && t.dataset.ripore) { ripOre = Number(t.value) || ''; render(); }
+  else if (t.dataset && t.dataset.riphrs) { const r = anyJob(t.dataset.id), v = Number(t.value) || 0; if (r && r.rip && canWrite && !r.preFatturaId) { r.causale = v ? hoursPack(v, 1) : ''; ripWrite(r); render(); toast(v ? 'Ore salvate.' : 'Ore tolte.'); } }
   else if (t.dataset && t.dataset.hrs) {
     const j = jobs.find(x => x.id === t.dataset.id), o = document.getElementById('dOre'), pp = document.getElementById('dPers');
     if (j && canWrite && stOf(j) === 'fatto' && o && pp) { const ore = Number(o.value) || 0, pers = Number(pp.value) || 0; if (ore && pers) { j.causale = hoursPack(ore, pers); persist('interventi', j); render(); toast('Ore di lavoro salvate.'); } }
@@ -5606,6 +5875,8 @@ document.addEventListener('input', e => {
   if (t.id === 'anaQ') { anaQ = t.value; anaLim = 50; anaOpen = null; refreshAnagrafica(); return; }
   if (t.id === 'anaCity') { anaCity = t.value; anaLim = 50; anaOpen = null; refreshAnagrafica(); return; }
   if (t.id === 'magQ') { magQ = t.value; refreshMagazzino(); return; }
+  if (t.id === 'motQ') { motQ = t.value; refreshMagazzino(); return; }
+  if (t.dataset && t.dataset.wmatq) { const st = wmS[t.dataset.wmatq]; if (st) { st.q = t.value; const r = document.querySelector('[data-wmatres="' + t.dataset.wmatq + '"]'); if (r) r.innerHTML = wMatResHtml(t.dataset.wmatq); } return; }
   if (t.dataset && t.dataset.matq) { const st = wMat[t.dataset.matq]; if (st) { st.q = t.value; const r = document.querySelector('[data-matres="' + t.dataset.matq + '"]'); if (r) r.innerHTML = matResHtml(t.dataset.matq, matCerca(st.q, 8), st.q); } return; }
   if (t.dataset && t.dataset.matser) { const st = wMat[t.dataset.matser]; if (st) st.ser = t.value; return; }
   if (t.id === 'mulTesto') { mulTxt = t.value; mulDirty = true; return; }
@@ -5758,7 +6029,8 @@ const FIREBASE_CONFIG = {
 const FB_BASE = 'https://www.gstatic.com/firebasejs/12.7.0/';
 const ROLE_LABEL = {titolare: 'Titolare', ufficio: 'Ufficio', lavoratore: 'Lavoratore', disattivato: 'Disattivato', '': 'In attesa'};
 const FATT_KEYS = ['importo', 'noteFatt', 'preFatturaId', 'prefat'];
-const W_KEYS = ['stato', 'noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'firmaIl', 'firmaNome', 'firmaRuolo'];
+const W_KEYS = ['stato', 'noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'firmaIl', 'firmaNome', 'firmaRuolo', 'matUsato'];
+const sameVal = (a, b) => a === b || (!!a && !!b && typeof a === 'object' && JSON.stringify(a) === JSON.stringify(b));
 let srvSnap = {};   // ultima versione dall'archivio dei campi che contano (per confronti e notifiche)
 function takeSnap(s){ srvSnap = {}; s.docs.forEach(d => { const x = d.data(), o = {workerId: x.workerId || ''}; W_KEYS.forEach(k => { o[k] = x[k]; }); srvSnap[d.id] = o; }); }
 let fb = null, authState = 'loading', role = '', myWorkerId = '', me = null, fbErr = '', loginMode = 'login', migHidden = false;
@@ -5855,7 +6127,7 @@ async function fbWrite(coll, item){
   if (coll === 'interventi') {
     if (role === 'lavoratore') {
       const prev = srvSnap[item.id] || {}, patch = {};
-      W_KEYS.forEach(k => { const v = item[k]; if (v !== undefined && v !== prev[k]) patch[k] = v; });
+      W_KEYS.forEach(k => { const v = item[k]; if (v !== undefined && !sameVal(v, prev[k])) patch[k] = v; });
       if (Object.keys(patch).length) { patch.agg = fb.serverTimestamp(); await updateDoc(doc(fb.db, 'interventi', item.id), patch); }
       return;
     }
@@ -5887,6 +6159,7 @@ async function purgeFoto(jobId){
   try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'foto'), fb.where('jobId', '==', jobId))); await Promise.all(sn.docs.map(d => fb.deleteDoc(fb.doc(fb.db, 'foto', d.id)))); } catch(e){}
 }
 function rebuildJobs(){
+  rawJobs.forEach(x => { if (!x.rip) return; const f = fattMap[x.id]; if (f) FATT_KEYS.forEach(k => { if (f[k] !== undefined) x[k] = f[k]; }); });
   rips = rawJobs.filter(x => x.rip && x.cat !== 'c');
   cens = rawJobs.filter(x => x.rip && x.cat === 'c');
   muls = rawJobs.filter(x => x.mul);
@@ -5918,7 +6191,7 @@ function ensureMagData(){
   if (!usingDb || !canWrite || !fb) return;
   const col = n => fb.collection(fb.db, n);
   sectionSub('mag-articoli', col('articoli'), s => { articoli = s.docs.map(d => d.data()); buildCodeMap(); artLoaded = true; setTimeout(matConsolida, 0); render(); });
-  sectionSub('mag-listino', col('listino'), s => { listinoDocs = s.docs.map(d => d.data()); buildListino(); lstLoaded = true; render(); });
+  sectionSub('mag-listino', col('listino'), s => { listinoDocs = s.docs.map(d => d.data()); buildListino(); lstLoaded = true; render(); setTimeout(catSyncTit, 0); });
 }
 function activateLazySection(v){
   if (!usingDb || !canWrite) return;
@@ -6008,7 +6281,7 @@ function startSubs(){
       rawJobs = Array.from(merged.values());
       // Ricostruisci lo snapshot notifiche sull'unione, non su una singola query.
       srvSnap = {}; rawJobs.forEach(x => { const o = {workerId: x.workerId || ''}; W_KEYS.forEach(k => { o[k] = x[k]; }); srvSnap[x.id] = o; });
-      rebuildJobs(); pickInitialDate(); sync(snap); setTimeout(notifyCheck, 0); render(); setTimeout(fetchMissingBillable, 0);
+      rebuildJobs(); pickInitialDate(); sync(snap); setTimeout(notifyCheck, 0); render(); setTimeout(fetchMissingBillable, 0); setTimeout(matSyncWorker, 0);
     };
     jobsLoad(tok, cutoffIso, jobSets, mergeOfficeJobs);
     // Interventi fuori dai JOB_GIORNI giorni ma ancora da pre-fatturare: letti uno per uno, solo quelli.
@@ -6025,7 +6298,7 @@ function startSubs(){
     };
     fattLoad(tok);
     // Materiale usato ancora aperto: pochi documenti, serve a scheda intervento, PDF e pre-fatture.
-    sectionSub('mag-materiali', fb.query(col('materiali'), fb.where('aperto', '==', true)), s => { materiali = s.docs.map(d => d.data()); matLoaded = true; if (materiali.some(m => m.pend)) ensureMagData(); setTimeout(matConsolida, 0); render(); });
+    sectionSub('mag-materiali', fb.query(col('materiali'), fb.where('aperto', '==', true)), s => { materiali = s.docs.map(d => d.data()); matLoaded = true; if (materiali.some(m => m.pend)) ensureMagData(); setTimeout(matConsolida, 0); setTimeout(matSyncWorker, 0); render(); });
     // Condomini: pochi documenti, servono all'avviso manutenzioni della Panoramica.
     // Condomini per l'avviso manutenzioni: vengono dall'anagrafica in copia locale. Prima si rileggevano tutti i condomini
     // a ogni apertura (~1.300 letture); ora l'anagrafica si scarica intera al massimo una volta a settimana, poi solo i cambiati.
@@ -6352,6 +6625,7 @@ function openClose(id, mode){
       <p class="chint" id="sigHint">Fai firmare il cliente qui sopra con il dito. Se non firma, chiudi lo stesso.</p>
       <div class="fgrid"><label class="field" style="margin:0"><span>Nome di chi firma</span><input id="sigNome" maxlength="80" autocomplete="off"></label>
         <label class="field" style="margin:0"><span>Ruolo (facoltativo)</span><input id="sigRuolo" maxlength="60" placeholder="Es. proprietario, amministratore" autocomplete="off"></label></div></div>
+    ${worker ? `<p class="chint">${matLines(j).length ? 'Materiale indicato: ' + esc(plural(matLines(j).length, 'articolo', 'articoli')) + '.' : 'Nessun materiale indicato: se ne hai usato, aggiungilo dalla scheda prima di chiudere.'}</p>` : ''}
     ${nf ? `<div class="notice" id="closeFotoN"><span>Nessuna foto del lavoro.</span><button class="btn small" type="button" data-act="close-foto">${ic('plus', 14)}Aggiungi foto</button></div>` : ''}
     <small class="muted" style="display:block;margin-top:4px">Dopo la conferma l’intervento risulta «${dc ? 'Da completare' : 'Fatto'}»${dc ? ': l’ufficio lo riprogramma per un altro giorno' : ''}${worker ? ' e non potrai più cambiarlo' : ''}.</small>
     <div class="form-actions closeacts"><button class="btn ${dc ? 'warn' : 'primary'}" data-act="close-ok" id="closeOk">${ic(dc ? 'calendar' : 'check', 18)}${dc ? 'Conferma: da completare' : 'Chiudi intervento'}</button>
@@ -6470,6 +6744,7 @@ function viewMuletti(){
 }
 /* ---- riparazioni motori (banco): salvate come documenti 'interventi' con rip:true, fuori dall'agenda ----
    stato: da_fare = Ricevuto · fatto = Riparato e provato · non_fatto = Non riparato · consegnato:true = Consegnato */
+let ripMatId = '';
 let rips = [], ripTab = 'ricevuto', ripQ = '', ripDraft = null, ripChoose = null, ripWOpen = false, ripWId = null, ripWTab = 'da', ripNote = '';
 const RIP_ST = {ricevuto: 'Ricevuto', riparato: 'Riparato e provato', non_riparato: 'Non riparato', consegnato: 'Consegnato'};
 const ripState = r => r.consegnato ? 'consegnato' : r.stato === 'fatto' ? 'riparato' : r.stato === 'non_fatto' ? 'non_riparato' : 'ricevuto';
@@ -6542,13 +6817,28 @@ function ripCard(r){
     ${r.difetto ? `<p class="desc" style="margin:8px 0 0"><b>Difetto:</b> ${esc(r.difetto)}</p>` : ''}
     ${r.accessori ? `<p class="desc" style="margin:4px 0 0"><b>Accessori:</b> ${esc(r.accessori)}</p>` : ''}
     ${r.noteLavoratore ? `<p class="desc" style="margin:4px 0 0"><b>Eseguito:</b> ${esc(r.noteLavoratore)}</p>` : ''}
+    ${hoursOf(r) && r.stato === 'fatto' ? `<p class="desc" style="margin:4px 0 0"><b>Ore:</b> ${esc(fmtOre(hoursOf(r).ore))}${matLines(r).length ? ' · <b>Ricambi indicati:</b> ' + esc(plural(matLines(r).length, 'riga', 'righe')) : ''}</p>` : ''}
+    ${r.preFatturaId ? `<p style="margin:6px 0 0"><span class="tag type">Pre-fatturato ${esc(((prefatture.find(p => p.id === r.preFatturaId) || {}).numero) || '')}</span></p>` : r.prefat ? '<p style="margin:6px 0 0"><span class="tag type">In pre-fatturazione</span></p>' : ''}
     ${r.avvisatoIl ? `<p class="muted" style="margin:6px 0 0">WhatsApp aperto il ${esc(new Date(r.avvisatoIl).toLocaleString('it-IT', {dateStyle: 'short', timeStyle: 'short'}))}</p>` : ''}
+    ${ripMatId === r.id ? ripMatHtml(r) : ''}
     <div class="job-actions">${telBtns(r.telefono, 'btn small', 14)}
+      <button class="btn small${ripMatId === r.id ? ' primary' : ''}" data-act="rip-mat" data-id="${esc(r.id)}">${ic('box', 14)}Ricambi, ore e pre-fattura</button>
       ${s === 'riparato' || s === 'non_riparato' ? `<button class="btn small primary" data-act="rip-cons" data-id="${esc(r.id)}">${ic('check', 14)}Segna consegnato</button>` : ''}
       ${s === 'consegnato' ? `<button class="btn small" data-act="rip-unc" data-id="${esc(r.id)}">Annulla consegna</button>` : ''}
       <button class="btn small" data-act="rip-label" data-id="${esc(r.id)}">Stampa foglio A4</button>
       ${(s === 'riparato' || s === 'non_riparato') && r.telefono ? `<button class="btn small" data-act="rip-wa" data-id="${esc(r.id)}">Avvisa su WhatsApp</button>` : ''}
       <button class="btn small" data-act="rip-edit" data-id="${esc(r.id)}">${ic('edit', 14)}Modifica</button><button class="icon-btn small" data-act="rip-del" data-id="${esc(r.id)}" aria-label="Elimina">${ic('trash', 16)}</button></div></div>`;
+}
+/* ufficio: ricambi, ore, manodopera e invio in pre-fatturazione di una riparazione */
+function ripMatHtml(r){
+  const h = hoursOf(r), lock = !!r.preFatturaId, m = manodOf(r), fatto = r.stato === 'fatto';
+  const tot = baseOf(r) + matOf(r.id).filter(x => !x.annullato).reduce((a, x) => a + (Number(x.qta) || 0) * (matPrezzo(x) || 0), 0);
+  return `<div class="fotobox" style="margin-top:10px">
+    <label class="field" style="margin:0 0 8px"><span>Ore di lavoro</span><select data-riphrs="1" data-id="${esc(r.id)}"${lock || r.stato === 'non_fatto' ? ' disabled' : ''}>${oreOpts(h && r.stato !== 'non_fatto' ? h.ore : '')}</select></label>
+    ${m ? `<p style="margin:0 0 8px"><b>Manodopera:</b> ${esc(manodTxt(m))} = <b>${esc(fmtEur(m.importo))}</b></p>` : h && !costoOra() ? '<p class="muted" style="margin:0 0 8px">Imposta il costo orario in Pre-fatturazione → Dati della tua azienda per calcolare la manodopera.</p>' : ''}
+    ${usingDb ? matStripOffice(r) : ''}
+    <p style="margin:8px 0"><b>Totale riparazione (IVA esclusa): ${esc(fmtEur(tot))}</b></p>
+    <div class="job-actions">${lock ? '<span class="muted">Già in pre-fattura.</span>' : fatto ? `<button class="btn small${r.prefat ? '' : ' primary'}" data-act="rip-prefat" data-id="${esc(r.id)}">${ic(r.prefat ? 'check' : 'filetext', 14)}${r.prefat ? 'In pre-fatturazione: togli' : 'Manda in pre-fatturazione'}</button>` : '<span class="muted">Va in pre-fatturazione quando è «Riparato e provato».</span>'}</div></div>`;
 }
 function ripListHtml(){
   const q = ripQ.trim().toLowerCase();
@@ -6582,9 +6872,21 @@ function ripWDetailHtml(r){
   const s = ripState(r), li = (k, v) => v ? `<p class="line" style="margin:6px 0"><b>${k}:</b>&nbsp;${esc(v)}</p>` : '';
   return `<div class="sheet-head"><div><p class="eyebrow">${esc(r.num)} · ${RIP_ST[s]}</p><h2>${esc(r.modello)}</h2></div><button class="icon-btn" data-act="rip-wback" aria-label="Indietro">${ic('left', 20)}</button></div>
     ${li('Cliente', r.cliente)}${li('Matricola', r.matricola)}${li('In laboratorio dal', dmy(r.data))}${li('Difetto', r.difetto)}${li('Accessori', r.accessori)}
-    ${r.consegnato ? '<p class="muted">Già consegnato.</p>' : `<label class="field"><span>Nota: cosa è stato fatto</span><textarea id="ripWnote" maxlength="500" rows="4" placeholder="Es. sostituita scheda, provato con pulsantiera">${esc(ripNote)}</textarea></label>
+    ${r.consegnato ? '<p class="muted">Già consegnato.</p>' + wMatHtml(r) : `<label class="field"><span>Nota: cosa è stato fatto</span><textarea id="ripWnote" maxlength="500" rows="4" placeholder="Es. sostituita scheda, provato con pulsantiera">${esc(ripNote)}</textarea></label>
+      ${ripOreHtml(r)}
+      ${wMatHtml(r)}
       <div class="job-actions"><button class="btn primary" data-act="rip-wok">${ic('check', 16)}Riparato e provato</button><button class="btn" data-act="rip-wno">Non riparato</button></div>
       <div class="job-actions"><button class="btn small ghost" data-act="rip-wsave">Salva solo la nota</button>${s !== 'ricevuto' ? '<button class="btn small ghost" data-act="rip-wre">Rimetti da riparare</button>' : ''}</div>`}`;
+}
+/* ore di lavoro della riparazione (a passi di mezz'ora), salvate come per gli interventi: causale = ORE=x;PERS=1 */
+let ripOre = '';
+function ripOreHtml(r){
+  const open = r.stato === 'da_fare', cur = open ? ripOre : ((hoursOf(r) || {}).ore || '');
+  if (!open) return cur ? `<p class="line" style="margin:6px 0"><b>Ore di lavoro:</b>&nbsp;${esc(fmtOre(cur))}</p>` : '';
+  const off = cur && !ORE_CHIPS.includes(Number(cur));
+  return `<div class="cstep"><span class="cl">Ore di lavoro <small>obbligatorie per «Riparato e provato»</small></span>
+    <div class="qchips">${ORE_CHIPS.map(v => `<button type="button" class="qc" data-act="rip-ore" data-v="${v}" aria-pressed="${Number(cur) === v}">${v < 1 ? '30 min' : Number.isInteger(v) ? v + ' h' : Math.floor(v) + 'h 30'}</button>`).join('')}
+      <select class="qsel${off ? ' on' : ''}" data-ripore="1" aria-label="Altro"><option value="">Altro…</option>${ORE_OPTS.filter(v => !ORE_CHIPS.includes(v)).map(v => `<option value="${v}"${off && Number(cur) === v ? ' selected' : ''}>${fmtOre(v)}</option>`).join('')}</select></div></div>`;
 }
 function ripWRender(){
   let o = $('#ripOverlay');
@@ -6593,9 +6895,10 @@ function ripWRender(){
   if (!o) { o = document.createElement('div'); o.id = 'ripOverlay'; o.className = 'overlay'; document.body.insertBefore(o, document.body.firstChild); }
   const was = !o.hidden, old = o.querySelector('.sheet'), sc = old ? old.scrollTop : 0, a = document.activeElement, ft = a && a.id === 'ripWnote', fs = ft ? a.selectionStart : 0, fe = ft ? a.selectionEnd : 0;
   o.classList.toggle('w-sheet-re', was);
+  const wmk = wmFocusKeep(o);
   o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Motori">${r ? ripWDetailHtml(r)
     : `<div class="sheet-head"><div><p class="eyebrow">Laboratorio</p><h2>Motori</h2></div><button class="icon-btn" data-act="rip-wclose" aria-label="Chiudi">${ic('x', 20)}</button></div>${ripWListHtml()}`}</div>`;
-  o.hidden = false;
+  o.hidden = false; wmk();
   const s = o.querySelector('.sheet'); if (s) s.scrollTop = sc;
   if (ft) { const n = $('#ripWnote'); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fe); } catch(e){} } }
 }
@@ -6823,6 +7126,7 @@ function wSheetHtml(j){
     <div class="sheet-head"><div><p class="eyebrow">${esc(j.tipo || 'Intervento')}${j.durata ? ' · ' + esc(fmtDur(j.durata)) : ''}</p><h2>${esc(j.cliente)}</h2>${isUrg(j) ? `<div style="margin-top:6px">${tagsOf(j)}</div>` : ''}</div>
       <button class="icon-btn" data-act="w-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
     ${wStatoHtml(j, st)}
+    ${wMatHtml(j)}
     ${j.via ? `<p class="line" style="margin:12px 0 0">${ic('pin', 16)}<span>${esc(j.via)}</span></p>` : ''}
     ${j.automazione ? `<p class="line" style="margin:6px 0 0"><b>Impianto:</b>&nbsp;${esc(j.automazione)}</p>` : ''}
     ${j.automazione2 ? `<p class="line" style="margin:6px 0 0"><b>Impianto 2:</b>&nbsp;${esc(j.automazione2)}</p>` : ''}
@@ -6844,7 +7148,8 @@ function wSheetRender(){
   const vals = {}; o.querySelectorAll('textarea').forEach(n => { vals[n.dataset.causale ? 'c' : 'n'] = n.value; });
   const a = document.activeElement, fk = a && o.contains(a) && a.tagName === 'TEXTAREA' ? (a.dataset.causale ? 'c' : 'n') : '', fs = fk ? a.selectionStart : 0, fe = fk ? a.selectionEnd : 0;
   o.classList.toggle('w-sheet-re', was);
-  o.innerHTML = wSheetHtml(j); o.hidden = false;
+  const wmk = wmFocusKeep(o);
+  o.innerHTML = wSheetHtml(j); o.hidden = false; wmk();
   o.querySelectorAll('textarea').forEach(n => { const k = n.dataset.causale ? 'c' : 'n'; if (vals[k] !== undefined) n.value = vals[k]; });
   const s = o.querySelector('.sheet'); if (s) s.scrollTop = sc;
   if (fk) { const n = o.querySelector(fk === 'c' ? 'textarea[data-causale]' : 'textarea[data-wnote]'); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fe); } catch(e){} } }
