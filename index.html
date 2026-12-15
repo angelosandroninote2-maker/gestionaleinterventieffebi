@@ -527,9 +527,31 @@ html,body{overflow-x:hidden}
 .k-assign .np-ico,.k-start .np-ico{background:var(--brand-tint);color:var(--brand-text)}
 .np-txt{display:grid;gap:2px;min-width:0} .np-txt span{font-size:14px;color:var(--muted)} .np-txt small{font-size:12.5px;color:var(--muted)}
 /* magazzino */
-.scanrow{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
-.scanfield{flex:1 1 260px;margin:0}.scanfield input{font-size:20px;min-height:54px;font-family:'IBM Plex Mono',monospace;letter-spacing:.02em}
-.qtyfield{width:96px;margin:0}.qtyfield input{min-height:54px;font-size:18px;text-align:center}
+.scanrow{display:flex;gap:10px;align-items:flex-end;flex-wrap:nowrap}
+.scanfield{flex:1 1 auto;min-width:0;margin:0}.scanfield input{width:100%;min-width:0;font-size:20px;min-height:54px;font-family:'IBM Plex Mono',monospace;letter-spacing:.02em}
+.scanqty{display:flex;gap:10px;align-items:flex-end;flex:0 0 auto}
+.qtyfield{width:96px;flex:0 0 96px;margin:0}.qtyfield input{min-height:54px;font-size:18px;text-align:center}
+@media (max-width:560px){.scanrow{flex-wrap:wrap}.scanfield{flex:1 1 100%}.scanfield input{font-size:18px}.scanqty{flex:1 1 100%}.scanqty .btn{flex:1 1 auto}}
+.abbfly{margin-top:10px;border:2px solid var(--warn);background:var(--warn-tint);border-radius:14px;padding:12px;display:grid;gap:10px}
+.abbfly h3{margin:0;font-size:17px;color:var(--warn-text);line-height:1.3}.abbfly h3 code{font-family:var(--font-mono);background:var(--surface);padding:1px 6px;border-radius:6px;word-break:break-all}
+.abbfly .hint{font-size:13px;color:var(--warn-text)}.abbfly input[type=search]{min-height:50px;font-size:18px}
+.flyres{display:grid;gap:6px}
+.flyrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:56px;cursor:pointer}
+.flyrow.sel{outline:3px solid var(--ok);border-color:var(--ok)}
+.flyrow span:first-child{display:grid;gap:2px;min-width:0}.flyrow small{color:var(--muted)}
+.flyact{display:flex;gap:8px;flex-wrap:wrap}.flyact .btn{min-height:46px;flex:1 1 auto}
+.cartot{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.cartot span{background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-weight:600;font-size:14px}
+.cartot .w{background:var(--warn-tint);border-color:var(--warn);color:var(--warn-text)}
+.carlist{display:grid;gap:6px;min-width:0}
+.carrow{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface);min-width:0}
+.carrow.sosp{background:var(--warn-tint);border-color:var(--warn)}
+.carrow .q{font:700 20px var(--font-mono);min-width:52px;text-align:right}
+.carrow .m{flex:1;min-width:0;display:grid;gap:2px}.carrow .m strong{overflow-wrap:anywhere}.carrow small{color:var(--muted)}
+.caract{display:flex;gap:6px;flex-wrap:wrap}
+.carold{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface)}.carold summary{cursor:pointer}.carold .carlist{margin-top:8px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+@media (max-width:560px){.carrow{flex-wrap:wrap}.caract{margin-left:auto}}
 .scanrow .btn{min-height:54px}
 .scanstate{margin:10px 0 0;font-size:14px;font-weight:600}.scanstate.scan-on{color:var(--ok-text)}.scanstate.scan-off{color:var(--warn-text)}
 .scanflash{margin-top:10px;border-radius:12px;padding:14px 16px;font-size:17px;font-weight:600;background:var(--surface2);color:var(--muted)}
@@ -1302,7 +1324,7 @@ let workers = [], jobs = [], tipi = [], clienti = [], prefatture = [], azienda =
 let view = 'panoramica', mounted = null;
 let articoli = [], codeMap = {};            // magazzino: articoli e codice a barre -> articolo
 let magTab = 'carico', magQ = '', magFlt = '', inv = null, artId = null, artMov = [], artMovUnsub = null, artMovKey = '';
-let scanLog = [];
+
 let materiali = [], matLoaded = false, artLoaded = false, matBusy = {};   // ufficio: materiale aperto (da scaricare/verificare/pre-fatturare)
 let matW = {}, matUnsubW = null, matKeyW = '', matD = {}, matUnsubD = null, matKeyD = '', wMat = {};
 let catDocs = [], catArr = [];                                         // catalogo senza prezzi (per i lavoratori)
@@ -4273,46 +4295,294 @@ function beep(ok){
   } catch(e){}
 }
 function newId(p){ return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+/* ---------- Carico merci: riconoscimento, abbinamento al volo, codici in sospeso, «Questo carico» ---------- */
+/* prefisso EAN del produttore → marca (per mostrare prima gli articoli giusti). Per aggiungerne uno: ['prefisso', 'Marca'] */
+const EAN_PREF = [['3660849', 'Somfy'], ['8027908', 'BFT']];
+const marcaDaEan = c => (EAN_PREF.find(([p]) => String(c || '').startsWith(p)) || [])[1] || '';
+const prefDaEan = c => (EAN_PREF.find(([p]) => String(c || '').startsWith(p)) || [])[0] || '';
+const isBarcode = c => /^\d{8,14}$/.test(c);
+let eanMap = {};   // EAN importati da Excel → codice articolo (dal listino per l'ufficio, dal catalogo per i lavoratori)
+function buildEanMap(docs){ eanMap = {}; docs.filter(d => d.ean && Array.isArray(d.coppie)).forEach(d => d.coppie.forEach(x => { const e = normCode(x.e), c = normCode(x.c); if (e && c) eanMap[e] = c; })); }
+/* codice letto → {a} articolo in magazzino (anche "da abbinare"), {L} voce di listino, {} sconosciuto */
+function riconosci(code){
+  const id = codeMap[code], a = id ? artById(id) : null; if (a) return {a};
+  const ce = eanMap[code];
+  if (ce) { const i2 = codeMap[ce], b = i2 ? artById(i2) : null; if (b && !b.daAbbinare) return {a: b}; if (listMap[ce]) return {L: listMap[ce]}; }
+  return listMap[code] ? {L: listMap[code]} : {};
+}
+const sospOf = a => Number(a && a.sospesoQta) || 0;
+function addCodice(a, code){   // l'EAN sparato resta abbinato all'articolo: la volta dopo è riconosciuto subito
+  if (!a || !code || !isBarcode(code) || code === normCode(a.codice) || (a.codici || []).includes(code)) return null;
+  a.codici = (a.codici || []).concat([code]); codeMap[code] = a.id; return a.codici;
+}
+function movCarico(aid, qta, code, nota){
+  const mid = newId('m'), m = {id: mid, articoloId: aid, tipo: 'carico', qta, chi: chiSono(), quando: new Date().toISOString()};
+  if (code) m.codice = code; if (nota) m.nota = nota;
+  fb.setDoc(fb.doc(fb.db, 'movimenti', mid), m).catch(() => {}); return mid;
+}
+function artDaListino(L, code, giac){
+  const id = newId('a'), a = {id, codici: code && isBarcode(code) && code !== L.c ? [code] : [], codice: L.c, descrizione: L.d, marca: L.m, categoria: L.f === 'ricambi' ? 'Ricambi' : '', giacenza: giac, daAbbinare: false, creato: new Date().toISOString()};
+  articoli.push(a); buildCodeMap(); fb.setDoc(fb.doc(fb.db, 'articoli', id), a).catch(() => toast('Non sono riuscito a salvare l’articolo.')); return a;
+}
+function caricaArt(a, qta, code, nota){
+  const patch = {giacenza: fb.increment(qta)}, cc = addCodice(a, code); if (cc) patch.codici = cc;
+  a.giacenza = qtaOf(a) + qta;
+  fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), patch).catch(() => toast('Non sono riuscito ad aggiornare la giacenza.'));
+  const mid = movCarico(a.id, qta, code, nota);
+  carAdd({code: code || '', aid: a.id, qta, mid, nome: artNome(a), cod: a.codice || '', man: !code});
+  beep(true); flyMsg('ok', `+${qta} ${artNome(a)} · ora ${stockOf(a)}`);
+}
+function caricaL(L, qta, code, nota){
+  const a = articoli.find(x => !x.daAbbinare && normCode(x.codice) === L.c);
+  if (a) return caricaArt(a, qta, code, nota);
+  const n = artDaListino(L, code, qta), mid = movCarico(n.id, qta, code, nota);
+  carAdd({code: code || '', aid: n.id, qta, mid, nome: artNome(n), cod: n.codice, man: !code, nuovo: true});
+  beep(true); flyMsg('ok', `Nuovo in magazzino dal listino: +${qta} ${artNome(n)} · ora ${stockOf(n)}`);
+}
+function sospendi(code, qta){   // codice sconosciuto: nessuna giacenza, i pezzi restano in sospeso finché non si abbina
+  let a = codeMap[code] ? artById(codeMap[code]) : null;
+  if (a && a.daAbbinare) { a.sospesoQta = sospOf(a) + qta; fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {sospesoQta: fb.increment(qta)}).catch(() => {}); return a; }
+  const id = newId('a'); a = {id, codici: [code], codice: '', descrizione: '', marca: marcaDaEan(code), categoria: '', giacenza: 0, sospesoQta: qta, daAbbinare: true, creato: new Date().toISOString()};
+  articoli.push(a); codeMap[code] = id; fb.setDoc(fb.doc(fb.db, 'articoli', id), a).catch(() => toast('Non sono riuscito a salvare il codice nuovo.'));
+  return a;
+}
 function scanCode(raw, qtaRaw){
-  const code = normCode(raw), qta = Math.max(1, Math.min(9999, parseInt(qtaRaw, 10) || 1));
+  const txt = String(raw || '').trim(), code = normCode(txt), qta = Math.max(1, Math.min(9999, parseInt(qtaRaw, 10) || 1));
   if (!code || !usingDb) return;
-  let id = codeMap[code], created = false;
-  const L = !id ? listMap[code] : null;
-  if (!id) {   // codice mai visto: dal listino se c'è, altrimenti "da abbinare"
-    id = newId('a'); created = true;
-    const a = L ? {id, codici: [code], codice: L.c, descrizione: L.d, marca: L.m, categoria: L.f === 'ricambi' ? 'Ricambi' : '', giacenza: qta, daAbbinare: false, creato: new Date().toISOString()}
-      : {id, codici: [code], codice: '', descrizione: '', marca: '', categoria: '', giacenza: qta, daAbbinare: true, creato: new Date().toISOString()};
-    articoli.push(a); codeMap[code] = id;
-    fb.setDoc(fb.doc(fb.db, 'articoli', id), a).catch(() => toast('Non sono riuscito a salvare il codice nuovo.'));
-  } else {
-    const a = artById(id); if (a) a.giacenza = qtaOf(a) + qta;
-    fb.updateDoc(fb.doc(fb.db, 'articoli', id), {giacenza: fb.increment(qta)}).catch(() => toast('Non sono riuscito ad aggiornare la giacenza.'));
+  const prev = fly, r = riconosci(code);
+  if (r.a && !r.a.daAbbinare) { flyLascia(prev); caricaArt(r.a, qta, code); refreshMagazzino(); return; }
+  if (r.L) { flyLascia(prev); caricaL(r.L, qta, code); refreshMagazzino(); return; }
+  if (!r.a && !isBarcode(code)) { fly = {mode: 'cerca', q: txt, code, qta, sel: 0}; magFlash('idle', 'Scegli l’articolo da caricare nel riquadro giallo.'); refreshMagazzino(); flyFocus(); return; }
+  flyLascia(prev);
+  const a = sospendi(code, qta);
+  carAdd({code, aid: a.id, qta, sosp: true, nome: 'Codice ' + code});
+  beep(false); fly = {mode: 'scan', aid: a.id, code, qta, q: '', sel: 0};
+  magFlash('new', `Codice ${code} non riconosciuto: +${qta} in sospeso (non ancora in giacenza). Scegli l’articolo qui sotto.`);
+  refreshMagazzino(); flyFocus();
+}
+function flyLascia(prev){   // si spara un altro codice con il riquadro aperto: il precedente resta in sospeso
+  if (!prev) return; fly = null;
+  if (prev.mode === 'scan' && !prev.queue) toast('Codice ' + prev.code + ' lasciato in sospeso: lo abbini dopo.');
+}
+function flyMsg(kind, msg){ if ($('#scanFlash')) magFlash(kind, msg); else toast(msg); }
+function magFlash(kind, msg){ const f = $('#scanFlash'); if (!f) return; f.className = 'scanflash k-' + kind; f.textContent = msg; }
+
+/* «Questo carico»: un documento carichi/aperto (sopravvive a cambio pagina e ricarica); «Chiudi carico» lo archivia in carichi/{id} */
+let car = null, carLoaded = false, carQ = [], carPrev = null, fly = null;
+const carVuoto = () => ({id: 'aperto', bolla: '', aperto: new Date().toISOString(), chi: chiSono(), righe: []});
+function carSub(){
+  if (!usingDb || !canWrite || !fb) return;
+  sectionSub('mag-carico', fb.doc(fb.db, 'carichi', 'aperto'), s => {
+    car = s.exists() ? s.data() : carVuoto(); if (!Array.isArray(car.righe)) car.righe = [];
+    carLoaded = true;
+    if (carQ.length) { car.righe = car.righe.concat(carQ); carQ = []; carSave(); }
+    refreshMagazzino();
+  });
+}
+function carSave(){
+  if (!car || !usingDb) return;
+  fb.setDoc(fb.doc(fb.db, 'carichi', 'aperto'), JSON.parse(JSON.stringify(car)))
+    .catch(e => toast(e && e.code === 'permission-denied' ? 'Carico non salvato: mancano le regole di «carichi» nella console Firebase.' : 'Carico non salvato.'));
+}
+function carAdd(r){
+  const row = Object.assign({s: newId('s'), t: new Date().toISOString()}, r);
+  if (!carLoaded) { carQ.push(row); carSub(); return; }   // il carico aperto non è ancora arrivato: lo aggiungo appena c'è
+  car.righe.push(row); if (car.righe.length > 600) car.righe = car.righe.slice(-600); carSave();
+}
+function carRighe(){ return (car ? car.righe : []).concat(carQ); }
+function carRelink(oldId, nid, mid, mq){   // codice in sospeso abbinato: le sue righe diventano carico dell'articolo giusto
+  const a = artById(nid); let ch = false;
+  carRighe().forEach(r => { if (r.aid === oldId && r.sosp) { r.aid = nid; r.sosp = false; r.mid = mid; r.sh = mq; r.nome = artNome(a); r.cod = (a && a.codice) || ''; ch = true; } });
+  if (ch && carLoaded) carSave();
+}
+function carGroups(righe){
+  const g = {}, out = [];
+  righe.forEach(r => { const k = (r.sosp ? 's:' : '') + r.aid;
+    if (!g[k]) { g[k] = {k, aid: r.aid, sosp: !!r.sosp, qta: 0, n: 0, man: 0, last: r, code: r.code}; out.push(g[k]); }
+    const x = g[k]; x.qta += Number(r.qta) || 0; x.n++; if (r.man) x.man++; x.last = r; if (r.code) x.code = r.code; });
+  return out.sort((a, b) => a.last.t < b.last.t ? 1 : -1);
+}
+function carTot(righe){ const gr = carGroups(righe); return {art: gr.filter(x => !x.sosp).length, pz: righe.reduce((s, r) => s + (Number(r.qta) || 0), 0), sosp: gr.filter(x => x.sosp).length}; }
+const carTotHtml = t => `<div class="cartot"><span>${plural(t.art, 'articolo', 'articoli')}</span><span>${plural(t.pz, 'pezzo', 'pezzi')}</span>${t.sosp ? `<span class="w">${t.sosp} in sospeso</span>` : ''}</div>`;
+function carRowHtml(x, live){
+  const a = artById(x.aid), r = x.last;
+  const nome = x.sosp ? 'Codice ' + (x.code || '') : (a ? artNome(a) : r.nome || 'Articolo');
+  const det = x.sosp ? ['In sospeso: non ancora in giacenza', hhmm(r.t)]
+    : [(a && a.codice) || r.cod, a && a.marca, x.n > 1 ? x.n + ' spari · ultimo ' + hhmm(r.t) : (x.man ? 'caricato a mano · ' : '') + hhmm(r.t)];
+  return `<div class="carrow${x.sosp ? ' sosp' : ''}"><span class="q">+${x.qta}</span><span class="m"><strong>${esc(nome)}</strong><small>${det.filter(Boolean).map(esc).join(' · ')}</small></span>
+    ${live ? `<span class="caract">${x.sosp && a && a.daAbbinare ? `<button class="btn small primary" data-act="car-abb" data-id="${esc(x.aid)}">Abbina</button>` : ''}<button class="btn small ghost" data-act="car-undo" data-id="${esc(x.k)}" title="Annulla l’ultimo sparo di questa riga">Annulla</button></span>` : ''}</div>`;
+}
+function carFix(){   // righe in sospeso abbinate altrove (Inventario, import EAN, altro computer): diventano carico
+  if (!carLoaded || !artLoaded || !car) return; let ch = false;
+  car.righe.forEach(r => { if (!r.sosp) return; const a = artById(r.aid); if (a && a.daAbbinare) return;
+    const b = a || (r.code && codeMap[r.code] ? artById(codeMap[r.code]) : null); if (!b || b.daAbbinare) return;
+    Object.assign(r, {aid: b.id, sosp: false, sh: r.qta || 1, nome: artNome(b), cod: b.codice || ''}); ch = true; });
+  if (ch) carSave();
+}
+function carListHtml(){
+  if (!carLoaded && !carQ.length) return '<p class="muted">Carico il carico aperto…</p>';
+  carFix();
+  const righe = carRighe(); if (!righe.length) return '<p class="muted" style="margin:10px 0 0">Ancora niente in questo carico: spara il primo codice.</p>';
+  return carTotHtml(carTot(righe)) + `<div class="carlist">${carGroups(righe).map(x => carRowHtml(x, true)).join('')}</div>`;
+}
+function carUndo(k){   // annulla l'ultimo sparo della riga
+  const righe = car ? car.righe : []; let i = -1;
+  for (let j = righe.length - 1; j >= 0; j--) if ((righe[j].sosp ? 's:' : '') + righe[j].aid === k) { i = j; break; }
+  if (i < 0) return;
+  const r = righe[i], a = artById(r.aid), q = Number(r.qta) || 0;
+  righe.splice(i, 1);
+  if (r.sosp) {
+    if (a && a.daAbbinare) { a.sospesoQta = sospOf(a) - q;
+      if (a.sospesoQta <= 0 && qtaOf(a) <= 0) { articoli = articoli.filter(x => x.id !== a.id); buildCodeMap(); fb.deleteDoc(fb.doc(fb.db, 'articoli', a.id)).catch(() => {}); if (fly && fly.aid === a.id) fly = null; }
+      else fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {sospesoQta: fb.increment(-q)}).catch(() => {}); }
+  } else if (a) {
+    const solo = r.nuovo && !righe.some(x => x.aid === a.id) && qtaOf(a) === q && !pendOf(a);
+    if (solo) { articoli = articoli.filter(x => x.id !== a.id); buildCodeMap(); fb.deleteDoc(fb.doc(fb.db, 'articoli', a.id)).catch(() => {}); }
+    else { a.giacenza = qtaOf(a) - q; fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {giacenza: fb.increment(-q)}).catch(() => {}); }
+    if (r.mid && !r.sh) fb.deleteDoc(fb.doc(fb.db, 'movimenti', r.mid)).catch(() => {});
+    else movCarico(a.id, -q, r.code, 'Sparo annullato');
   }
-  const mid = newId('m');
-  fb.setDoc(fb.doc(fb.db, 'movimenti', mid), {id: mid, articoloId: id, tipo: 'carico', qta, codice: code, chi: chiSono(), quando: new Date().toISOString()}).catch(() => {});
-  scanLog.unshift({mid, id, code, qta, created, t: Date.now(), annullato: false});
-  scanLog = scanLog.slice(0, 30);
-  const a = artById(id), unknown = created && a.daAbbinare;
-  beep(!unknown);
-  magFlash(unknown ? 'new' : 'ok', unknown ? `Codice nuovo ${code}: +${qta}, messo tra quelli da abbinare` : `${created ? 'Nuovo in magazzino dal listino: ' : ''}+${qta} ${artNome(a)} · ora ${stockOf(a)}`);
+  carSave(); magFlash('undo', 'Sparo annullato.'); refreshMagazzino();
+}
+function carChiudi(){
+  const righe = car ? car.righe : []; if (!righe.length) { toast('Il carico è vuoto: niente da chiudere.'); return; }
+  const now = new Date().toISOString(), id = 'c' + Date.now().toString(36);
+  const d = Object.assign(JSON.parse(JSON.stringify(car)), {id, chiuso: now, chiusoDa: chiSono(), tot: carTot(righe)});
+  fb.setDoc(fb.doc(fb.db, 'carichi', id), d).catch(() => toast('Carico non archiviato: riprova.'));
+  car = carVuoto(); carSave(); carPrev = null; fly = null;
+  toast('Carico chiuso e archiviato. Ne è aperto uno nuovo.'); mounted = null; render();
+}
+async function carPrevLoad(){
+  if (carPrev) { carPrev = null; refreshMagazzino(); return; }
+  carPrev = 'load'; refreshMagazzino();
+  try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'carichi'), fb.orderBy('chiuso', 'desc'), fb.limit(20)));
+    carPrev = sn.docs.map(d => d.data()).filter(d => d.chiuso).sort((a, b) => a.chiuso < b.chiuso ? 1 : -1);
+  } catch(e) { carPrev = null; toast('Non riesco a leggere i carichi precedenti.'); }
   refreshMagazzino();
 }
-function undoScan(mid){
-  const s = scanLog.find(x => x.mid === mid); if (!s || s.annullato) return;
-  s.annullato = true;
-  const a = artById(s.id);
-  if (s.created && a && qtaOf(a) <= s.qta) { articoli = articoli.filter(x => x.id !== s.id); delete codeMap[s.code]; fb.deleteDoc(fb.doc(fb.db, 'articoli', s.id)).catch(() => {}); }
-  else { if (a) a.giacenza = qtaOf(a) - s.qta; fb.updateDoc(fb.doc(fb.db, 'articoli', s.id), {giacenza: fb.increment(-s.qta)}).catch(() => {}); }
-  fb.deleteDoc(fb.doc(fb.db, 'movimenti', mid)).catch(() => {});
-  magFlash('undo', 'Sparo annullato.'); refreshMagazzino();
+function carPrevHtml(){
+  if (!carPrev) return ''; if (carPrev === 'load') return '<p class="muted">Carico l’elenco…</p>';
+  if (!carPrev.length) return '<p class="muted">Nessun carico chiuso.</p>';
+  return `<h3 class="panel-title" style="margin-top:16px">Carichi precedenti</h3><div class="carlist">` + carPrev.map(c => { const t = c.tot || carTot(c.righe || []);
+    return `<details class="carold"><summary><b>${esc(whenTxt(c.chiuso))}</b>${c.bolla ? ' · ' + esc(c.bolla) : ''} <span class="muted">· ${plural(t.pz, 'pezzo', 'pezzi')}${t.sosp ? ' · ' + t.sosp + ' in sospeso' : ''}${c.chiusoDa ? ' · ' + esc(c.chiusoDa) : ''}</span></summary>
+      <div class="carlist">${carGroups(c.righe || []).map(x => carRowHtml(x, false)).join('')}</div></details>`; }).join('') + `</div>`;
 }
-function magFlash(kind, msg){ const f = $('#scanFlash'); if (!f) return; f.className = 'scanflash k-' + kind; f.textContent = msg; }
+
+/* riquadro giallo di abbinamento: mode scan (codice sparato), cerca (nome scritto a mano), inv (conteggio inventario); queue = «Abbina ora» uno dopo l'altro */
+function flyList(){
+  const f = fly; if (!f || !String(f.q || '').trim()) return [];
+  const brand = marcaDaEan(f.code); let l = catSearch(f.q, brand ? 400 : 8);
+  if (brand) l = l.filter(L => L.m === brand).concat(l.filter(L => L.m !== brand));
+  return l.slice(0, 8);
+}
+function flyResHtml(){
+  const f = fly; if (!f) return '';
+  if (!listArr.length) return '<p class="muted" style="margin:0">I listini Somfy/BFT non sono ancora importati: usa «Articolo non a listino».</p>';
+  if (!String(f.q || '').trim()) return '<p class="muted" style="margin:0">Scrivi il nome o il codice (es. «deimos 600», «P111», «sonesse»).</p>';
+  const l = flyList(); f.list = l; if (f.sel >= l.length) f.sel = 0;
+  if (!l.length) return '<p class="muted" style="margin:0">Nessun articolo trovato: prova un’altra parola o usa «Articolo non a listino».</p>';
+  const by = {}; articoli.forEach(a => { if (a.codice && !a.daAbbinare) by[normCode(a.codice)] = a; });
+  return l.map((L, i) => { const a = by[L.c];
+    return `<button type="button" class="flyrow${i === f.sel ? ' sel' : ''}" data-act="fly-pick" data-code="${esc(L.c)}"><span><strong>${esc(L.d)}</strong><small>${esc(L.c)} · ${esc(L.m)}${L.f === 'ricambi' ? ' · ricambio' : ''} · ${a ? 'in magazzino ' + stockOf(a) + ' pz' : 'non in magazzino'}</small></span><span class="btn small${i === f.sel ? ' primary' : ''}">Scegli</span></button>`; }).join('');
+}
+function flyHtml(){
+  const f = fly; if (!f) return '';
+  const a = f.aid ? artById(f.aid) : null;
+  if (f.aid && (!a || !a.daAbbinare)) { fly = null; return ''; }   // abbinato altrove nel frattempo
+  const pref = prefDaEan(f.code), brand = marcaDaEan(f.code);
+  const pz = f.mode === 'inv' ? (f.code && inv ? inv.counts['c:' + f.code] || f.qta : f.qta) : a ? sospOf(a) : f.qta;
+  const title = f.mode === 'cerca' ? 'Che articolo vuoi caricare?' : `Codice <code>${esc(f.code)}</code> non riconosciuto: che articolo è?`;
+  const left = f.queue ? daAbbinare().filter(x => !(f.skip || []).includes(x.id)).length : 0;
+  const hint = [brand ? `Inizia con ${pref} → prima gli articoli <b>${esc(brand)}</b>` : '', `${f.mode === 'inv' ? 'pezzi contati' : f.mode === 'cerca' ? 'pezzi da caricare' : 'pezzi in sospeso'}: <b>${pz}</b>`, left > 1 ? `ancora ${left - 1} dopo questo` : ''].filter(Boolean).join(' · ');
+  if (f.nuovo) {
+    const marche = [['', 'Scegli…'], ['Somfy', 'Somfy'], ['BFT', 'BFT'], ['Altro', 'Altro']];
+    return `<div class="abbfly"><h3>${title}</h3><div class="hint">${hint}</div>
+      <div class="fgrid"><label class="field span2"><span>Descrizione</span><input id="flyD" maxlength="160" placeholder="Es. Staffa di fissaggio motore"></label>
+        <label class="field"><span>Marca</span><select id="flyM">${opts(marche, brand)}</select></label>
+        <label class="field"><span>Codice articolo (facoltativo)</span><input id="flyC" maxlength="40"></label></div>
+      <div class="flyact"><button type="button" class="btn primary" data-act="fly-new-ok">${ic('check', 16)}${f.mode === 'inv' ? 'Crea e conta' : 'Crea e carica'}</button><button type="button" class="btn ghost" data-act="fly-new-x">Torna alla ricerca</button></div></div>`;
+  }
+  const keep = f.mode === 'cerca' && f.code && !/\s/.test(String(f.q || '').trim());
+  return `<div class="abbfly"><h3>${title}</h3><div class="hint">${hint}</div>
+    <label class="field" style="margin:0"><span>Cerca nel listino</span><input type="search" id="flyQ" value="${esc(f.q || '')}" autocomplete="off" spellcheck="false" placeholder="Nome o codice articolo"></label>
+    <div class="flyres" id="flyRes">${flyResHtml()}</div>
+    <small class="muted">Frecce ↑↓ e Invio per scegliere.${f.mode !== 'cerca' ? ' Da ora la pistola riconoscerà questo codice da sola.' : ''}</small>
+    <div class="flyact"><button type="button" class="btn" data-act="fly-new">Articolo non a listino</button>
+      ${keep ? `<button type="button" class="btn ghost" data-act="fly-keep">È un codice a barre: tienilo in sospeso</button>` : ''}
+      <button type="button" class="btn ghost" data-act="fly-later">${f.mode === 'cerca' ? 'Chiudi' : f.queue ? 'Lo abbino dopo (prossimo)' : 'Lo abbino dopo'}</button></div></div>`;
+}
+function flyRender(focus){ const b = $('#flyBox'); if (b) b.innerHTML = flyHtml(); if (focus) flyFocus(); scanStateUpd(); }
+function flyFocus(){ setTimeout(() => { const i = $('#flyQ') || $('#flyD'); if (i) { i.focus(); try { const n = i.value.length; i.setSelectionRange(n, n); } catch(e){} } else { const s = $('#scanIn') || $('#invIn'); if (s) s.focus(); } }, 0); }
+function flyBack(){ const s = $('#scanIn') || $('#invIn'); if (s) s.focus(); }
+function flyNext(){   // «Abbina ora»: passa al prossimo codice da abbinare
+  const f = fly, skip = (f && f.skip) || [];
+  const a = daAbbinare().find(x => !skip.includes(x.id));
+  if (!a) { fly = null; flyRender(); toast(skip.length ? 'Fatto. Restano ' + plural(skip.length, 'codice', 'codici') + ' da abbinare dopo.' : 'Tutti i codici sono abbinati.'); refreshMagazzino(); return; }
+  fly = {mode: 'scan', queue: true, skip, aid: a.id, code: (a.codici || [])[0] || '', q: '', sel: 0}; flyRender(true);
+}
+function flyDone(){ if (fly && fly.queue) flyNext(); else { fly = null; flyRender(); flyBack(); } refreshMagazzino(); }
+function flyPick(L){
+  const f = fly; if (!f || !L) return;
+  if (f.mode === 'cerca') { fly = null; caricaL(L, f.qta, '', 'caricato a mano'); flyDone(); return; }
+  if (f.mode === 'inv') { invAbbina(f, a => a || articoli.find(x => !x.daAbbinare && normCode(x.codice) === L.c) || artDaListino(L, f.code, 0), L); return; }
+  const a = artById(f.aid); if (!a || !a.daAbbinare) { flyDone(); return; }
+  const q = sospOf(a), nid = abbinaA(a, L), b = artById(nid);
+  beep(true); flyMsg('ok', `${q ? '+' + q + ' ' : 'Abbinato: '}${artNome(b)} · ora ${stockOf(b)}`);
+  flyDone();
+}
+function flyNuovo(){
+  const f = fly; if (!f) return;
+  const d = String(($('#flyD') || {}).value || '').trim().slice(0, 160), m = String(($('#flyM') || {}).value || ''), c = normCode(($('#flyC') || {}).value).slice(0, 40);
+  if (!d) { toast('Scrivi la descrizione dell’articolo.'); const i = $('#flyD'); if (i) i.focus(); return; }
+  if (c && articoli.some(x => !x.daAbbinare && normCode(x.codice) === c)) { toast('Il codice ' + c + ' è già in magazzino: cercalo nella ricerca.'); return; }
+  const extra = {descrizione: d, marca: m, codice: c, categoria: ''};
+  const nuovo = giac => { const id = newId('a'), a = Object.assign({id, codici: f.code && isBarcode(f.code) ? [f.code] : [], giacenza: giac, daAbbinare: false, creato: new Date().toISOString()}, extra);
+    articoli.push(a); buildCodeMap(); fb.setDoc(fb.doc(fb.db, 'articoli', id), a).catch(() => toast('Non sono riuscito a salvare l’articolo.')); return a; };
+  if (f.mode === 'inv') { invAbbina(f, a => a || nuovo(0), null, extra); return; }
+  if (f.mode === 'cerca') { fly = null; const a = nuovo(f.qta), mid = movCarico(a.id, f.qta, '', 'caricato a mano');
+    carAdd({code: '', aid: a.id, qta: f.qta, mid, nome: d, cod: c, man: true, nuovo: true}); beep(true); flyMsg('ok', `+${f.qta} ${d} · ora ${stockOf(a)}`); flyDone(); return; }
+  const a = artById(f.aid); if (!a || !a.daAbbinare) { flyDone(); return; }
+  const q = sospOf(a), nid = abbinaA(a, null, extra), b = artById(nid);
+  beep(true); flyMsg('ok', `+${q} ${artNome(b)} · ora ${stockOf(b)}`); flyDone();
+}
+function flyLater(){
+  const f = fly; if (!f) return;
+  if (f.queue) { f.skip = (f.skip || []).concat([f.aid]); flyNext(); return; }
+  if (f.mode === 'scan') toast('Codice ' + f.code + ' in sospeso: i pezzi non entrano in giacenza finché non lo abbini (Inventario → Abbina ora).');
+  fly = null; flyRender(); flyBack(); refreshMagazzino();
+}
+function flyKeep(){   // nome scritto che in realtà è un codice a barre non numerico
+  const f = fly; if (!f || f.mode !== 'cerca') return;
+  const a = sospendi(f.code, f.qta); carAdd({code: f.code, aid: a.id, qta: f.qta, sosp: true, nome: 'Codice ' + f.code});
+  fly = null; magFlash('new', `Codice ${f.code}: +${f.qta} in sospeso.`); flyRender(); flyBack(); refreshMagazzino();
+}
+function flyKey(e){
+  const f = fly; if (!f) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = (f.list || []).length; if (!n) return; f.sel = (f.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; const r = $('#flyRes'); if (r) r.innerHTML = flyResHtml(); return; }
+  if (e.key === 'Escape') { e.preventDefault(); flyLater(); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const v = String(e.target.value || '').trim(), c = normCode(v);
+  if (isBarcode(c) && !listMap[c]) {   // la pistola ha sparato dentro la ricerca: è il codice successivo
+    e.target.value = ''; f.q = '';
+    if (f.mode === 'inv') { invScan(c, ($('#invQta') || {}).value || 1); }
+    else if (!$('#scanIn')) toast('Per caricare i pezzi vai in Carico merci.');
+    else scanCode(c, ($('#scanQta') || {}).value || 1);
+    return;
+  }
+  f.q = v; const l = flyList(); f.list = l;
+  if (listMap[c] && !l.includes(listMap[c])) { flyPick(listMap[c]); return; }
+  if (l[f.sel]) flyPick(l[f.sel]);
+}
 function mountMagazzino(){
   if (magTab !== 'carico' && magTab !== 'inventario' && magTab !== 'motori') magTab = 'carico';
+  if (magFlt === 'abbinare') magFlt = '';
+  if (fly && ((fly.mode === 'inv') !== (magTab === 'inventario' && !!inv) || (fly.mode !== 'inv' && !fly.queue && magTab !== 'carico'))) fly = null;
+  if (magTab === 'carico') carSub();
   if (magTab === 'motori') ensureMotori();
   const tab = (t, icon, label, pill) => `<button role="tab" data-act="mag-tab" data-tab="${t}" aria-selected="${magTab === t}">${ic(icon, 16)}${label}${pill || ''}</button>`;
   const head = `<div class="pagehead"><div><h2>Magazzino</h2><p class="sub">Somfy e BFT: entrate con la pistola e controllo della merce</p></div>${canWrite ? `<button class="btn primary" id="bftOpenBtn" data-act="bft-open" style="align-self:flex-start">${ic('cart', 17)}Ordine BFT</button>` : ''}</div>
-    <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
+    <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span><span class="pill warn" id="magCntS"' + (daAbbinare().length ? '' : ' hidden') + ' title="Codici da abbinare">' + daAbbinare().length + '</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
   let body = '';
   if (magTab === 'motori') {
     body = `${motDraft ? motFormHtml() : ''}<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Motori smontati</h2>${motDraft ? '' : `<button class="btn primary" data-act="mot-new">${ic('plus', 16)}Carica motore</button>`}</div>
@@ -4323,37 +4593,52 @@ function mountMagazzino(){
   } else if (magTab === 'carico') {
     body = `<section class="panel scanpanel"><h2 class="panel-title">Merce entrata</h2>
       <form id="scanForm" autocomplete="off"><div class="scanrow">
-        <label class="field scanfield"><span>Spara il codice a barre</span><input id="scanIn" name="code" inputmode="none" autocomplete="off" spellcheck="false" placeholder="In attesa della pistola…"></label>
-        <label class="field qtyfield"><span>Pezzi</span><input id="scanQta" name="qta" type="number" min="1" max="9999" value="1" inputmode="numeric"></label>
-        <button class="btn primary" type="submit">Aggiungi</button></div></form>
+        <label class="field scanfield"><span>Spara il codice (o scrivi il nome e premi Invio)</span><input id="scanIn" name="code" inputmode="none" autocomplete="off" spellcheck="false" placeholder="In attesa della pistola…"></label>
+        <div class="scanqty"><label class="field qtyfield"><span>Pezzi</span><input id="scanQta" name="qta" type="number" min="1" max="9999" value="1" inputmode="numeric"></label>
+        <button class="btn primary" type="submit">Aggiungi</button></div></div></form>
       <p class="scanstate" id="scanState"></p>
-      <div class="scanflash k-idle" id="scanFlash" role="status" aria-live="polite">Ogni sparo aggiunge i pezzi indicati. Per una confezione da 10, scrivi 10 in "Pezzi" prima di sparare.</div>
+      <div id="flyBox">${flyHtml()}</div>
+      <div class="scanflash k-idle" id="scanFlash" role="status" aria-live="polite">Ogni sparo aggiunge i pezzi indicati. Per una confezione da 10, scrivi 10 in "Pezzi" prima di sparare. Senza codice a barre: scrivi il nome nel campo e premi Invio.</div>
     </section>
-    <section class="panel"><h2 class="panel-title">Merce senza codice a barre</h2>
-      <label class="field" style="margin:0"><span>Cerca nel catalogo Somfy/BFT e carica i pezzi</span><input type="search" id="catQ" value="${esc(catQ)}" placeholder="Codice o descrizione"></label>
-      <div id="catRes" style="margin-top:12px">${catResHtml()}</div></section>
-    <section class="panel"><h2 class="panel-title">Ultimi spari</h2><div id="scanList"></div></section>`;
+    <section class="panel" id="carPanel"><div class="split"><h2 class="panel-title" style="margin:0">Questo carico</h2><small class="muted" id="carInfo"></small></div>
+      <label class="field" style="margin:10px 0 0"><span>Bolla (facoltativa)</span><input id="carBolla" maxlength="120" placeholder="Fornitore, numero e data del documento" value="${esc((car && car.bolla) || '')}"></label>
+      <div id="carList">${carListHtml()}</div>
+      <div class="form-actions"><button class="btn primary" data-act="car-close">${ic('check', 16)}Chiudi carico</button><button class="btn ghost" data-act="car-prev">Carichi precedenti</button></div>
+      <div id="carPrev"></div></section>`;
   } else {
     body = `${inv ? invPanelHtml() : ''}
     <section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Giacenze</h2>
         ${inv ? '' : `<button class="btn primary" data-act="inv-start">${ic('scan', 16)}Conteggio inventario</button>`}</div>
       <div class="magtools" style="margin-top:12px"><label class="field" style="margin:0;flex:1"><span>Cerca (descrizione, codice articolo o codice a barre)</span><input type="search" id="magQ" value="${esc(magQ)}"></label>
-        <label class="field" style="margin:0"><span>Mostra</span><select id="magFlt">${opts([['', 'Tutti gli articoli'], ['abbinare', 'Codici da abbinare'], ['zero', 'A zero o sotto zero']], magFlt)}</select></label></div>
-      <div id="abbNote"></div>
+        <label class="field" style="margin:0"><span>Mostra</span><select id="magFlt">${opts([['', 'Tutti gli articoli'], ['zero', 'A zero o sotto zero']], magFlt)}</select></label></div>
+      <div id="abbNote"></div>${inv ? '' : `<div id="flyBox">${flyHtml()}</div>`}
       <div id="artList" style="margin-top:12px"></div></section>
     <details class="panel smart-panel" id="lstPanel"><summary>${ic('filetext', 20)}Listini Somfy / BFT <span class="pill" id="magCntL">0</span></summary>
       <div class="inner"><div class="split"><span class="muted">Prezzi e descrizioni degli articoli. Ogni anno reimporti i listini nuovi.</span>
-        ${role === 'titolare' ? `<label class="btn">${ic('download', 16)}Importa Excel<input type="file" id="impFile" accept=".xlsx,.csv" hidden></label>` : ''}</div>
+        ${role === 'titolare' ? `<span class="btnrow"><label class="btn">${ic('download', 16)}Importa Excel<input type="file" id="impFile" accept=".xlsx,.csv" hidden></label><label class="btn">${ic('scan', 16)}Importa codici EAN<input type="file" id="eanFile" accept=".xlsx,.csv" hidden></label></span>` : ''}</div>
         <div id="catInfo" style="margin-top:10px">${catInfoHtml()}</div></div></details>`;
   }
   $('#app').innerHTML = head + body;
-  if (impPrev) { const d = $('#lstPanel'); if (d) d.open = true; }
-  if (magTab === 'carico') setTimeout(() => { const i = $('#scanIn'); if (i) i.focus(); scanStateUpd(); }, 0);
-  if (magTab === 'inventario' && inv) setTimeout(() => { const i = $('#invIn'); if (i) i.focus(); }, 0);
+  if (impPrev || eanPrev) { const d = $('#lstPanel'); if (d) d.open = true; }
+  if (magTab === 'carico') setTimeout(() => { const i = $('#flyQ') || $('#scanIn'); if (i) i.focus(); scanStateUpd(); carInfoUpd(); }, 0);
+  if (magTab === 'inventario' && inv) setTimeout(() => { const i = $('#flyQ') || $('#invIn'); if (i) i.focus(); }, 0);
+}
+function carInfoUpd(){
+  const i = $('#carInfo'); if (i) i.textContent = car && car.righe.length ? 'aperto ' + whenTxt(car.aperto) + (car.chi ? ' · ' + car.chi : '') : '';
+  const b = $('#carBolla'); if (b && document.activeElement !== b) b.value = (car && car.bolla) || '';
+}
+const daAbbVecchi = () => daAbbinare().filter(a => qtaOf(a) > 0);   // creati prima del v47: i pezzi erano in giacenza
+function abbVecchiSposta(){
+  const l = daAbbVecchi(); if (!l.length) return;
+  l.forEach(a => { const q = qtaOf(a); a.sospesoQta = sospOf(a) + q; a.giacenza = 0;
+    fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {giacenza: 0, sospesoQta: a.sospesoQta}).catch(() => {});
+    movCarico(a.id, -q, (a.codici || [])[0] || '', 'Spostato in sospeso: codice da abbinare'); });
+  toast(plural(l.length, 'codice spostato', 'codici spostati') + ' in sospeso. I pezzi tornano in giacenza quando li abbini.'); refreshMagazzino();
 }
 function scanStateUpd(){
   const st = $('#scanState'); if (!st) return;
   const on = document.activeElement && document.activeElement.id === 'scanIn';
+  if (fly && !on) { st.className = 'scanstate scan-on'; st.textContent = '● Scegli l’articolo nel riquadro giallo, oppure spara il codice successivo'; return; }
   st.className = 'scanstate ' + (on ? 'scan-on' : 'scan-off');
   st.innerHTML = on ? '● Pronto: spara il codice' : '● In pausa: <button class="linkbtn" data-act="scan-focus">tocca qui per riprendere a sparare</button>';
 }
@@ -4368,30 +4653,27 @@ function refreshMagazzino(){
   if (!bft.open && canWrite && listArr.length && bft.idxSrc !== listArr) (window.requestIdleCallback || setTimeout)(() => { if (bft.idxSrc !== listArr) bftIndex(); });
   const ca = $('#magCntA'), cd = null, cl = $('#magCntL');
   { const ml = $('#motList'); if (ml) ml.innerHTML = motListHtml(); const mc = $('#magCntM'); if (mc) mc.textContent = motori.filter(mo => mo.stato !== 'usato').length; }
-  const an = $('#abbNote'); if (an) { const n = daAbbinare().length;
-    an.innerHTML = magFlt === 'abbinare' ? '<p class="muted" style="margin:10px 0 0">Codici sparati che non sono nel listino: aprili e abbinali all’articolo giusto (o scrivi tu la descrizione). Da lì in poi la pistola li riconosce.</p>'
-      : n ? `<div class="notice" style="margin:10px 0 0"><span>${plural(n, 'codice da abbinare', 'codici da abbinare')} tra quelli sparati.</span><button class="btn small" data-act="mag-flt" data-f="abbinare">Mostra</button></div>` : ''; }
+  const an = $('#abbNote'); if (an) { const n = daAbbinare().length, nv = daAbbVecchi().length;
+    an.innerHTML = (n ? `<div class="notice" style="margin:10px 0 0"><span>${plural(n, 'codice da abbinare', 'codici da abbinare')}: i pezzi sono in sospeso e non contano nelle giacenze.</span><button class="btn small primary" data-act="abb-coda">Abbina ora</button></div>` : '')
+      + (nv ? `<div class="notice" style="margin:10px 0 0"><span>${plural(nv, 'codice vecchio da abbinare ha', 'codici vecchi da abbinare hanno')} ancora pezzi in giacenza (${daAbbVecchi().reduce((s, a) => s + qtaOf(a), 0)} pz). Spostali in sospeso: i pezzi non si perdono, tornano in giacenza quando li abbini.</span><button class="btn small" data-act="abb-vecchi">Sposta in sospeso</button></div>` : ''); }
+  { const s = $('#magCntS'); if (s) { s.textContent = daAbbinare().length; s.hidden = !daAbbinare().length; } }
+  const fbx = $('#flyBox'); if (fbx) { if (fly && fbx.contains(document.activeElement)) { const r = $('#flyRes'); if (r) r.innerHTML = flyResHtml(); } else fbx.innerHTML = flyHtml(); }
+  { const cl2 = $('#carList'); if (cl2) cl2.innerHTML = carListHtml(); const cp = $('#carPrev'); if (cp) cp.innerHTML = carPrevHtml(); carInfoUpd(); }
   const il = $('#invList'); if (il) il.innerHTML = invListHtml();
   if (cl) cl.textContent = listArr.length;
   const cr = $('#catRes'); if (cr) cr.innerHTML = catResHtml();
   const ci = $('#catInfo'); if (ci) ci.innerHTML = catInfoHtml();
-  if (ca) ca.textContent = articoli.length;
+  if (ca) ca.textContent = articoli.filter(a => !a.daAbbinare).length;
   if (cd) cd.textContent = daAbbinare().length;
-  const sl = $('#scanList');
-  if (sl) sl.innerHTML = scanLog.length ? `<div class="rows">` + scanLog.map(s => { const a = artById(s.id);
-      return `<div class="row${s.annullato ? ' st-fatto' : ''}"><div class="row-main"><strong>+${s.qta} ${esc(a ? artNome(a) : 'Codice ' + s.code)}</strong>${s.created ? (a && !a.daAbbinare ? ' <span class="tag type">Nuovo dal listino</span>' : ' <span class="tag late">Da abbinare</span>') : ''}${s.annullato ? ' <span class="tag paused">Annullato</span>' : ''}
-        <small>${esc(s.code)} · ${esc(hhmm(new Date(s.t).toISOString()))}${a && !s.annullato ? ' · giacenza attuale ' + stockOf(a) : ''}</small></div>
-        ${s.annullato ? '' : `<button class="btn small ghost" data-act="scan-undo" data-id="${esc(s.mid)}">Annulla</button>`}</div>`; }).join('') + `</div>`
-    : '<p class="muted">Ancora nessuno sparo in questa sessione.</p>';
   const al = $('#artList');
   if (al) {
     const q = norm(magQ.trim());
-    let l = magFlt === 'abbinare' ? daAbbinare() : articoli.slice();
+    let l = articoli.filter(a => !a.daAbbinare);   // i codici da abbinare non sono giacenze: hanno l'avviso sopra
     if (magFlt === 'zero') l = l.filter(a => stockOf(a) <= 0);
     if (q) l = l.filter(a => norm([a.descrizione, a.codice, a.marca, a.categoria].concat(a.codici || []).join(' ')).includes(q));
     l = l.slice().sort((x, y) => artNome(x).localeCompare(artNome(y)));
     al.innerHTML = l.length ? `<div class="artlist">${l.slice(0, 300).map(artRow).join('')}</div>${l.length > 300 ? `<p class="muted">Mostro i primi 300 di ${l.length}: affina la ricerca.</p>` : ''}`
-      : `<p class="muted">${magFlt === 'abbinare' ? 'Nessun codice da abbinare.' : articoli.length ? 'Nessun articolo corrisponde.' : 'Ancora nessun articolo: inizia da Carico merci.'}</p>`;
+      : `<p class="muted">${l.length || articoli.some(a => !a.daAbbinare) ? 'Nessun articolo corrisponde.' : 'Ancora nessun articolo: inizia da Carico merci.'}</p>`;
   }
   renderArt();
 }
@@ -4468,7 +4750,10 @@ function saveArt(f){
   const clash = codici.find(c => codeMap[c] && codeMap[c] !== a.id);
   if (clash) { toast('Il codice ' + clash + ' è già abbinato a «' + artNome(artById(codeMap[clash])) + '».'); return; }
   const patch = {descrizione: String(fd.get('descrizione') || '').trim().slice(0, 160), marca: String(fd.get('marca') || ''), codice: normCode(fd.get('codice')).slice(0, 40), codici};
-  if (patch.descrizione && a.daAbbinare) patch.daAbbinare = false;
+  if (patch.descrizione && a.daAbbinare) {   // scritto a mano: i pezzi in sospeso entrano in giacenza
+    const q = sospOf(a); abbinaA(a, null, patch); toast('Scheda salvata: l’articolo passa tra gli Articoli' + (q ? ' con ' + q + ' pz.' : '.'));
+    const ov0 = $('#artOverlay'); if (ov0) ov0.innerHTML = ''; renderArt(); refreshMagazzino(); return;
+  }
   Object.assign(a, patch); buildCodeMap();
   fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), patch).catch(() => toast('Non sono riuscito a salvare la scheda.'));
   toast(patch.daAbbinare === false ? 'Scheda salvata: l’articolo passa tra gli Articoli.' : 'Scheda salvata.');
@@ -4484,24 +4769,40 @@ function invRows(){
     return {k, a, code: k.startsWith('c:') ? k.slice(2) : '', n: inv.counts[k], sys: a ? stockOf(a) : 0}; });
 }
 function invScan(raw, qRaw){
-  const code = normCode(raw), q = Math.max(1, Math.min(9999, parseInt(qRaw, 10) || 1)); if (!code || !inv) return;
-  let id = codeMap[code];
-  if (!id && listMap[code]) {   // articolo del listino mai caricato: lo creo a giacenza 0, il conteggio dirà quanti sono
-    const L = listMap[code]; id = newId('a');
-    const a = {id, codici: [code], codice: L.c, descrizione: L.d, marca: L.m, categoria: L.f === 'ricambi' ? 'Ricambi' : '', giacenza: 0, daAbbinare: false, creato: new Date().toISOString()};
-    articoli.push(a); buildCodeMap(); fb.setDoc(fb.doc(fb.db, 'articoli', id), a).catch(() => {});
+  const txt = String(raw || '').trim(), code = normCode(txt), q = Math.max(1, Math.min(9999, parseInt(qRaw, 10) || 1)); if (!code || !inv) return;
+  const r = riconosci(code); let a = r.a && !r.a.daAbbinare ? r.a : null;
+  if (!a && r.L) a = articoli.find(x => !x.daAbbinare && normCode(x.codice) === r.L.c) || artDaListino(r.L, code, 0);   // dal listino, mai caricato: giacenza 0, il conteggio dirà quanti sono
+  const f = $('#invFlash'); fly = null;
+  if (a) { const cc = addCodice(a, code); if (cc) fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {codici: cc}).catch(() => {});
+    inv.counts[a.id] = (inv.counts[a.id] || 0) + q; invSave(); beep(true);
+    if (f) { f.className = 'scanflash k-ok'; f.textContent = `${artNome(a)}: contati ${inv.counts[a.id]} (a sistema ${stockOf(a)})`; }
+  } else if (!r.a && !isBarcode(code)) {   // nome scritto a mano: ricerca, il conteggio va all'articolo scelto
+    fly = {mode: 'inv', q: txt, code: '', qta: q, sel: 0};
+    if (f) { f.className = 'scanflash k-idle'; f.textContent = 'Scegli l’articolo contato nel riquadro giallo.'; }
+  } else {   // sconosciuto (o codice ancora da abbinare): stessa ricerca del carico
+    const k = 'c:' + code; inv.counts[k] = (inv.counts[k] || 0) + q; invSave(); beep(false);
+    fly = {mode: 'inv', code, qta: q, aid: r.a ? r.a.id : '', q: '', sel: 0};
+    if (f) { f.className = 'scanflash k-new'; f.textContent = `Codice ${code} non riconosciuto: contati ${inv.counts[k]}. Scegli l’articolo qui sotto.`; }
   }
-  const k = id || 'c:' + code; inv.counts[k] = (inv.counts[k] || 0) + q; invSave();
-  const a = id ? artById(id) : null; beep(!!a);
-  const f = $('#invFlash'); if (f) { f.className = 'scanflash k-' + (a ? 'ok' : 'new'); f.textContent = a ? `${artNome(a)}: contati ${inv.counts[k]} (a sistema ${stockOf(a)})` : `Codice ${code} sconosciuto: contati ${inv.counts[k]}. Diventerà un codice da abbinare.`; }
+  flyRender(!!fly);
   const il = $('#invList'); if (il) il.innerHTML = invListHtml();
+}
+function invAbbina(f, getArt, L, extra){   // codice contato abbinato dalla ricerca: il conteggio passa all'articolo giusto
+  const k = f.code ? 'c:' + f.code : '', n = k ? ((inv && inv.counts[k]) || 0) : f.qta, p = f.aid ? artById(f.aid) : null;
+  let a;
+  if (p && p.daAbbinare) a = artById(abbinaA(p, L, extra));
+  else { a = getArt(null); const cc = addCodice(a, f.code); if (cc) fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {codici: cc}).catch(() => {}); }
+  if (inv && a) { if (k) delete inv.counts[k]; inv.counts[a.id] = (inv.counts[a.id] || 0) + n; invSave(); }
+  beep(true); fly = null; flyRender();
+  const fl = $('#invFlash'); if (fl && a) { fl.className = 'scanflash k-ok'; fl.textContent = `${artNome(a)}: contati ${inv ? inv.counts[a.id] : n} (a sistema ${stockOf(a)})`; }
+  const il = $('#invList'); if (il) il.innerHTML = invListHtml(); flyBack(); refreshMagazzino();
 }
 function invListHtml(){
   const r = invRows(); if (!r.length) return '<p class="muted" style="margin:0">Ancora nessun pezzo contato.</p>';
   const diff = r.filter(x => x.n !== x.sys).length;
   return `<div class="tbl-wrap"><table class="tbl"><tr><th>Articolo</th><th style="text-align:right">A sistema</th><th style="text-align:right">Contati</th><th style="text-align:right">Differenza</th><th></th></tr>
-    ${r.map(x => { const d = x.n - x.sys; return `<tr><td><strong>${esc(x.a ? artNome(x.a) : 'Codice ' + x.code)}</strong>${x.a ? '' : ' <span class="tag late">Nuovo</span>'}</td>
-      <td style="text-align:right">${x.sys}</td><td style="text-align:right"><b>${x.n}</b></td>
+    ${r.map(x => { const d = x.n - x.sys; return `<tr><td><strong>${esc(x.a ? artNome(x.a) : 'Codice ' + x.code)}</strong>${x.a ? '' : ` <span class="tag late">Da abbinare</span> <button class="btn small" data-act="inv-abb" data-code="${esc(x.code)}">Abbina</button>`}</td>
+      <td style="text-align:right">${x.a ? x.sys : '—'}</td><td style="text-align:right"><b>${x.n}</b></td>
       <td style="text-align:right" class="${d ? (d < 0 ? 'neg' : 'pos') : ''}">${d > 0 ? '+' : ''}${d}</td>
       <td style="white-space:nowrap"><button class="btn small ghost" data-act="inv-d" data-k="${esc(x.k)}" data-d="-1" aria-label="Uno in meno">−</button><button class="btn small ghost" data-act="inv-d" data-k="${esc(x.k)}" data-d="1" aria-label="Uno in più">+</button></td></tr>`; }).join('')}</table></div>
     <p class="muted" style="margin:8px 0 0">${plural(r.length, 'articolo contato', 'articoli contati')}, ${plural(diff, 'con differenza', 'con differenza')}. Gli articoli che non conti restano come sono.</p>`;
@@ -4512,8 +4813,9 @@ function invPanelHtml(){
     <p class="muted" style="margin:6px 0 10px">Spara ogni pezzo che trovi sullo scaffale. Alla fine il gestionale confronta i pezzi contati con quelli a sistema.</p>
     <form id="invForm" autocomplete="off"><div class="scanrow">
       <label class="field scanfield"><span>Spara il codice a barre</span><input id="invIn" inputmode="none" autocomplete="off" spellcheck="false" placeholder="In attesa della pistola…"></label>
-      <label class="field qtyfield"><span>Pezzi</span><input id="invQta" type="number" min="1" max="9999" value="1" inputmode="numeric"></label>
-      <button class="btn primary" type="submit">Conta</button></div></form>
+      <div class="scanqty"><label class="field qtyfield"><span>Pezzi</span><input id="invQta" type="number" min="1" max="9999" value="1" inputmode="numeric"></label>
+      <button class="btn primary" type="submit">Conta</button></div></div></form>
+    <div id="flyBox">${flyHtml()}</div>
     <div class="scanflash k-idle" id="invFlash" role="status" aria-live="polite">Per una confezione da 10, scrivi 10 in "Pezzi" prima di sparare.</div>
     <div id="invList" style="margin-top:12px">${invListHtml()}</div>
     <div class="form-actions">${owner ? `<button class="btn primary" data-act="inv-apply">${ic('check', 16)}Applica le correzioni</button>` : '<small class="muted">Le correzioni le conferma il titolare: il conteggio resta salvato su questo computer.</small>'}
@@ -4525,8 +4827,12 @@ function invApply(){
   let n = 0;
   r.forEach(x => {
     let a = x.a;
-    if (!a) { const id = newId('a'); a = {id, codici: [x.code], codice: '', descrizione: '', marca: '', categoria: '', giacenza: 0, daAbbinare: true, creato: when.toISOString()};
-      articoli.push(a); fb.setDoc(fb.doc(fb.db, 'articoli', id), a).catch(() => {}); }
+    if (!a) {   // codice non abbinato: i pezzi contati restano in sospeso (non in giacenza) finché non si abbina
+      const p = codeMap[x.code] ? artById(codeMap[x.code]) : null;
+      if (p && p.daAbbinare) { p.sospesoQta = x.n; fb.updateDoc(fb.doc(fb.db, 'articoli', p.id), {sospesoQta: x.n}).catch(() => {}); }
+      else { const id = newId('a'), na = {id, codici: [x.code], codice: '', descrizione: '', marca: marcaDaEan(x.code), categoria: '', giacenza: 0, sospesoQta: x.n, daAbbinare: true, creato: when.toISOString()};
+        articoli.push(na); fb.setDoc(fb.doc(fb.db, 'articoli', id), na).catch(() => {}); }
+      n++; return; }
     const prima = stockOf(a), d = x.n - prima, pend = qtaOf(a) - stockOf(a); if (!d) return;
     a.giacenza = x.n + pend; n++;
     fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {giacenza: x.n + pend}).catch(() => {});
@@ -4549,6 +4855,7 @@ function buildListino(){
   const docs = listinoDocs.filter(d => Array.isArray(d.items)).sort((a, b) => (a.fonte === b.fonte ? (a.parte || 0) - (b.parte || 0) : a.fonte === 'prodotti' ? -1 : 1));
   docs.forEach(d => d.items.forEach(it => { const c = normCode(it.c); if (!c || listMap[c]) return;
     const o = {c, d: String(it.d || ''), p: typeof it.p === 'number' ? it.p : null, m: it.m || marcaOf(c), f: fonteOf(c, it.d, d.fonte)}; listMap[c] = o; listArr.push(o); }));
+  buildEanMap(listinoDocs);
 }
 const listPrice = a => { const L = a && a.codice ? listMap[normCode(a.codice)] : null; return L && L.p !== null ? L.p : null; };
 const listInfo = f => listinoDocs.find(d => d.id === 'info-' + f);
@@ -4641,22 +4948,77 @@ async function doImport(){
   impPrev = null; toast(FONTI[f] + ' importato: ' + P.items.length + ' articoli.');
   setTimeout(() => { const n = autoAbbina(); if (n) toast(n + ' codici da abbinare riconosciuti dal listino.'); refreshMagazzino(); }, 300);
 }
-function abbinaA(a, L){   // collega un articolo "da abbinare" a una voce di listino
-  const ex = articoli.find(x => x.id !== a.id && normCode(x.codice) === L.c);
-  if (ex) {   // c'è già in magazzino: unisco codici e pezzi
-    const cod = (ex.codici || []).concat(a.codici || []).filter((c, i, arr) => arr.indexOf(c) === i), q = qtaOf(a);
-    ex.codici = cod; ex.giacenza = qtaOf(ex) + q;
-    fb.updateDoc(fb.doc(fb.db, 'articoli', ex.id), {codici: cod, giacenza: fb.increment(q)}).catch(() => {});
-    if (q) { const mid = newId('m'); fb.setDoc(fb.doc(fb.db, 'movimenti', mid), {id: mid, articoloId: ex.id, tipo: 'carico', qta: q, nota: 'Unito da codice ' + (a.codici || []).join(', '), chi: chiSono(), quando: new Date().toISOString()}).catch(() => {}); }
-    articoli = articoli.filter(x => x.id !== a.id); fb.deleteDoc(fb.doc(fb.db, 'articoli', a.id)).catch(() => {});
-    buildCodeMap(); return ex.id;
+/* codici EAN da Excel/CSV (due colonne: codice articolo, EAN): salvati in listino/ean-N (ufficio) e catalogo/ean-N (lavoratori, senza prezzi) */
+let eanPrev = null;
+function parseEan(rows){
+  let h = -1, ci = -1, ei = -1;
+  for (let r = 0; r < Math.min(15, rows.length); r++) {
+    const row = (rows[r] || []).map(x => cellStr(x).toLowerCase());
+    const e = row.findIndex(x => /ean|gtin|barcode|bar code|codice a barre/.test(x)); if (e < 0) continue;
+    const c = row.findIndex((x, i) => i !== e && /codice|articolo|cod\.|code|prodotto|mdm/.test(x));
+    if (c >= 0) { h = r; ci = c; ei = e; break; }
   }
-  const patch = {codice: L.c, descrizione: L.d, marca: L.m, categoria: L.f === 'ricambi' ? 'Ricambi' : (a.categoria || ''), daAbbinare: false};
-  Object.assign(a, patch); buildCodeMap();
-  fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), patch).catch(() => toast('Abbinamento non salvato.'));
-  return a.id;
+  if (h < 0) {   // senza intestazioni: la colonna EAN è quella con i numeri da 8-14 cifre
+    const cnt = []; rows.slice(0, 30).forEach(row => (row || []).forEach((v, i) => { if (isBarcode(normCode(cellStr(v)))) cnt[i] = (cnt[i] || 0) + 1; }));
+    ei = cnt.reduce((b, n, i) => (n || 0) > (cnt[b] || 0) ? i : b, 0);
+    if (!cnt[ei]) throw new Error('Non trovo le colonne: servono codice articolo ed EAN.');
+    ci = ei === 0 ? 1 : 0; h = -1;
+  }
+  const head = h >= 0 ? rows[h].map(cellStr) : [], items = [], seen = {}; let skip = 0;
+  for (let r = h + 1; r < rows.length; r++) {
+    const row = rows[r] || [], c = normCode(cellStr(row[ci])), e = normCode(cellStr(row[ei]));
+    if (!c && !e) continue;
+    if (!c || !isBarcode(e) || seen[e]) { skip++; continue; }
+    seen[e] = 1; items.push({e, c: c.slice(0, 40)});
+  }
+  if (!items.length) throw new Error('Nessun codice EAN valido trovato nel file.');
+  return {items, skip, cols: {codice: head[ci] || 'colonna ' + (ci + 1), ean: head[ei] || 'colonna ' + (ei + 1)}};
 }
-function autoAbbina(){ let n = 0; daAbbinare().slice().forEach(a => { const L = (a.codici || []).map(c => listMap[normCode(c)]).find(Boolean); if (L) { abbinaA(a, L); n++; } }); return n; }
+async function prepEan(file){
+  try { const rows = /\.csv$/i.test(file.name) ? readCsv(await file.text()) : await readXlsx(file);
+    eanPrev = Object.assign(parseEan(rows), {file: file.name}); }
+  catch(e) { eanPrev = {err: (e && e.message) || 'File non leggibile'}; }
+  const d = $('#lstPanel'); if (d) d.open = true; refreshMagazzino();
+}
+async function doImportEan(){
+  const P = eanPrev; if (!P || P.err || role !== 'titolare') return;
+  const CH = 2000, parts = Math.ceil(P.items.length / CH), now = new Date().toISOString();
+  const oldL = listinoDocs.filter(d => d.ean && !d.info).map(d => Number(d.parte) || 0), info = listInfo('ean');
+  const oldN = Math.max(0, Number(info && info.parti) || 0, ...oldL);
+  try {
+    for (const col of ['listino', 'catalogo']) {
+      for (let i = 0; i < parts; i++) await fb.setDoc(fb.doc(fb.db, col, 'ean-' + (i + 1)), {id: 'ean-' + (i + 1), fonte: 'ean', ean: true, parte: i + 1, coppie: P.items.slice(i * CH, (i + 1) * CH)});
+      for (let i = parts + 1; i <= oldN; i++) await fb.deleteDoc(fb.doc(fb.db, col, 'ean-' + i));
+    }
+    await fb.setDoc(fb.doc(fb.db, 'catalogo', 'info-ean'), {id: 'info-ean', fonte: 'ean', info: true, n: P.items.length, parti: parts, quando: now});
+    await fb.setDoc(fb.doc(fb.db, 'listino', 'info-ean'), {id: 'info-ean', fonte: 'ean', info: true, n: P.items.length, parti: parts, file: P.file, importato: now, chi: chiSono()});
+  } catch(e) { toast('Import non riuscito: ' + ((e && e.code) || 'errore') + '. Riprova.'); return; }
+  eanPrev = null; eanMap = {}; P.items.forEach(x => { eanMap[x.e] = x.c; });
+  const n = autoAbbina();
+  toast(P.items.length + ' codici EAN importati' + (n ? ': ' + plural(n, 'codice in sospeso abbinato', 'codici in sospeso abbinati') + ' da solo.' : '.'));
+  refreshMagazzino();
+}
+function abbinaA(a, L, extra){   // collega un codice "da abbinare" a una voce di listino (o ai dati scritti a mano): i pezzi in sospeso diventano carico
+  const q = sospOf(a), old = qtaOf(a), cod = a.codici || [];
+  const ex = L ? articoli.find(x => x.id !== a.id && !x.daAbbinare && normCode(x.codice) === L.c) : null;
+  let tid, mq;
+  if (ex) {   // c'è già in magazzino: unisco codici e pezzi
+    const cc = (ex.codici || []).concat(cod).filter((c, i, arr) => arr.indexOf(c) === i); mq = q + old;
+    ex.codici = cc; ex.giacenza = qtaOf(ex) + mq;
+    fb.updateDoc(fb.doc(fb.db, 'articoli', ex.id), {codici: cc, giacenza: fb.increment(mq)}).catch(() => {});
+    articoli = articoli.filter(x => x.id !== a.id); fb.deleteDoc(fb.doc(fb.db, 'articoli', a.id)).catch(() => {});
+    tid = ex.id;
+  } else {
+    const patch = Object.assign(L ? {codice: L.c, descrizione: L.d, marca: L.m, categoria: L.f === 'ricambi' ? 'Ricambi' : (a.categoria || '')} : Object.assign({}, extra), {daAbbinare: false});
+    Object.assign(a, patch); a.giacenza = old + q; delete a.sospesoQta; mq = q;
+    fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), Object.assign({}, patch, {giacenza: fb.increment(q), sospesoQta: fb.deleteField()})).catch(() => toast('Abbinamento non salvato.'));
+    tid = a.id;
+  }
+  const mid = mq ? movCarico(tid, mq, cod[0] || '', (ex && old ? 'Unito da codice ' : 'Abbinato il codice ') + cod.join(', ')) : '';
+  buildCodeMap(); carRelink(a.id, tid, mid, mq);
+  return tid;
+}
+function autoAbbina(){ let n = 0; daAbbinare().slice().forEach(a => { const L = (a.codici || []).map(c => listMap[normCode(c)] || listMap[eanMap[normCode(c)] || '']).find(Boolean); if (L) { abbinaA(a, L); n++; } }); return n; }
 function catSearch(q, max){
   q = norm(String(q || '').trim()); if (!q) return [];
   const words = q.split(/\s+/), out = [];
@@ -4665,7 +5027,18 @@ function catSearch(q, max){
 }
 function catInfoHtml(){
   const line = f => { const i = listInfo(f); return `<div class="row"><div class="row-main"><strong>${FONTI[f]}</strong><small>${i ? `${i.n} articoli · ${esc(i.versione)} · importato ${esc(whenTxt(i.importato))}` : 'Non ancora importato'}</small></div></div>`; };
-  let h = `<div class="rows">${line('prodotti')}${line('ricambi')}</div>`;
+  const ie = listInfo('ean');
+  let h = `<div class="rows">${line('prodotti')}${line('ricambi')}<div class="row"><div class="row-main"><strong>Codici EAN (codici a barre)</strong><small>${ie ? `${ie.n} codici · ${esc(ie.file || '')} · importati ${esc(whenTxt(ie.importato))}` : 'Non ancora importati: la pistola impara i codici quando li abbini al carico'}</small></div></div></div>`;
+  if (eanPrev) {
+    if (eanPrev.err) h += `<div class="notice" style="margin-top:10px"><span>${esc(eanPrev.err)}</span><button class="btn small" data-act="ean-cancel">Chiudi</button></div>`;
+    else { const P = eanPrev, inL = P.items.filter(x => listMap[x.c]).length;
+      h += `<div class="imprev"><h4>Codici EAN: controlla prima di importare</h4><p><b>${esc(P.file)}</b></p>
+        <p>${P.items.length} codici · ${inL} trovati nei listini${P.items.length - inL ? ` · <span class="warnx">${P.items.length - inL} con codice articolo non nei listini</span>` : ''}${P.skip ? ` · ${P.skip} righe saltate (EAN non valido o ripetuto)` : ''}</p>
+        <p class="muted">Colonne usate: codice articolo «${esc(P.cols.codice)}», EAN «${esc(P.cols.ean)}». I codici già abbinati a mano in magazzino restano come sono.</p>
+        <div class="tbl-wrap"><table class="tbl"><tr><th>EAN</th><th>Codice articolo</th><th>Descrizione</th></tr>${P.items.slice(0, 5).map(x => `<tr><td>${esc(x.e)}</td><td>${esc(x.c)}</td><td>${esc((listMap[x.c] || {}).d || '—')}</td></tr>`).join('')}</table></div>
+        ${ie ? `<p class="muted">Sostituisce i ${ie.n} codici EAN importati prima.</p>` : ''}
+        <div class="form-actions"><button class="btn primary" data-act="ean-ok">${ic('check', 16)}Importa ${P.items.length} codici</button><button class="btn" data-act="ean-cancel">Annulla</button></div></div>`; }
+  }
   if (impPrev) {
     if (impPrev.err) h += `<div class="notice" style="margin-top:10px"><span>${esc(impPrev.err)}</span><button class="btn small" data-act="imp-cancel">Chiudi</button></div>`;
     else { const P = impPrev, nb = P.items.filter(x => x[3] === 'BFT').length, np = P.items.filter(x => x[2] === null).length;
@@ -4724,6 +5097,7 @@ function buildCatW(){
   catArr = []; const seen = {};
   catDocs.filter(d => Array.isArray(d.items)).sort((a, b) => (a.fonte === b.fonte ? (a.parte || 0) - (b.parte || 0) : a.fonte === 'prodotti' ? -1 : 1))
     .forEach(d => d.items.forEach(it => { const c = normCode(it.c); if (c && !seen[c]) { seen[c] = 1; catArr.push({c, d: String(it.d || ''), m: it.m || marcaOf(c), f: fonteOf(c, it.d, d.fonte)}); } }));
+  if (!canWrite) buildEanMap(catDocs);
 }
 async function writeCatalogo(f, items){
   const CH = 1500, parts = Math.ceil(items.length / CH);
@@ -4749,6 +5123,7 @@ async function ensureCatalogo(){   // il titolare tiene allineato il catalogo de
 /* voci cercabili: articoli in magazzino (con descrizione) + catalogo */
 const artFonte = a => { const L = listMap[normCode(a.codice)]; return L ? L.f : (a.categoria === 'Ricambi' ? 'ricambi' : 'prodotti'); };
 function matCerca(q, max, f){
+  { const e = normCode(q); if (isBarcode(e) && eanMap[e]) q = eanMap[e]; }   // EAN scritto o letto: cerco il suo codice articolo
   q = norm(String(q || '').trim()); if (!q) return [];
   const words = q.split(/\s+/), out = [], seen = {};
   const hit = h => words.every(w => h.includes(w));
@@ -4759,9 +5134,9 @@ function matCerca(q, max, f){
 }
 function matDaCodice(raw){   // codice letto dalla fotocamera -> voce
   const code = normCode(raw); if (!code) return null;
-  const aid = codeMap[code]; const a = aid ? artById(aid) : null;
+  const ce = eanMap[code] || '', aid = codeMap[code] || (ce && codeMap[ce]); const a = aid ? artById(aid) : null;
   if (a && (a.descrizione || a.codice)) return {key: 'a:' + a.id, articoloId: a.id, codice: a.codice || code, d: artNome(a), m: a.marca || ''};
-  const L = (canWrite ? listMap[code] : null) || catArr.find(x => x.c === code);
+  const L = (canWrite ? listMap[code] || (ce && listMap[ce]) : null) || catArr.find(x => x.c === code || (ce && x.c === ce));
   return L ? {key: 'c:' + L.c, articoloId: '', codice: L.c, d: L.d, m: L.m} : null;
 }
 const matSort = l => l.slice().sort((a, b) => String(a.creato) < String(b.creato) ? -1 : 1);
@@ -5011,10 +5386,10 @@ function catEnsure(){
   catBusy = (async () => {
     let cache = null; try { cache = JSON.parse(localStorage.getItem(CAT_LS) || 'null'); } catch(e){}
     try {
-      const infos = await Promise.all(['prodotti', 'ricambi'].map(f => fb.getDoc(fb.doc(fb.db, 'catalogo', 'info-' + f)).then(d => d.exists() ? d.data() : null)));
+      const infos = await Promise.all(['prodotti', 'ricambi', 'ean'].map(f => fb.getDoc(fb.doc(fb.db, 'catalogo', 'info-' + f)).then(d => d.exists() ? d.data() : null)));
       const sig = infos.map(i => i ? i.quando : '').join('|');
       if (cache && cache.sig === sig && Array.isArray(cache.docs)) catDocs = cache.docs;
-      else if (sig === '|') catDocs = [];
+      else if (!infos.some(Boolean)) catDocs = [];
       else { const sn = await fb.getDocs(fb.collection(fb.db, 'catalogo')); catDocs = sn.docs.map(d => d.data()).filter(d => !d.info);
         try { localStorage.setItem(CAT_LS, JSON.stringify({sig, docs: catDocs})); } catch(e){} }
     } catch(e) { logErr('Catalogo: ' + ((e && (e.code || e.message)) || e), 'materiale'); if (cache && Array.isArray(cache.docs)) catDocs = cache.docs; }
@@ -5460,6 +5835,9 @@ setInterval(() => { if (authState === 'ready') notifyCheck(); }, 60000);
 document.addEventListener('focusin', scanStateUpd); document.addEventListener('focusout', () => setTimeout(scanStateUpd, 0));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && artId) { artId = null; renderArt(); }
   if (e.key === 'Enter' && e.target && e.target.id === 'catQta') { e.preventDefault(); catCarica(catLoad, e.target.value); }
+  if (e.target && e.target.id === 'flyQ') flyKey(e);
+  if (e.key === 'Enter' && e.target && (e.target.id === 'flyD' || e.target.id === 'flyC')) { e.preventDefault(); flyNuovo(); }
+  if (e.key === 'Enter' && e.target && e.target.id === 'carBolla') { e.preventDefault(); e.target.blur(); flyBack(); }
   if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.matq) { e.preventDefault(); matQuick(e.target.dataset.matq, e.target.value); } });
 document.addEventListener('click', e => { if (notifOpen && !e.target.closest('#npanel') && !e.target.closest('#bellBtn')) notifToggle(false); }, true);
 
@@ -5710,7 +6088,21 @@ document.addEventListener('click', e => {
       const nid = abbinaA(a, L); abbQ = ''; artId = nid; const ov = $('#artOverlay'); if (ov) ov.innerHTML = ''; renderArt(); refreshMagazzino();
       toast('Abbinato a «' + L.d + '».'); break; }
     case 'scan-focus': { const i = $('#scanIn'); if (i) i.focus(); scanStateUpd(); break; }
-    case 'scan-undo': undoScan(id); { const i = $('#scanIn'); if (i) i.focus(); } break;
+    case 'fly-pick': flyPick(listMap[t.dataset.code]); break;
+    case 'fly-new': if (fly) { fly.nuovo = true; flyRender(true); } break;
+    case 'fly-new-x': if (fly) { fly.nuovo = false; flyRender(true); } break;
+    case 'fly-new-ok': flyNuovo(); break;
+    case 'fly-later': flyLater(); break;
+    case 'fly-keep': flyKeep(); break;
+    case 'car-abb': { const a = artById(id); if (a && a.daAbbinare) { fly = {mode: 'scan', aid: a.id, code: (a.codici || [])[0] || '', q: '', sel: 0}; flyRender(true); const b = $('#flyBox'); if (b && b.scrollIntoView) b.scrollIntoView({block: 'nearest'}); } break; }
+    case 'car-undo': carUndo(id); flyBack(); break;
+    case 'car-close': if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per chiudere il carico'; break; } carChiudi(); break;
+    case 'car-prev': carPrevLoad(); break;
+    case 'abb-coda': fly = {mode: 'scan', queue: true, skip: []}; flyNext(); break;
+    case 'abb-vecchi': if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per confermare'; break; } abbVecchiSposta(); break;
+    case 'inv-abb': if (inv) { const c = t.dataset.code, p = codeMap[c] ? artById(codeMap[c]) : null; fly = {mode: 'inv', code: c, qta: inv.counts['c:' + c] || 1, aid: p && p.daAbbinare ? p.id : '', q: '', sel: 0}; flyRender(true); } break;
+    case 'ean-ok': doImportEan(); break;
+    case 'ean-cancel': eanPrev = null; refreshMagazzino(); break;
     case 'art-open': artId = id; abbQ = ''; { const ov = $('#artOverlay'); if (ov) ov.innerHTML = ''; } renderArt(); break;
     case 'art-close': artId = null; renderArt(); { const i = $('#scanIn'); if (i) i.focus(); } break;
     case 'rett-open': openRett(); break;
@@ -5868,6 +6260,8 @@ document.addEventListener('change', e => {
     else if (h) h.textContent = '';
   }
   else if (t.id === 'impFile') { const f = t.files && t.files[0]; t.value = ''; if (f) prepImport(f); }
+  else if (t.id === 'eanFile') { const f = t.files && t.files[0]; t.value = ''; if (f) prepEan(f); }
+  else if (t.id === 'carBolla') { const v = t.value.trim().slice(0, 120); if (car && v !== (car.bolla || '')) { car.bolla = v; carSave(); } }
   else if (t.id === 'wzWorker') { wzWorker = t.value; render(); }
   else if (t.id === 'wzDate') { if (t.value) { wzDate = t.value; render(); } }
   else if (t.id === 'fVia') scheduleMaps(true);
@@ -5937,6 +6331,7 @@ document.addEventListener('input', e => {
   if (t.id === 'manQ') { manQ = t.value; const r = $('#manRes'); if (r) r.innerHTML = manResHtml(); return; }
   if (stoAdd && t.id && /^sto(Q|Desc|Cod|Ser|Note|Data)$/.test(t.id)) { stoAdd[{stoQ: 'q', stoDesc: 'desc', stoCod: 'cod', stoSer: 'ser', stoNote: 'nota', stoData: 'data'}[t.id]] = t.value; if (t.id === 'stoQ') { const r = $('#stoRes'); if (r) r.innerHTML = stoResHtml(); } return; }
   if (t.id === 'catQ') { catQ = t.value; catLoad = ''; const r = $('#catRes'); if (r) r.innerHTML = catResHtml(); return; }
+  if (t.id === 'flyQ') { if (fly) { fly.q = t.value; fly.sel = 0; const r = $('#flyRes'); if (r) r.innerHTML = flyResHtml(); } return; }
   if (t.id === 'abbQ') { abbQ = t.value; const a = artById(artId); const r = $('#abbRes'); if (a && r) { const tmp = document.createElement('div'); tmp.innerHTML = artListinoHtml(a); const nr = tmp.querySelector('#abbRes'); r.innerHTML = nr ? nr.innerHTML : ''; } return; }
   if (t.form && t.form.id === 'clienteForm') { cliWarnLive(t.form); return; }
   if (t.id === 'fVia') { acRefresh(); if (mapsAuto) scheduleMaps(false); return; }
@@ -5958,9 +6353,9 @@ document.addEventListener('submit', e => {
   else if (f.id === 'workerForm') saveWorker(f);
   else if (f.id === 'clienteForm') saveCliente(f);
   else if (f.id === 'loginForm') doAuth(f);
-  else if (f.id === 'scanForm') { const i = $('#scanIn'), q = $('#scanQta'); const v = i ? i.value : ''; if (i) i.value = ''; scanCode(v, q ? q.value : 1); if (q) q.value = 1; if (i) i.focus(); }
+  else if (f.id === 'scanForm') { const i = $('#scanIn'), q = $('#scanQta'); const v = i ? i.value : ''; if (i) i.value = ''; scanCode(v, q ? q.value : 1); if (q) q.value = 1; if (fly) flyFocus(); else if (i) i.focus(); }
   else if (f.id === 'artForm') saveArt(f);
-  else if (f.id === 'invForm') { const i = $('#invIn'), q = $('#invQta'); const v = i ? i.value : ''; if (i) i.value = ''; invScan(v, q ? q.value : 1); if (q) q.value = 1; if (i) i.focus(); }
+  else if (f.id === 'invForm') { const i = $('#invIn'), q = $('#invQta'); const v = i ? i.value : ''; if (i) i.value = ''; invScan(v, q ? q.value : 1); if (q) q.value = 1; if (fly) flyFocus(); else if (i) i.focus(); }
   else if (f.id === 'aziendaForm') saveAzienda(f);
 });
 document.addEventListener('keydown', e => {
@@ -6257,7 +6652,7 @@ function stopSubs(){
   archiveJobs = new Map(); archiveRanges = new Set(); archiveLoading = false; archiveLoadedCount = 0;
   materiali = []; matLoaded = artLoaded = lstLoaded = catLoaded = false; matBusy = {}; matW = {}; matD = {}; wMat = {}; catDocs = []; catArr = [];
   if (matUnsubW) { try { matUnsubW(); } catch(e){} } if (matUnsubD) { try { matUnsubD(); } catch(e){} } matUnsubW = matUnsubD = null; matKeyW = matKeyD = '';
-  articoli = []; codeMap = {}; scanLog = []; listinoDocs = []; listMap = {}; listArr = []; impPrev = null; artId = null; if (artMovUnsub) { try { artMovUnsub(); } catch(e){} artMovUnsub = null; artMovKey = ''; }
+  articoli = []; codeMap = {}; car = null; carLoaded = false; carQ = []; carPrev = null; fly = null; eanMap = {}; eanPrev = null; listinoDocs = []; listMap = {}; listArr = []; impPrev = null; artId = null; if (artMovUnsub) { try { artMovUnsub(); } catch(e){} artMovUnsub = null; artMovKey = ''; }
   workers = []; jobs = []; rips = []; cens = []; muls = []; rawJobs = []; fattMap = {}; tipi = []; clienti = []; clientiCompleti = null; anaPageClientes = []; anaPageCursor = null; anaPageLoading = false; anaPageHasMore = true; prefatture = []; azienda = {}; utenti = []; pendingUsersCount = 0; clientiLoaded = false; clientiLoading = false;
 }
 function fbSnapErr(err){

@@ -103,6 +103,8 @@ service cloud.firestore {
     match /listino/{id}   { allow read: if isOffice(); allow write: if isOwner(); }
     // Magazzino: tutto interno, solo titolare e ufficio. I lavoratori non vedono né toccano nulla.
     match /articoli/{id}  { allow read, write: if isOffice(); }
+    // Carico merci: carichi/aperto (quello in corso) e i carichi chiusi. Solo titolare e ufficio.
+    match /carichi/{id}   { allow read, write: if isOffice(); }
     // Catalogo SENZA prezzi (codice, descrizione, marca) per la ricerca del materiale dei lavoratori: lo scrive il titolare dai listini.
     match /catalogo/{id}  { allow read: if isOffice() || isWorker(); allow write: if isOwner(); }
     // Motori smontati (pezzi singoli riusati negli interventi): solo titolare e ufficio. I lavoratori non li vedono.
