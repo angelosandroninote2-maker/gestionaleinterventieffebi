@@ -201,7 +201,7 @@ function carPrevHtml(){
   if (!carPrev.length) return '<p class="muted">Nessun carico chiuso.</p>';
   return `<h3 class="panel-title" style="margin-top:16px">Carichi precedenti</h3><div class="carlist">` + carPrev.map(c => { const t = c.tot || carTot(c.righe || []);
     return `<details class="carold"><summary><b>${esc(whenTxt(c.chiuso))}</b>${c.bolla ? ' · ' + esc(c.bolla) : ''} <span class="muted">· ${plural(t.pz, 'pezzo', 'pezzi')}${t.sosp ? ' · ' + t.sosp + ' in sospeso' : ''}${c.chiusoDa ? ' · ' + esc(c.chiusoDa) : ''}</span></summary>
-      <div class="carlist">${carGroups(c.righe || []).map(x => carRowHtml(x, false)).join('')}</div></details>`; }).join('') + `</div>`;
+      <div class="carlist">${carGroups(c.righe || []).map(x => carRowHtml(x, false)).join('')}</div>${c.id ? `<div class="form-actions"><button class="btn small" data-act="stp-open" data-k="carico" data-id="${esc(c.id)}">${ic('printer', 15)}Stampa questo carico</button></div>` : ''}</details>`; }).join('') + `</div>`;
 }
 
 /* riquadro giallo di abbinamento: mode scan (codice sparato), cerca (nome scritto a mano), inv (conteggio inventario); queue = «Abbina ora» uno dopo l'altro */
@@ -321,7 +321,7 @@ function mountMagazzino(){
     <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span><span class="pill warn" id="magCntS"' + (daAbbinare().length ? '' : ' hidden') + ' title="Codici da abbinare">' + daAbbinare().length + '</span><span class="pill bad" id="magCntB"' + (sottoScortaList().length ? '' : ' hidden') + ' title="Articoli sotto scorta">' + sottoScortaList().length + '</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
   let body = '';
   if (magTab === 'motori') {
-    body = `${motDraft ? motFormHtml() : ''}<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Motori smontati</h2>${motDraft ? '' : `<button class="btn primary" data-act="mot-new">${ic('plus', 16)}Carica motore</button>`}</div>
+    body = `${motDraft ? motFormHtml() : ''}<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Motori smontati</h2>${motDraft ? '' : `<span class="btnrow"><button class="btn" data-act="stp-open" data-k="mot">${ic('printer', 16)}Stampa</button><button class="btn primary" data-act="mot-new">${ic('plus', 16)}Carica motore</button></span>`}</div>
       <p class="muted" style="margin:6px 0 10px">Pezzi singoli caricati a mano. Per riusarne uno: apri l’intervento → Materiale usato → «Motore smontato». Non li vedono i lavoratori.</p>
       <div class="magtools"><label class="field" style="margin:0;flex:1"><span>Cerca</span><input type="search" id="motQ" value="${esc(motQ)}" placeholder="Marca, modello, matricola, cliente"></label>
         <label class="field" style="margin:0"><span>Mostra</span><select id="motFlt">${opts([['disponibile', 'Disponibili'], ['usato', 'Usati']], motFlt)}</select></label></div>
@@ -339,7 +339,7 @@ function mountMagazzino(){
     <section class="panel" id="carPanel"><div class="split"><h2 class="panel-title" style="margin:0">Questo carico</h2><small class="muted" id="carInfo"></small></div>
       <label class="field" style="margin:10px 0 0"><span>Bolla (facoltativa)</span><input id="carBolla" maxlength="120" placeholder="Fornitore, numero e data del documento" value="${esc((car && car.bolla) || '')}"></label>
       <div id="carList">${carListHtml()}</div>
-      <div class="form-actions"><button class="btn primary" data-act="car-close">${ic('check', 16)}Chiudi carico</button><button class="btn ghost" data-act="car-prev">Carichi precedenti</button></div>
+      <div class="form-actions"><button class="btn primary" data-act="car-close">${ic('check', 16)}Chiudi carico</button><button class="btn" data-act="stp-open" data-k="carico" data-id="aperto">${ic('printer', 16)}Stampa</button><button class="btn ghost" data-act="car-prev">Carichi precedenti</button></div>
       <div id="carPrev"></div></section>`;
   } else if (scoMode && !inv) {
     scoKey = '';
@@ -352,7 +352,7 @@ function mountMagazzino(){
   } else {
     body = `${inv ? invPanelHtml() : ''}
     <section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Giacenze</h2>
-        ${inv ? '' : `<span class="btnrow"><button class="btn" data-act="sco-start">${ic('edit', 16)}Imposta scorte</button><button class="btn primary" data-act="inv-start">${ic('scan', 16)}Conteggio inventario</button></span>`}</div>
+        ${inv ? '' : `<span class="btnrow"><button class="btn" data-act="stp-open" data-k="giac">${ic('printer', 16)}Stampa giacenze</button><button class="btn" data-act="sco-start">${ic('edit', 16)}Imposta scorte</button><button class="btn" data-act="stp-open" data-k="per">${ic('printer', 16)}Movimenti per periodo</button><button class="btn" data-act="stp-open" data-k="cont">${ic('printer', 16)}Foglio di conteggio</button><button class="btn primary" data-act="inv-start">${ic('scan', 16)}Conteggio inventario</button></span>`}</div>
       <div class="magtools" style="margin-top:12px"><label class="field" style="margin:0;flex:1"><span>Cerca (descrizione, codice articolo o codice a barre)</span><input type="search" id="magQ" value="${esc(magQ)}"></label>
         <label class="field" style="margin:0"><span>Marca</span><select id="magMarca">${opts([['', 'Tutte'], ['BFT', 'BFT'], ['Somfy', 'Somfy']], magMarca)}</select></label>
         <label class="field" style="margin:0"><span>Mostra</span><select id="magFlt">${opts([['', 'Tutti gli articoli'], ['zero', 'A zero o sotto zero'], ['basso', 'Sotto scorta']], magFlt)}</select></label></div>
@@ -416,12 +416,7 @@ function refreshMagazzino(){
   const al = $('#artList');
   if (al) {
     const q = norm(magQ.trim());
-    let l = articoli.filter(a => !a.daAbbinare);   // i codici da abbinare non sono giacenze: hanno l'avviso sopra
-    if (magFlt === 'zero') l = l.filter(a => stockOf(a) <= 0);
-    if (magFlt === 'basso') l = l.filter(sottoScorta);
-    if (magMarca) l = l.filter(a => artMarca(a) === magMarca);
-    if (q) l = l.filter(a => norm([a.descrizione, a.codice, a.marca, a.categoria].concat(a.codici || []).join(' ')).includes(q));
-    l = l.slice().sort((x, y) => artNome(x).localeCompare(artNome(y)));
+    const l = magFiltrati();   // i codici da abbinare non sono giacenze: hanno l'avviso sopra
     al.innerHTML = l.length ? `<div class="artlist">${l.slice(0, 300).map(artRow).join('')}</div>${l.length > 300 ? `<p class="muted">Mostro i primi 300 di ${l.length}: affina la ricerca.</p>` : ''}`
       : `<p class="muted">${magFlt === 'basso' && !q && !magMarca ? 'Nessun articolo sotto scorta.' : l.length || articoli.some(a => !a.daAbbinare) ? 'Nessun articolo corrisponde.' : 'Ancora nessun articolo: inizia da Carico merci.'}</p>`;
   }
@@ -432,8 +427,8 @@ const scoNum = v => { const n = parseInt(String(v == null ? '' : v).trim(), 10);
 function scoNoteHtml(){
   const n = sottoScortaList().length; if (!n) return '';
   return magFlt === 'basso'
-    ? `<div class="notice bad" style="margin:10px 0 0"><span><b>${plural(n, 'articolo sotto scorta', 'articoli sotto scorta')}</b> (mostrati qui sotto). All’ordine BFT vanno solo gli articoli BFT.</span><button class="btn small primary" data-act="bft-basso">${ic('cart', 15)}Ordina a BFT</button></div>`
-    : `<div class="notice bad" style="margin:10px 0 0"><span><b>${plural(n, 'articolo sotto scorta', 'articoli sotto scorta')}</b>: la disponibilità è arrivata al minimo.</span><button class="btn small primary" data-act="mag-basso">Mostra</button></div>`;
+    ? `<div class="notice bad" style="margin:10px 0 0"><span><b>${plural(n, 'articolo sotto scorta', 'articoli sotto scorta')}</b> (mostrati qui sotto). All’ordine BFT vanno solo gli articoli BFT.</span><span class="btnrow"><button class="btn small" data-act="stp-open" data-k="scorta">${ic('printer', 15)}Stampa</button><button class="btn small primary" data-act="bft-basso">${ic('cart', 15)}Ordina a BFT</button></span></div>`
+    : `<div class="notice bad" style="margin:10px 0 0"><span><b>${plural(n, 'articolo sotto scorta', 'articoli sotto scorta')}</b>: la disponibilità è arrivata al minimo.</span><span class="btnrow"><button class="btn small" data-act="stp-open" data-k="scorta">${ic('printer', 15)}Stampa</button><button class="btn small primary" data-act="mag-basso">Mostra</button></span></div>`;
 }
 function scoRows(){
   const q = norm(magQ.trim());
@@ -516,7 +511,7 @@ function renderArt(){
       <label class="field"><span>Quantità da riordinare</span><input id="artRio" name="riordinoQta" type="number" min="0" max="99999" inputmode="numeric" value="${rioOf(a) || ''}" placeholder="facoltativa"></label></div>
       <p class="muted scohint">Vuota o 0 = nessun controllo. «Quantità da riordinare» = quanti pezzi proporre nell’ordine BFT (es. confezione da 10); se è vuota propongo quelli che mancano per tornare al minimo.</p></div><div class="form-actions"><button class="btn primary" type="submit">${ic('check', 16)}Salva scheda</button>
       ${owner ? `<button class="btn danger" type="button" data-act="art-del" data-id="${esc(a.id)}">${ic('trash', 16)}Elimina articolo</button>` : ''}</div></form>
-    <h3 class="panel-title" style="margin-top:18px">Movimenti</h3><div id="artMovList">${artMovHtml()}</div></div>`;
+    <div class="split" style="margin-top:18px"><h3 class="panel-title" style="margin:0">Movimenti</h3><button class="btn small" type="button" data-act="stp-open" data-k="movart">${ic('printer', 15)}Stampa movimenti</button></div><div id="artMovList">${artMovHtml()}</div></div>`;
   ov.hidden = false;
 }
 function artMovHtml(){
@@ -1366,3 +1361,292 @@ function openStorico(cid){
   storicoUnsub = fb.onSnapshot(fb.query(fb.collection(fb.db, 'materiali'), fb.where('clienteId', '==', cid)), s => { stoRows = s.docs.map(d => d.data()); stoRender(); }, fbSnapErr);
 }
 
+/* ---------- Stampe del magazzino: costruttori dell'HTML (A4, bianco e nero, stile del modello approvato) ---------- */
+const STP_CSS = `@page{size:A4;margin:12mm 12mm 16mm;@bottom-right{content:counter(page) "/" counter(pages);font:9pt Arial,Helvetica,sans-serif}@bottom-left{content:"EFFEBI S.R.L. · %T%";font:8pt Arial,Helvetica,sans-serif;color:#444}}
+*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:11.5pt;margin:0;line-height:1.3}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:6mm;border-bottom:2.5pt solid #000;padding-bottom:3mm;margin-bottom:2.5mm}
+.hd b{font-size:12pt;letter-spacing:.04em;white-space:nowrap}.hd .t{font-size:19pt;font-weight:700;text-align:right}
+.meta{display:flex;justify-content:space-between;gap:6mm;font-size:9.5pt;margin-bottom:5mm}.meta span:first-child{font-weight:700}.meta span:last-child{white-space:nowrap}
+table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid;break-inside:avoid}
+th{text-align:left;white-space:nowrap;font-size:9pt;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:#e6e6e6;border-top:1pt solid #000;border-bottom:1pt solid #000;padding:2.2mm 2mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+td{border-bottom:.6pt solid #bbb;padding:2.8mm 2mm;vertical-align:middle}
+tr.z td{background:#f3f3f3}tbody.keep{break-inside:avoid;page-break-inside:avoid}
+td,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.n{text-align:right;white-space:nowrap}.mono{font-family:'Courier New',monospace;font-size:10pt;color:#333;white-space:nowrap}
+td.d{font-weight:700}
+.grp{break-after:avoid;page-break-after:avoid}.cont{table-layout:fixed}.grp td{background:#d9d9d9!important;font-weight:700;font-size:11pt;border-top:1.2pt solid #000;border-bottom:1.2pt solid #000;padding:2mm}
+.tall td{height:11.5mm;padding:1.5mm 2mm}.box{border:1.2pt solid #000;height:9mm;background:#fff}
+.tot td{font-weight:700;font-size:13pt;border-top:2pt solid #000;border-bottom:2pt solid #000;background:#fff!important;padding:3.5mm 2mm}
+.foot{display:flex;gap:10mm;margin-top:8mm;page-break-inside:avoid;break-inside:avoid}.foot span{flex:1;border-bottom:1pt solid #000;min-height:11mm;font-size:10pt}
+.sub{font-size:9pt;color:#333;font-weight:400}.hi{font-weight:700;font-size:14pt}
+.tag{display:inline-block;border:1pt solid #000;padding:0 1.5mm;font-size:8.5pt;font-weight:700;text-transform:uppercase;margin-left:2mm;font-style:normal}
+.sosp td{font-style:italic}
+.note{font-size:9.5pt;margin-top:3mm}.info{display:flex;flex-wrap:wrap;gap:3mm 6mm;border:1pt solid #000;padding:3mm;margin-bottom:5mm;font-size:11pt}
+h3{font-size:13pt;margin:7mm 0 2mm;break-after:avoid;page-break-after:avoid}.vuoto{font-size:11pt;padding:4mm 0}
+.lastblock{page-break-inside:avoid;break-inside:avoid}`;
+const STP_NUM = new Intl.NumberFormat('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always'});
+const stpEur = n => n === null || n === undefined || !isFinite(n) ? '—' : STP_NUM.format(Math.round(n * 100) / 100) + ' €';
+const stpData = d => { const x = d instanceof Date ? d : new Date(d); return isNaN(x) ? '' : x.toLocaleDateString('it-IT', {day: '2-digit', month: '2-digit', year: 'numeric'}); };
+const stpOra = d => { const x = d instanceof Date ? d : new Date(d); return isNaN(x) ? '' : x.toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'}); };
+const stpQuando = d => (stpData(d) + ' ' + stpOra(d)).trim();
+const stpUtente = e => String(e || '').split('@')[0];
+/* pagina completa: o = {titolo, filtri, utente, quando} */
+function stpDoc(o, body){
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${esc(o.titolo)}</title><style>${STP_CSS.replace('%T%', String(o.titolo).replace(/["\\<>]/g, ''))}</style></head><body>
+<div class="hd"><b>EFFEBI S.R.L.</b><span class="t">${esc(o.titolo)}</span></div>
+<div class="meta"><span>${esc(o.filtri || '')}</span><span>Stampato il ${esc(stpQuando(o.quando || new Date()))}${o.utente ? ' · ' + esc(stpUtente(o.utente)) : ''}</span></div>
+${body}</body></html>`;
+}
+const stpCod = c => `<td class="mono">${esc(c || '—')}</td>`;
+const stpTr = (i, cls) => `<tr class="${[i % 2 ? 'z' : '', cls || ''].join(' ').trim()}">`;   // righe alternate grigio chiarissimo
+/* l'ultima riga e quella dei totali stanno insieme: il totale non finisce mai da solo su una pagina */
+const stpBody = (rows, tot) => `<tbody>${rows.slice(0, -1).join('')}</tbody><tbody class="keep">${rows.slice(-1).join('')}${tot}</tbody>`;
+const stpDesc = (d, sub) => `<td class="d">${esc(d)}${sub ? `<div class="sub">${sub}</div>` : ''}</td>`;
+
+/* 1. Giacenze. o.righe = [{codice, nome, marca, pz, min, prezzo}], o.prezzi, o.sospesi (codici da abbinare esclusi) */
+function stpGiacenzeHtml(o){
+  const P = !!o.prezzi, r = o.righe;
+  let pz = 0, val = 0, senza = 0;
+  const rows = r.map((x, i) => { pz += x.pz; let v = null;
+    if (P) { if (x.prezzo === null || x.prezzo === undefined) senza++; else { v = Math.max(0, x.pz) * x.prezzo; val += v; } }
+    return `${stpTr(i)}${stpCod(x.codice)}${stpDesc(x.nome)}<td>${esc(x.marca || '')}</td><td class="n">${x.pz}</td><td class="n">${x.min || '—'}</td>${P ? `<td class="n">${stpEur(x.prezzo)}</td><td class="n">${v === null ? '—' : stpEur(v)}</td>` : ''}</tr>`; });
+  const body = r.length ? `<table><thead><tr><th>Codice</th><th>Descrizione</th><th>Marca</th><th class="n">Pezzi</th><th class="n">Minimo</th>${P ? '<th class="n">Prezzo listino</th><th class="n">Valore</th>' : ''}</tr></thead>${stpBody(rows, `<tr class="tot"><td></td><td>Totale: ${plural(r.length, 'articolo', 'articoli')} · ${plural(pz, 'pezzo', 'pezzi')}</td><td></td><td class="n">${pz}</td><td></td>${P ? `<td></td><td class="n">${stpEur(val)}</td>` : ''}</tr>`)}</table>`
+    : '<p class="vuoto">Nessun articolo corrisponde ai filtri.</p>';
+  const note = [P ? (senza ? plural(senza, 'articolo senza prezzo di listino', 'articoli senza prezzo di listino') + ' (segnati «—», non inclusi nel valore).' : 'Tutti gli articoli hanno il prezzo di listino.') : '',
+    P ? 'Valore = pezzi × prezzo di listino, IVA esclusa; gli articoli a zero o sotto zero valgono 0.' : '',
+    o.sospesi ? plural(o.sospesi, 'codice da abbinare non incluso', 'codici da abbinare non inclusi') + ' (pezzi in sospeso, non ancora in giacenza).' : ''].filter(Boolean);
+  return stpDoc(Object.assign({titolo: 'Giacenze di magazzino'}, o), body + (note.length ? `<p class="note">${note.map(esc).join('<br>')}</p>` : ''));
+}
+
+/* 2. Foglio di conteggio. o.gruppi = [{nome, righe: [{codice, nome, pz}]}], o.cieco = nasconde «A sistema» */
+function stpConteggioHtml(o){
+  const S = !o.cieco, nc = S ? 5 : 4, n = o.gruppi.reduce((s, g) => s + g.righe.length, 0);
+  const col = `<colgroup><col style="width:24mm"><col>${S ? '<col style="width:20mm">' : ''}<col style="width:26mm"><col style="width:${S ? 36 : 45}mm"></colgroup>`;
+  const grp = g => `<tr class="grp"><td colspan="${nc}">${esc(g.nome)}</td></tr>`;
+  const riga = (x, i) => `${stpTr(i, 'tall')}${stpCod(x.codice)}${stpDesc(x.nome)}${S ? `<td class="n">${x.pz}</td>` : ''}<td><div class="box"></div></td><td></td></tr>`;
+  const fine = `<p class="note">${plural(n, 'articolo', 'articoli')} da contare. Scrivi nella casella i pezzi trovati; nelle note eventuali pezzi rotti o fuori posto.</p><div class="foot"><span>Contato da:</span><span>Data:</span><span>Firma:</span></div>`;
+  if (!n) return stpDoc(Object.assign({titolo: 'Foglio di conteggio inventario'}, o), '<p class="vuoto">Nessun articolo corrisponde ai filtri.</p>' + fine);
+  // l'ultima riga (con il nome del suo gruppo se è da sola) sta in un blocco che non si spezza insieme alle firme: niente pagina con le sole firme
+  const gs = o.gruppi.filter(g => g.righe.length), ug = gs[gs.length - 1], last = ug.righe[ug.righe.length - 1], solo = ug.righe.length === 1;
+  const main = gs.map(g => g === ug ? (solo ? '' : grp(g) + g.righe.slice(0, -1).map(riga).join('')) : grp(g) + g.righe.map(riga).join('')).join('');
+  const head = `<thead><tr><th>Codice</th><th>Descrizione</th>${S ? '<th class="n">A sistema</th>' : ''}<th>Contati</th><th>Note</th></tr></thead>`;
+  const body = (main ? `<table class="cont">${col}${head}<tbody>${main}</tbody></table>` : '')
+    + `<div class="lastblock"><table class="cont">${col}${main ? '' : head}<tbody>${solo ? grp(ug) : ''}${riga(last, ug.righe.length - 1)}</tbody></table>${fine}</div>`;
+  return stpDoc(Object.assign({titolo: 'Foglio di conteggio inventario'}, o), body);
+}
+
+/* 3. Sotto scorta. o.bft = [{codice, nome, fonte, disp, min, prop, conf}], o.altre = idem con marca */
+function stpScortaHtml(o){
+  const tab = (l, marca) => l.length ? `<table><thead><tr><th>Codice</th><th>Descrizione</th>${marca ? '<th>Marca</th>' : ''}<th class="n">Disponibili</th><th class="n">Minimo</th><th class="n">Da ordinare</th></tr></thead><tbody>${l.map((x, i) => `${stpTr(i)}${stpCod(x.codice)}${stpDesc(x.nome, x.fonte ? esc(x.fonte) : '')}${marca ? `<td>${esc(x.marca || '—')}</td>` : ''}<td class="n">${x.disp}</td><td class="n">${x.min}</td><td class="n hi">${x.prop}${x.conf ? ' <span class="sub">(riordino fisso)</span>' : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="vuoto">Nessuno.</p>';
+  const body = (o.soloAltre ? '' : `<h3 style="margin-top:2mm">BFT (${o.bft.length}) · da ordinare a BFT</h3>${tab(o.bft, false)}`)
+    + (o.soloBft ? '' : `<h3>Altre marche (${o.altre.length}) · non si ordinano a BFT</h3>${tab(o.altre, true)}`)
+    + '<p class="note">Da ordinare = «Quantità da riordinare» se impostata (riordino fisso), altrimenti i pezzi che mancano per tornare al minimo (almeno 1). Stessa regola dell’Ordine BFT.</p>';
+  return stpDoc(Object.assign({titolo: 'Sotto scorta · da ordinare'}, o), body);
+}
+
+/* 4. Carico. o.righe = [{codice, nome, pz, sosp, ean, prezzo}], o.bolla, o.data, o.chi, o.chiuso */
+function stpCaricoHtml(o){
+  const P = !!o.prezzi; let pz = 0, val = 0, senza = 0;
+  const rows = o.righe.map((x, i) => { pz += x.pz; let v = null;
+    if (P && !x.sosp) { if (x.prezzo === null || x.prezzo === undefined) senza++; else { v = x.pz * x.prezzo; val += v; } }
+    return `${stpTr(i, x.sosp ? 'sosp' : '')}${stpCod(x.codice)}<td class="d">${esc(x.nome)}${x.sosp ? '<span class="tag">da abbinare</span>' : ''}${x.ean ? `<div class="sub mono">EAN ${esc(x.ean)}</div>` : ''}</td><td class="n">${x.pz}</td>${P ? `<td class="n">${x.sosp ? '—' : stpEur(x.prezzo)}</td><td class="n">${v === null ? '—' : stpEur(v)}</td>` : ''}</tr>`; });
+  const ns = o.righe.filter(x => x.sosp).length;
+  const info = `<div class="info"><span><b>Bolla:</b> ${esc(o.bolla || 'non indicata')}</span><span><b>${o.chiuso ? 'Carico del' : 'Aperto il'}:</b> ${esc(stpQuando(o.data))}</span><span><b>Caricato da:</b> ${esc(stpUtente(o.chi) || '—')}</span><span><b>Da abbinare:</b> ${ns}</span></div>`;
+  const body = o.righe.length ? `<table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Pezzi</th>${P ? '<th class="n">Prezzo listino</th><th class="n">Valore</th>' : ''}</tr></thead>${stpBody(rows, `<tr class="tot"><td></td><td>Totale: ${plural(o.righe.length, 'riga', 'righe')}</td><td class="n">${pz}</td>${P ? `<td></td><td class="n">${stpEur(val)}</td>` : ''}</tr>`)}</table>` : '<p class="vuoto">Il carico è vuoto.</p>';
+  const note = [ns ? plural(ns, 'codice da abbinare', 'codici da abbinare') + ': pezzi in sospeso, non ancora in giacenza' + (P ? ' e non inclusi nel valore' : '') + '.' : '',
+    P && senza ? plural(senza, 'articolo senza prezzo di listino', 'articoli senza prezzo di listino') + ' (non inclusi nel valore).' : '', P ? 'Prezzi di listino, IVA esclusa.' : ''].filter(Boolean);
+  return stpDoc(Object.assign({titolo: 'Carico merci'}, o), info + body + (note.length ? `<p class="note">${note.map(esc).join('<br>')}</p>` : '') + '<div class="foot"><span>Controllato da:</span><span>Firma:</span></div>');
+}
+
+/* movimenti: tipo, pezzi, dettaglio */
+const STP_TIPI = {carico: 'Entrata', scarico: 'Uscita', rettifica: 'Correzione'};
+function stpMovDett(m){
+  const mot = Object.fromEntries(MOTIVI_RETT);
+  if (m.tipo === 'rettifica') return [(m.prima !== undefined ? m.prima + ' → ' + m.dopo + ' pz' : ''), mot[m.motivo] || m.motivo || '', m.nota || ''].filter(Boolean).join(' · ');
+  if (m.tipo === 'scarico') return [m.nota ? 'Cliente: ' + m.nota : '', m.lavoro || ''].filter(Boolean).join(' · ');
+  return m.nota || '';
+}
+const stpQta = q => (q > 0 ? '+' : '') + q;
+
+/* 5. Movimenti di un articolo. o.art = {codice, nome, marca, pz}, o.mov (dal più recente), o.tot (tutti quelli registrati) */
+function stpMovArtHtml(o){
+  const a = o.art, l = o.mov;
+  const info = `<div class="info"><span><b>${esc(a.nome)}</b></span><span><b>Codice:</b> <span class="mono">${esc(a.codice || '—')}</span></span>${a.marca ? `<span><b>Marca:</b> ${esc(a.marca)}</span>` : ''}<span><b>Giacenza adesso:</b> ${a.pz} pz</span></div>`;
+  const body = l.length ? `<table><thead><tr><th>Data</th><th>Tipo</th><th class="n">Pezzi</th><th>Dettaglio</th><th>Chi</th></tr></thead><tbody>${l.map((m, i) => `${stpTr(i)}<td style="white-space:nowrap">${esc(stpQuando(m.quando))}</td><td class="d">${esc(STP_TIPI[m.tipo] || m.tipo || '')}</td><td class="n hi">${stpQta(Number(m.qta) || 0)}</td><td>${esc(stpMovDett(m))}</td><td>${esc(stpUtente(m.chi))}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="vuoto">Nessun movimento registrato.</p>';
+  const nota = o.tot > l.length ? `Ultimi ${l.length} movimenti di ${o.tot} (gli stessi mostrati nella scheda).` : plural(l.length, 'movimento', 'movimenti') + '.';
+  return stpDoc(Object.assign({titolo: 'Movimenti dell’articolo', filtri: nota}, o), info + body);
+}
+
+/* 6. Movimenti per periodo. o.mov = [{quando, tipo, qta, nota, motivo, prima, dopo, chi, art: {codice, nome}}] in ordine di tempo */
+function stpMovPeriodoHtml(o){
+  const giorni = [], perGiorno = {};
+  o.mov.forEach(m => { const g = stpData(m.quando); if (!perGiorno[g]) { perGiorno[g] = []; giorni.push(g); } perGiorno[g].push(m); });
+  const rows = giorni.map(g => `<tr class="grp"><td colspan="5">${esc(new Date(perGiorno[g][0].quando).toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}))} · ${plural(perGiorno[g].length, 'movimento', 'movimenti')}</td></tr>`
+    + perGiorno[g].map((m, i) => `${stpTr(i)}<td class="mono">${esc(stpOra(m.quando))}</td>${stpDesc(m.art.nome, m.art.codice ? `<span class="mono">${esc(m.art.codice)}</span>` : '')}<td>${esc(STP_TIPI[m.tipo] || m.tipo || '')}</td><td class="n hi">${stpQta(Number(m.qta) || 0)}</td><td>${esc(stpMovDett(m))}${m.chi ? `<div class="sub">${esc(stpUtente(m.chi))}</div>` : ''}</td></tr>`).join('')).join('');
+  const tot = {}, ord = [];
+  o.mov.forEach(m => { const k = m.art.k; if (!tot[k]) { tot[k] = {art: m.art, e: 0, u: 0, c: 0}; ord.push(k); } const t = tot[k], q = Number(m.qta) || 0;
+    if (m.tipo === 'carico') t.e += q; else if (m.tipo === 'scarico') t.u += q; else t.c += q; });
+  const tl = ord.map(k => tot[k]).sort((a, b) => a.art.nome.localeCompare(b.art.nome));
+  const body = o.mov.length ? `<table><thead><tr><th>Ora</th><th>Articolo</th><th>Tipo</th><th class="n">Pezzi</th><th>Dettaglio · chi</th></tr></thead><tbody>${rows}</tbody></table>
+<h3>Totali per articolo nel periodo</h3><table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Entrate</th><th class="n">Uscite</th><th class="n">Correzioni</th><th class="n">Totale</th></tr></thead><tbody>${tl.map((t, i) => `${stpTr(i)}${stpCod(t.art.codice)}${stpDesc(t.art.nome)}<td class="n">${t.e ? stpQta(t.e) : '—'}</td><td class="n">${t.u ? stpQta(t.u) : '—'}</td><td class="n">${t.c ? stpQta(t.c) : '—'}</td><td class="n hi">${stpQta(t.e + t.u + t.c)}</td></tr>`).join('')}</tbody></table>`
+    : '<p class="vuoto">Nessun movimento nel periodo.</p>';
+  return stpDoc(Object.assign({titolo: 'Movimenti di magazzino'}, o), body);
+}
+
+/* 7. Motori smontati. o.righe = [{nome, matricola, prov, data, note, prezzo, usato, dove}], o.prezzi, o.usati */
+function stpMotoriHtml(o){
+  const P = !!o.prezzi, U = !!o.usati; let val = 0, senza = 0;
+  const rows = o.righe.map((x, i) => { if (P && !x.usato) { if (x.prezzo > 0) val += x.prezzo; else senza++; }
+    return `${stpTr(i)}${stpDesc(x.nome || 'Motore', [x.prov ? 'Da ' + esc(x.prov) : '', x.data ? 'smontato il ' + esc(x.data) : ''].filter(Boolean).join(' · '))}<td class="mono">${esc(x.matricola || '—')}</td><td>${esc(x.note || '')}${U && x.usato ? `<div class="sub"><b>Usato:</b> ${esc(x.dove || '')}</div>` : ''}</td>${U ? `<td>${x.usato ? 'Usato' : 'Disponibile'}</td>` : ''}${P ? `<td class="n">${x.prezzo > 0 ? stpEur(x.prezzo) : '—'}</td>` : ''}</tr>`; });
+  const disp = o.righe.filter(x => !x.usato).length;
+  const body = o.righe.length ? `<table><thead><tr><th>Motore</th><th>Matricola</th><th>Note</th>${U ? '<th>Stato</th>' : ''}${P ? '<th class="n">Prezzo</th>' : ''}</tr></thead>${stpBody(rows, `<tr class="tot"><td>Disponibili: ${disp}${U ? ' · usati: ' + (o.righe.length - disp) : ''}</td><td></td><td></td>${U ? '<td></td>' : ''}${P ? `<td class="n">${stpEur(val)}</td>` : ''}</tr>`)}</table>` : '<p class="vuoto">Nessun motore corrisponde ai filtri.</p>';
+  const note = P ? [senza ? plural(senza, 'motore disponibile senza prezzo', 'motori disponibili senza prezzo') + '.' : '', 'Totale = somma dei prezzi dei motori disponibili, IVA esclusa.'].filter(Boolean) : [];
+  return stpDoc(Object.assign({titolo: 'Motori smontati'}, o), body + (note.length ? `<p class="note">${note.map(esc).join('<br>')}</p>` : ''));
+}
+
+/* ---------- Stampe del magazzino: dati, finestra delle opzioni, stampa (solo titolare e ufficio; nessuna lettura in più tranne «Movimenti per periodo») ---------- */
+let stp = null, stpUltima = '';   // stp = finestra aperta {k, ...opzioni}; stpUltima = ultimo HTML stampato (per i test)
+const STP_MAX = 2000, STP_GIORNI = 92;
+function stpStampa(html){ stpUltima = html; printHtml(html); }
+/* articoli che si vedono in Inventario con i filtri di adesso (ricerca, marca, «Mostra»), senza il limite dei 300 */
+function magFiltrati(){
+  const q = norm(magQ.trim());
+  let l = articoli.filter(a => !a.daAbbinare);
+  if (magFlt === 'zero') l = l.filter(a => stockOf(a) <= 0);
+  if (magFlt === 'basso') l = l.filter(sottoScorta);
+  if (magMarca) l = l.filter(a => artMarca(a) === magMarca);
+  if (q) l = l.filter(a => norm([a.descrizione, a.codice, a.marca, a.categoria].concat(a.codici || []).join(' ')).includes(q));
+  return l.slice().sort((x, y) => artNome(x).localeCompare(artNome(y)));
+}
+function stpFiltri(extra, noFlt){
+  const f = [noFlt ? '' : magFlt === 'zero' ? 'A zero o sotto zero' : magFlt === 'basso' ? 'Sotto scorta' : '', magMarca ? 'Marca: ' + magMarca : '', magQ.trim() ? 'Ricerca: «' + magQ.trim() + '»' : ''].filter(Boolean);
+  return (f.length ? f : [noFlt ? 'Tutte le marche' : 'Tutti gli articoli']).concat(extra || []).filter(Boolean).join(' · ');
+}
+const stpFonte = a => { const L = a.codice ? listMap[normCode(a.codice)] : null; return L ? ((L.f || 'prodotti') === 'ricambi' ? 'Ricambi' : 'Prodotti') : 'Senza listino'; };
+const stpCodiceArt = a => a.codice || (a.codici || [])[0] || '';
+const stpBase = () => ({utente: chiSono(), quando: new Date()});
+
+function stpGiacenze(o){
+  const l = magFiltrati().map(a => ({codice: stpCodiceArt(a), nome: artNome(a), marca: artMarca(a), pz: stockOf(a), min: minOf(a), prezzo: listPrice(a)}));
+  if (o.ord === 'codice') l.sort((x, y) => (!x.codice - !y.codice) || String(x.codice).localeCompare(String(y.codice), 'it', {numeric: true}) || x.nome.localeCompare(y.nome));   // senza codice in fondo
+  return stpGiacenzeHtml(Object.assign(stpBase(), {righe: l, prezzi: !!o.prezzi, sospesi: daAbbinare().length,
+    filtri: stpFiltri([o.ord === 'codice' ? 'ordinati per codice' : 'ordinati per descrizione', o.prezzi ? 'con prezzi' : ''])}));
+}
+function stpConteggio(o){
+  const g = {}; magFiltrati().forEach(a => { const k = (artMarca(a) || 'Altra marca') + ' · ' + stpFonte(a); (g[k] = g[k] || []).push({codice: stpCodiceArt(a), nome: artNome(a), pz: stockOf(a)}); });
+  const gruppi = Object.keys(g).sort((a, b) => a.localeCompare(b)).map(nome => ({nome, righe: g[nome]}));
+  return stpConteggioHtml(Object.assign(stpBase(), {gruppi, cieco: !!o.cieco, filtri: stpFiltri([o.cieco ? 'conteggio alla cieca (giacenza nascosta)' : ''])}));
+}
+function stpScorta(){
+  const q = norm(magQ.trim());
+  let l = sottoScortaList();
+  if (magMarca) l = l.filter(a => artMarca(a) === magMarca);
+  if (q) l = l.filter(a => norm([a.descrizione, a.codice, a.marca, a.categoria].concat(a.codici || []).join(' ')).includes(q));
+  const isBft = a => { const L = a.codice ? listMap[normCode(a.codice)] : null; return (L ? L.m : a.marca) === 'BFT'; };   // come l'Ordine BFT (bftBassi)
+  const riga = a => ({codice: stpCodiceArt(a), nome: artNome(a), marca: artMarca(a), fonte: stpFonte(a) === 'Senza listino' ? '' : stpFonte(a), disp: stockOf(a), min: minOf(a), prop: riordinoProp(a), conf: rioOf(a) > 0});
+  l = l.slice().sort((x, y) => artNome(x).localeCompare(artNome(y)));
+  return stpScortaHtml(Object.assign(stpBase(), {bft: l.filter(isBft).map(riga), altre: l.filter(a => !isBft(a)).map(riga), soloBft: magMarca === 'BFT', soloAltre: !!magMarca && magMarca !== 'BFT',
+    filtri: stpFiltri(['Sotto scorta'], true)}));
+}
+function stpCaricoDoc(id){ return id === 'aperto' ? (car ? Object.assign({}, car, {righe: carRighe()}) : null) : (Array.isArray(carPrev) ? carPrev.find(c => c.id === id) : null); }
+function stpCarico(o){
+  const c = stpCaricoDoc(o.id); if (!c) return '';
+  const righe = carGroups(c.righe || []).map(x => { const a = artById(x.aid), r = x.last;
+    if (x.sosp) return {codice: x.code || '', nome: 'Codice da abbinare', pz: x.qta, sosp: true, prezzo: null};
+    const cod = (a && a.codice) || r.cod || '';
+    return {codice: cod, nome: a ? artNome(a) : r.nome || 'Articolo', pz: x.qta, ean: x.code && normCode(x.code) !== normCode(cod) ? x.code : '', prezzo: a ? listPrice(a) : null}; })
+    .sort((x, y) => (!!x.sosp - !!y.sosp) || x.nome.localeCompare(y.nome));   // i codici da abbinare in fondo
+  const chiuso = !!c.chiuso;
+  return stpCaricoHtml(Object.assign(stpBase(), {righe, prezzi: !!o.prezzi, bolla: c.bolla || '', data: chiuso ? c.chiuso : c.aperto, chi: chiuso ? (c.chiusoDa || c.chi) : c.chi, chiuso,
+    filtri: [chiuso ? 'Carico chiuso il ' + stpData(c.chiuso) : 'Carico aperto (non ancora chiuso)', o.prezzi ? 'con prezzi' : ''].filter(Boolean).join(' · ')}));
+}
+const stpJobTxt = m => { const j = m.jobId ? anyJob(m.jobId) : null; return j ? jobTitolo(j) + (j.data ? ' del ' + dmy(j.data) : '') : ''; };
+function stpMovArt(){
+  const a = artId ? artById(artId) : null; if (!a) return '';
+  const l = artMov.slice(0, 50).map(m => Object.assign({}, m, {lavoro: m.tipo === 'scarico' ? stpJobTxt(m) : ''}));   // gli stessi della scheda
+  return stpMovArtHtml(Object.assign(stpBase(), {art: {codice: stpCodiceArt(a), nome: artNome(a), marca: artMarca(a), pz: stockOf(a)}, mov: l, tot: artMov.length}));
+}
+function stpMotori(o){
+  const q = norm(motQ.trim());
+  const l = motori.filter(mo => (o.usati || mo.stato !== 'usato') && (!q || norm([mo.marca, mo.modello, mo.matricola, mo.provCliente, mo.provIntervento, mo.usatoCliente, mo.note].join(' ')).includes(q)))
+    .sort((a, b) => ((a.stato === 'usato') - (b.stato === 'usato')) || motNome(a).localeCompare(motNome(b)));
+  const righe = l.map(mo => ({nome: [mo.marca, mo.modello].filter(Boolean).join(' '), matricola: mo.matricola || '', prov: [mo.provCliente, mo.provIntervento].filter(Boolean).join(' · '), data: mo.data ? dmy(mo.data) : '',
+    note: mo.note || '', prezzo: Number(mo.prezzo) || 0, usato: mo.stato === 'usato', dove: [mo.usatoDove, mo.usatoCliente, mo.usatoIl ? stpData(mo.usatoIl) : ''].filter(Boolean).join(' · ')}));
+  return stpMotoriHtml(Object.assign(stpBase(), {righe, prezzi: !!o.prezzi, usati: !!o.usati,
+    filtri: [o.usati ? 'Disponibili e usati' : 'Solo disponibili', motQ.trim() ? 'Ricerca: «' + motQ.trim() + '»' : '', o.prezzi ? 'con prezzi' : ''].filter(Boolean).join(' · ')}));
+}
+/* Movimenti per periodo: legge «movimenti» per data. Prima conta (1 lettura ogni 1.000), poi legge (1 per movimento) solo se ≤ 2.000 */
+function stpPerRange(o){
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(o.da || '') || !/^\d{4}-\d{2}-\d{2}$/.test(o.a || '')) return {err: 'Scegli le due date.'};
+  const d1 = new Date(o.da + 'T00:00:00'), d2 = new Date(o.a + 'T00:00:00'); d2.setDate(d2.getDate() + 1);
+  if (d2 <= d1) return {err: 'La data «dal» deve venire prima di «al».'};
+  if ((d2 - d1) / 864e5 > STP_GIORNI) return {err: 'Al massimo 3 mesi alla volta: restringi il periodo.'};
+  return {da: d1.toISOString(), a: d2.toISOString()};
+}
+const stpPerQuery = (r, n) => fb.query(fb.collection(fb.db, 'movimenti'), fb.where('quando', '>=', r.da), fb.where('quando', '<', r.a), fb.orderBy('quando'), ...(n ? [fb.limit(n)] : []));
+async function stpPerConta(){
+  const r = stpPerRange(stp); stp.n = null; stp.msg = r.err || '';
+  if (r.err || !usingDb || !fb) { stpRender(); return; }
+  stp.busy = true; stpRender();
+  try { const s = await fb.getCountFromServer(stpPerQuery(r)); stp.n = s.data().count || 0; stp.chiave = stp.da + '|' + stp.a;
+    stp.msg = stp.n > STP_MAX ? stp.n + ' movimenti: troppi (massimo ' + STP_MAX + '). Restringi il periodo.' : stp.n ? '' : 'Nessun movimento nel periodo.'; }
+  catch(e) { logErr('Movimenti per periodo (conteggio): ' + ((e && (e.code || e.message)) || e), 'lettura'); stp.msg = 'Non riesco a contare i movimenti. Riprova.'; }
+  stp.busy = false; stpRender();
+}
+async function stpPerStampa(){
+  const r = stpPerRange(stp); if (r.err || !stp.n || stp.n > STP_MAX || stp.chiave !== stp.da + '|' + stp.a) return;
+  stp.busy = true; stpRender();
+  try {
+    const s = await fb.getDocs(stpPerQuery(r, STP_MAX));
+    const mov = s.docs.map(d => d.data()).sort((x, y) => String(x.quando).localeCompare(String(y.quando))).map(m => { const a = artById(m.articoloId);
+      return Object.assign({}, m, {lavoro: m.tipo === 'scarico' ? stpJobTxt(m) : '', art: {k: m.articoloId || '', codice: a ? stpCodiceArt(a) : '', nome: a ? artNome(a) : 'Articolo eliminato'}}); });
+    stpStampa(stpMovPeriodoHtml(Object.assign(stpBase(), {mov, filtri: 'Dal ' + dmy(stp.da) + ' al ' + dmy(stp.a) + ' · ' + plural(mov.length, 'movimento', 'movimenti')})));
+    stp = null;
+  } catch(e) { logErr('Movimenti per periodo: ' + ((e && (e.code || e.message)) || e), 'lettura'); stp.busy = false; stp.msg = 'Non riesco a leggere i movimenti. Riprova.'; }
+  stpRender();
+}
+/* finestra delle opzioni */
+const STP_TIT = {giac: 'Stampa giacenze', cont: 'Foglio di conteggio', carico: 'Stampa carico', mot: 'Stampa motori smontati', per: 'Movimenti per periodo'};
+function stpOpen(k, id){
+  if (!canWrite) return;
+  if (k === 'scorta') { stpStampa(stpScorta()); return; }
+  if (k === 'movart') { stpStampa(stpMovArt()); return; }
+  const oggi = todayISO();
+  stp = {k, id: id || '', prezzi: false, ord: 'descrizione', cieco: false, usati: false, da: oggi.slice(0, 8) + '01', a: oggi, n: null, msg: '', busy: false};
+  stpRender();
+}
+function stpGo(){
+  if (!stp) return;
+  if (stp.k === 'per') { stpPerStampa(); return; }
+  const h = stp.k === 'giac' ? stpGiacenze(stp) : stp.k === 'cont' ? stpConteggio(stp) : stp.k === 'carico' ? stpCarico(stp) : stp.k === 'mot' ? stpMotori(stp) : '';
+  if (!h) { toast('Niente da stampare.'); return; }
+  stp = null; stpRender(); stpStampa(h);
+}
+function stpRender(){
+  let o = $('#stpOverlay');
+  if (!stp) { if (o) { o.hidden = true; o.innerHTML = ''; } return; }
+  if (!o) { o = document.createElement('div'); o.id = 'stpOverlay'; o.className = 'overlay'; document.body.appendChild(o); }
+  const s = stp, chk = (k, t) => `<label class="field check"><input type="checkbox" data-stp="${k}"${s[k] ? ' checked' : ''}><span>${t}</span></label>`;
+  let body = '';
+  if (s.k === 'giac') body = `<label class="field"><span>Ordina per</span><select data-stp="ord">${opts([['descrizione', 'Descrizione'], ['codice', 'Codice articolo']], s.ord)}</select></label>${chk('prezzi', 'Con prezzi (prezzo di listino e valore del magazzino)')}`;
+  else if (s.k === 'cont') body = chk('cieco', 'Nascondi la colonna «A sistema» (conteggio alla cieca)');
+  else if (s.k === 'carico') body = chk('prezzi', 'Con prezzi (valore della merce entrata)');
+  else if (s.k === 'mot') body = chk('usati', 'Anche i motori già usati') + chk('prezzi', 'Con prezzi');
+  else if (s.k === 'per') body = `<div class="fgrid"><label class="field"><span>Dal</span><input type="date" data-stp="da" value="${esc(s.da)}"></label><label class="field"><span>Al</span><input type="date" data-stp="a" value="${esc(s.a)}"></label></div>
+    <p class="muted" style="margin:4px 0 0">Massimo 3 mesi alla volta. Prima conto i movimenti, poi li stampo raggruppati per giorno.</p>
+    ${s.n !== null && s.n <= STP_MAX && s.n > 0 ? `<p class="notice" style="margin:10px 0 0" id="stpN"><span><b>${plural(s.n, 'movimento', 'movimenti')}</b> nel periodo.</span></p>` : ''}`;
+  const filt = s.k === 'giac' || s.k === 'cont' ? `<p class="muted" style="margin:0 0 8px">Stampo quello che vedi: ${esc(stpFiltri())}.</p>` : '';
+  const pronto = s.k !== 'per' || (s.n > 0 && s.n <= STP_MAX && s.chiave === s.da + '|' + s.a);
+  o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(STP_TIT[s.k] || 'Stampa')}"><div class="sheet-head"><div><p class="eyebrow">Magazzino</p><h2>${esc(STP_TIT[s.k] || 'Stampa')}</h2></div><button class="icon-btn" data-act="stp-x" aria-label="Chiudi">${ic('x', 20)}</button></div>
+    ${filt}${body}${s.msg ? `<p class="warnx" id="stpMsg" style="margin:10px 0 0">${esc(s.msg)}</p>` : ''}
+    <div class="form-actions">${s.k === 'per' && !pronto ? `<button class="btn primary" data-act="stp-conta"${s.busy ? ' disabled' : ''}>${s.busy ? 'Conto…' : 'Conta i movimenti'}</button>` : `<button class="btn primary" data-act="stp-go"${s.busy ? ' disabled' : ''}>${ic('printer', 16)}${s.busy ? 'Preparo…' : 'Stampa'}</button>`}<button class="btn ghost" data-act="stp-x">Annulla</button></div>
+    <p class="muted" style="margin:8px 0 0">Si apre la finestra di stampa: da lì puoi anche «Salva come PDF».</p></div>`;
+  o.hidden = false;
+}
+function stpSet(el){
+  if (!stp) return; const k = el.dataset.stp;
+  stp[k] = el.type === 'checkbox' ? el.checked : el.value;
+  if (k === 'da' || k === 'a') { stp.n = null; stp.msg = ''; }
+  stpRender();
+}

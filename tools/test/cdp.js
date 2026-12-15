@@ -2,7 +2,7 @@
 // Richiede Node 22+ (WebSocket e fetch già inclusi). Chrome: variabile CHROME, altrimenti il percorso di sistema.
 // Offre solo quello che usano i test: launch → createBrowserContext → newPage, e sulla pagina
 // on('pageerror'|'dialog'|'request'), setRequestInterception, setBypassServiceWorker, evaluateOnNewDocument,
-// goto, evaluate, setViewport, screenshot, close.
+// goto, evaluate, setViewport, screenshot, pdf, setContent, close.
 const {spawn} = require('child_process'); const fs = require('fs'); const os = require('os'); const path = require('path');
 const w = ms => new Promise(r => setTimeout(r, ms));
 function chromePath(p){
@@ -64,6 +64,9 @@ async function launch(o = {}){
       },
       screenshot: async o => { const r = await P.send('Page.captureScreenshot', {format: 'png'}); const b = Buffer.from(r.data, 'base64');
         if (o && o.path) { fs.mkdirSync(path.dirname(o.path), {recursive: true}); fs.writeFileSync(o.path, b); } return b; },
+      pdf: async o => { const r = await P.send('Page.printToPDF', {preferCSSPageSize: true, printBackground: true}); const b = Buffer.from(r.data, 'base64');
+        if (o && o.path) { fs.mkdirSync(path.dirname(o.path), {recursive: true}); fs.writeFileSync(o.path, b); } return b; },
+      setContent: async html => { const {frameTree} = await P.send('Page.getFrameTree'); await P.send('Page.setDocumentContent', {frameId: frameTree.frame.id, html}); await w(150); },
       close: async () => { try { ws.close(); } catch(e){} await B.send('Target.closeTarget', {targetId}).catch(() => {}); }
     };
   }

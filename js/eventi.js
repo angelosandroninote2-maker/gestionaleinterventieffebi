@@ -261,6 +261,10 @@ document.addEventListener('click', e => {
     case 'car-undo': carUndo(id); flyBack(); break;
     case 'car-close': if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per chiudere il carico'; break; } carChiudi(); break;
     case 'car-prev': carPrevLoad(); break;
+    case 'stp-open': stpOpen(t.dataset.k, id); break;
+    case 'stp-x': stp = null; stpRender(); break;
+    case 'stp-go': stpGo(); break;
+    case 'stp-conta': stpPerConta(); break;
     case 'abb-coda': fly = {mode: 'scan', queue: true, skip: []}; flyNext(); break;
     case 'abb-vecchi': if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per confermare'; break; } abbVecchiSposta(); break;
     case 'inv-abb': if (inv) { const c = t.dataset.code, p = codeMap[c] ? artById(codeMap[c]) : null; fly = {mode: 'inv', code: c, qta: inv.counts['c:' + c] || 1, aid: p && p.daAbbinare ? p.id : '', q: '', sel: 0}; flyRender(true); } break;
@@ -409,6 +413,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset && t.dataset.stp) { stpSet(t); return; }
   if (t.dataset && t.dataset.flt) { flt[t.dataset.flt] = t.value; refreshArchivio(); return; }
   if (t.id === 'dateInput') setDate(t.value);
   else if (t.id === 'magFlt') { magFlt = t.value; refreshMagazzino(); }
@@ -532,6 +537,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Tab') acClose();
   }
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.sco) { e.preventDefault(); scoNext(e.target); return; }
+  if (e.key === 'Escape' && stp) { stp = null; stpRender(); return; }
   if (e.key === 'Escape' && detailId) { detailId = null; renderDetail(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }
 });
