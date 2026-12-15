@@ -540,6 +540,22 @@ html,body{overflow-x:hidden}
 .scanstate{margin:10px 0 0;font-size:14px;font-weight:600}.scanstate.scan-on{color:var(--ok-text)}.scanstate.scan-off{color:var(--warn-text)}
 .scanflash{margin-top:10px;border-radius:12px;padding:14px 16px;font-size:17px;font-weight:600;background:var(--surface2);color:var(--muted)}
 .scanflash.k-ok{background:var(--ok-tint);color:var(--ok-text)}.scanflash.k-new{background:var(--warn-tint);color:var(--warn-text)}.scanflash.k-undo{background:var(--surface2);color:var(--ink)}
+/* Scarico merci */
+.scanflash.k-bad{background:var(--bad-tint);color:var(--bad-text)}
+.scainfo{display:flex;gap:10px;align-items:flex-start;background:var(--surface2);border:1px solid var(--line);border-left:4px solid var(--ink);border-radius:10px;padding:10px 14px;margin:0 0 14px;font-weight:600}
+.scainfo .ic{flex:none;margin-top:3px}
+.scalbl{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+.scamot{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.scamot .qc{min-height:46px}
+.scamot .qc[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+.scamot .qc:disabled{opacity:.4;cursor:not-allowed}
+.scalock{font-size:13.5px;color:var(--muted);margin:-4px 0 10px}
+.scanrow.off input{background:var(--surface2)}
+.scaconf{background:var(--bad-tint);color:var(--bad-text);border:1.5px solid var(--bad);border-radius:12px;padding:12px 16px;margin-top:10px;display:grid;gap:10px}
+.scaconf b{font-size:17px}
+.scaconf .flyact{display:flex;gap:8px;flex-wrap:wrap}
+.scaconf .flyact .btn{min-height:46px}
+.carrow .q.out{color:var(--bad-text)}
 .magtools{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
 .artlist{display:grid;gap:6px}
 .artrow{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;font:inherit;color:var(--ink)}

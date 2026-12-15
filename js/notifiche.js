@@ -277,6 +277,8 @@ document.addEventListener('focusin', scanStateUpd); document.addEventListener('f
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && artId) { artId = null; renderArt(); }
   if (e.key === 'Enter' && e.target && e.target.id === 'catQta') { e.preventDefault(); catCarica(catLoad, e.target.value); }
   if (e.target && e.target.id === 'flyQ') flyKey(e);
+  if (e.target && e.target.id === 'scaQ') scaKey(e);
+  if (e.key === 'Enter' && e.target && (e.target.id === 'scaRif' || e.target.id === 'scaNota')) { e.preventDefault(); scaCampi(); const i = $('#scaIn'); if (i) i.focus(); }
   if (e.key === 'Enter' && e.target && (e.target.id === 'flyD' || e.target.id === 'flyC')) { e.preventDefault(); flyNuovo(); }
   if (e.key === 'Enter' && e.target && e.target.id === 'carBolla') { e.preventDefault(); e.target.blur(); flyBack(); }
   if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.matq) { e.preventDefault(); matQuick(e.target.dataset.matq, e.target.value); } });

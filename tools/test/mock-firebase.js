@@ -29,7 +29,8 @@ export const Timestamp = {fromMillis: n => n};
 const test = (d, w) => { const v = d[w.f];
   switch (w.op) { case '==': return v === w.v; case '>': return v > w.v; case '>=': return v >= w.v; case '<': return v < w.v; case '<=': return v <= w.v; case 'in': return w.v.includes(v); case 'array-contains': return (v || []).includes(w.v); } return false; };
 const run = q => { let out = Object.keys(M.docs).filter(k => k.startsWith(q.c + '/') && k.split('/').length === 2).map(k => M.docs[k]).filter(d => q.w.every(w => test(d, w)));
-  const o = q.m.find(x => x.k === 'o'); if (o) out.sort((a, b) => String(a[o.f]) < String(b[o.f]) ? -1 : 1);
+  const o = q.m.find(x => x.k === 'o'); if (o) out = out.filter(d => d[o.f] !== undefined);   // come Firestore: orderBy esclude chi non ha il campo
+  if (o) out.sort((a, b) => String(a[o.f]) < String(b[o.f]) ? -1 : 1);
   const s = q.m.find(x => x.k === 's'); if (s) { const i = out.findIndex(d => d.id === s.d.id); out = out.slice(i + 1); }
   const l = q.m.find(x => x.k === 'l'); if (l) out = out.slice(0, l.n); return out; };
 const snapQ = docs => ({docs: docs.map(d => ({id: d.id, data: () => clone(d)})), size: docs.length, empty: !docs.length, metadata: {fromCache: false}});

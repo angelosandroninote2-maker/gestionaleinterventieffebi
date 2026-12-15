@@ -192,7 +192,7 @@ async function carPrevLoad(){
   if (carPrev) { carPrev = null; refreshMagazzino(); return; }
   carPrev = 'load'; refreshMagazzino();
   try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'carichi'), fb.orderBy('chiuso', 'desc'), fb.limit(20)));
-    carPrev = sn.docs.map(d => d.data()).filter(d => d.chiuso).sort((a, b) => a.chiuso < b.chiuso ? 1 : -1);
+    carPrev = sn.docs.map(d => d.data()).filter(d => d.chiuso && d.tipo !== 'scarico').sort((a, b) => a.chiuso < b.chiuso ? 1 : -1);
   } catch(e) { carPrev = null; toast('Non riesco a leggere i carichi precedenti.'); }
   refreshMagazzino();
 }
@@ -203,6 +203,215 @@ function carPrevHtml(){
     return `<details class="carold"><summary><b>${esc(whenTxt(c.chiuso))}</b>${c.bolla ? ' · ' + esc(c.bolla) : ''} <span class="muted">· ${plural(t.pz, 'pezzo', 'pezzi')}${t.sosp ? ' · ' + t.sosp + ' in sospeso' : ''}${c.chiusoDa ? ' · ' + esc(c.chiusoDa) : ''}</span></summary>
       <div class="carlist">${carGroups(c.righe || []).map(x => carRowHtml(x, false)).join('')}</div>${c.id ? `<div class="form-actions"><button class="btn small" data-act="stp-open" data-k="carico" data-id="${esc(c.id)}">${ic('printer', 15)}Stampa questo carico</button></div>` : ''}</details>`; }).join('') + `</div>`;
 }
+
+/* ---------- Scarico merci: uscite fuori dagli interventi (banco, reso, guasto, altro) ----------
+   «Questo scarico» = carichi/scarico-aperto (tipo 'scarico'); «Chiudi scarico» lo archivia in carichi/s… con chiusoS (non «chiuso»:
+   così «Carichi precedenti», ordinato per «chiuso», non li vede e viceversa, senza indici nuovi). Ogni sparo = movimento tipo 'scarico'
+   con motivo/rif/nota. «Annulla» non può cancellarlo (regole): aggiunge uno storno tipo 'scarico' con i pezzi in positivo e storno = id. */
+/* motivi: [chiave, etichetta, nota obbligatoria]. Per aggiungerne uno: una riga qui */
+const SCA_MOTIVI = [['banco', 'Vendita al banco'], ['reso', 'Reso a BFT'], ['guasto', 'Guasto / rotto'], ['altro', 'Altro', true]];
+const scaMotLab = k => (SCA_MOTIVI.find(x => x[0] === k) || [])[1] || k || '';
+const scaNotaObbl = k => !!(SCA_MOTIVI.find(x => x[0] === k) || [])[2];
+let sca = null, scaLoaded = false, scaPrev = null, scaConf = null, scaFly = null;
+const scaVuoto = () => ({id: 'scarico-aperto', tipo: 'scarico', motivo: '', rif: '', nota: '', aperto: new Date().toISOString(), chi: chiSono(), righe: []});
+const scaLocked = () => !!(sca && sca.righe.length);
+function scaSub(){
+  if (!usingDb || !canWrite || !fb) return;
+  if (!sectionSubs['sca-aperto']) scaLoaded = false;
+  sectionSub('sca-aperto', fb.doc(fb.db, 'carichi', 'scarico-aperto'), s => {
+    sca = s.exists() ? s.data() : scaVuoto(); if (!Array.isArray(sca.righe)) sca.righe = [];
+    scaLoaded = true; scaRender();
+  });
+}
+function scaStop(){ stopSection('sca-aperto'); scaLoaded = false; scaConf = null; scaFly = null; }
+function scaSave(){
+  if (!sca || !usingDb) return;
+  fb.setDoc(fb.doc(fb.db, 'carichi', 'scarico-aperto'), JSON.parse(JSON.stringify(sca))).catch(() => toast('Scarico non salvato.'));
+}
+function scaCampi(){   // motivo, riferimento e nota scritti ma non ancora salvati (si spara subito dopo averli scritti)
+  if (!sca || scaLocked()) return;
+  const r = $('#scaRif'), n = $('#scaNota'); let ch = false;
+  if (r && r.value.trim().slice(0, 120) !== (sca.rif || '')) { sca.rif = r.value.trim().slice(0, 120); ch = true; }
+  if (n && n.value.trim().slice(0, 160) !== (sca.nota || '')) { sca.nota = n.value.trim().slice(0, 160); ch = true; }
+  if (ch) scaSave();
+}
+function scaMotivo(k){
+  if (!sca || scaLocked() || !SCA_MOTIVI.some(x => x[0] === k)) return;
+  scaCampi(); sca.motivo = k; if (!scaNotaObbl(k)) sca.nota = ''; scaSave(); scaRender(true);
+  setTimeout(() => { const i = scaNotaObbl(k) ? $('#scaNota') : $('#scaIn'); if (i) i.focus(); scanStateUpd(); }, 0);
+}
+function scaMsg(kind, msg){ const f = $('#scanFlash'); if (f) { f.className = 'scanflash k-' + kind; f.textContent = msg; } else toast(msg); }
+function scaPronto(){   // motivo (e nota per «Altro») prima di sparare
+  if (!scaLoaded || !sca) { scaMsg('bad', 'Aspetta un attimo: sto aprendo lo scarico.'); return false; }
+  scaCampi();
+  if (!sca.motivo) { beep(false); scaMsg('bad', 'Scegli prima il motivo dello scarico (in alto).'); return false; }
+  if (scaNotaObbl(sca.motivo) && !String(sca.nota || '').trim()) { beep(false); scaMsg('bad', 'Con «' + scaMotLab(sca.motivo) + '» scrivi la nota prima di sparare.'); const n = $('#scaNota'); if (n) n.focus(); return false; }
+  return true;
+}
+/* codice → articolo in magazzino, oppure il motivo per cui non si può scaricare */
+function scaTrova(code){
+  const r = riconosci(code);
+  if (r.a && r.a.daAbbinare) return {err: `Il codice ${code} è ancora da abbinare (pezzi in sospeso, non in giacenza): abbinalo prima da Inventario → «Abbina ora». Niente scaricato.`};
+  if (r.a) return {a: r.a};
+  if (r.L) { const a = articoli.find(x => !x.daAbbinare && normCode(x.codice) === r.L.c); return a ? {a} : {err: `«${r.L.d}» non è in magazzino: niente scaricato.`}; }
+  return {err: `Codice ${code} non trovato in magazzino: niente scaricato.`, ignoto: true};
+}
+function scaCode(raw, qtaRaw){
+  const txt = String(raw || '').trim(), code = normCode(txt), qta = Math.max(1, Math.min(9999, parseInt(qtaRaw, 10) || 1));
+  if (!code || !usingDb) return;
+  if (scaConf) { toast('«' + scaConf.nome + '» non scaricato.'); scaConf = null; }
+  scaFly = null;
+  if (!scaPronto()) { scaRender(); return; }
+  const t = scaTrova(code);
+  if (t.ignoto && !isBarcode(code)) { scaFly = {q: txt, qta, sel: 0}; scaMsg('idle', 'Scegli l’articolo da togliere nell’elenco qui sotto.'); scaRender(); scaFocus(); return; }
+  if (t.err) { beep(false); scaMsg('bad', t.err); scaRender(); return; }
+  scaProva(t.a, qta, code, false);
+}
+function scaProva(a, qta, code, man){
+  const disp = stockOf(a);
+  if (qta > disp) { beep(false); scaConf = {aid: a.id, qta, code, man, nome: artNome(a), disp}; scaMsg('bad', 'Pezzi non sufficienti: conferma qui sopra o spara il codice successivo.'); scaRender(); return; }
+  scaricaArt(a, qta, code, man);
+}
+function scaricaArt(a, qta, code, man){
+  a.giacenza = qtaOf(a) - qta;
+  fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {giacenza: fb.increment(-qta)}).catch(() => toast('Non sono riuscito ad aggiornare la giacenza.'));
+  const mid = newId('m'), m = {id: mid, articoloId: a.id, tipo: 'scarico', qta: -qta, motivo: sca.motivo, rif: sca.rif || '', nota: sca.nota || '', chi: chiSono(), ruolo: role || '', quando: new Date().toISOString()};
+  if (code) m.codice = code;
+  fb.setDoc(fb.doc(fb.db, 'movimenti', mid), m).catch(() => toast('Movimento di scarico non salvato.'));
+  const row = {s: newId('s'), t: m.quando, code: code || '', aid: a.id, qta, mid, nome: artNome(a), cod: a.codice || ''}; if (man) row.man = true;
+  sca.righe.push(row); if (sca.righe.length > 600) sca.righe = sca.righe.slice(-600);
+  scaSave(); beep(true); scaMsg('ok', `−${qta} ${artNome(a)} · ne restano ${stockOf(a)}`); refreshMagazzino(); scaRender(true);
+}
+function scaConfOk(){
+  const c = scaConf; scaConf = null; if (!c) return;
+  const a = artById(c.aid); if (!a || !scaPronto()) { scaRender(); return; }
+  scaricaArt(a, c.qta, c.code, c.man); scaFocus();
+}
+function scaConfNo(){ if (scaConf) scaMsg('undo', '«' + scaConf.nome + '» non scaricato.'); scaConf = null; scaRender(); scaFocus(); }
+function scaUndo(aid){   // annulla l'ultimo sparo della riga: storno (il movimento di scarico non si cancella) e giacenza rimessa
+  if (!sca) return; const righe = sca.righe; let i = -1;
+  for (let j = righe.length - 1; j >= 0; j--) if (righe[j].aid === aid) { i = j; break; }
+  if (i < 0) return;
+  const r = righe[i], q = Number(r.qta) || 0, a = artById(r.aid);
+  righe.splice(i, 1);
+  if (a) { a.giacenza = qtaOf(a) + q; fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {giacenza: fb.increment(q)}).catch(() => {}); }
+  const mid = newId('m');
+  fb.setDoc(fb.doc(fb.db, 'movimenti', mid), {id: mid, articoloId: r.aid, tipo: 'scarico', qta: q, storno: r.mid || '', motivo: sca.motivo, rif: sca.rif || '', nota: sca.nota || '', chi: chiSono(), ruolo: role || '', quando: new Date().toISOString()}).catch(() => {});
+  scaSave(); scaMsg('undo', `Annullato: ${q} ${r.nome || artNome(a)} rimess${q === 1 ? 'o' : 'i'} in magazzino.`); refreshMagazzino(); scaRender(true); scaFocus();
+}
+function scaTot(righe){ const gr = carGroups(righe); return {art: gr.length, pz: righe.reduce((s, r) => s + (Number(r.qta) || 0), 0)}; }
+function scaRowHtml(x, live){
+  const a = artById(x.aid), r = x.last;
+  const det = [(a && a.codice) || r.cod, a && a.marca, x.n > 1 ? x.n + ' spari · ultimo ' + hhmm(r.t) : (x.man ? 'cercato per nome · ' : '') + hhmm(r.t), live && a ? 'ne restano ' + stockOf(a) : ''];
+  return `<div class="carrow"><span class="q out">−${x.qta}</span><span class="m"><strong>${esc(a ? artNome(a) : r.nome || 'Articolo')}</strong><small>${det.filter(Boolean).map(esc).join(' · ')}</small></span>
+    ${live ? `<span class="caract"><button class="btn small ghost" data-act="sca-undo" data-id="${esc(x.aid)}" title="Annulla l’ultimo sparo di questa riga">Annulla</button></span>` : ''}</div>`;
+}
+function scaListHtml(){
+  if (!scaLoaded) return '<p class="muted">Apro lo scarico…</p>';
+  const righe = sca.righe; if (!righe.length) return '<p class="muted" style="margin:10px 0 0">Ancora niente in questo scarico.</p>';
+  const t = scaTot(righe);
+  return `<div class="cartot"><span>${esc(scaMotLab(sca.motivo))}</span>${sca.rif ? `<span>Rif.: ${esc(sca.rif)}</span>` : ''}<span>${plural(t.art, 'articolo', 'articoli')}</span><span>${plural(t.pz, 'pezzo', 'pezzi')}</span></div>`
+    + `<div class="carlist">${carGroups(righe).map(x => scaRowHtml(x, true)).join('')}</div>`;
+}
+function scaHeadHtml(){   // motivo, riferimento, nota
+  if (!scaLoaded) return '<p class="muted">Apro lo scarico…</p>';
+  const lk = scaLocked(), m = sca.motivo;
+  return `<span class="lbl scalbl">Motivo dello scarico (obbligatorio, vale per tutto lo scarico)</span>
+    <div class="scamot" role="group" aria-label="Motivo dello scarico">${SCA_MOTIVI.map(([k, l]) => `<button type="button" class="qc" data-act="sca-mot" data-k="${k}" aria-pressed="${m === k}"${lk && m !== k ? ' disabled' : ''}>${esc(l)}</button>`).join('')}</div>
+    <div class="fgrid">${scaNotaObbl(m) ? `<label class="field span2"><span>Nota (obbligatoria con «${esc(scaMotLab(m))}»)</span><input id="scaNota" maxlength="160" value="${esc(sca.nota || '')}" placeholder="Cosa è successo alla merce"${lk ? ' disabled' : ''}></label>` : ''}
+      <label class="field span2"><span>Riferimento (facoltativo)</span><input id="scaRif" maxlength="120" value="${esc(sca.rif || '')}" placeholder="Es. nome del cliente al banco, numero DDT di reso"${lk ? ' disabled' : ''}></label></div>
+    <p class="scalock">${lk ? 'Motivo e riferimento sono bloccati: per un motivo diverso «Chiudi scarico» qui sotto e ne apri un altro.' : 'Motivo e riferimento si bloccano al primo pezzo scaricato.'}</p>`;
+}
+function scaConfHtml(){
+  const c = scaConf; if (!c) return '';
+  const dopo = c.disp - c.qta;
+  return `<div class="scaconf" id="scaConf"><b>Attenzione: in magazzino ${c.disp <= 0 ? 'non risulta nessun pezzo' : c.disp === 1 ? 'risulta solo 1 pezzo' : 'risultano solo ' + c.disp + ' pezzi'} di «${esc(c.nome)}».</b>
+    <span>Stai togliendo ${plural(c.qta, 'pezzo', 'pezzi')}: la giacenza andrà a ${dopo}. Lo scarico lo stesso?</span>
+    <div class="flyact"><button type="button" class="btn danger" data-act="sca-conf-ok">Sì, scarica lo stesso</button><button type="button" class="btn ghost" data-act="sca-conf-x">No, lascia stare</button></div>
+    <small>Se spari un altro codice, questo non viene scaricato.</small></div>`;
+}
+/* ricerca per nome: solo articoli già in magazzino */
+function scaFlyList(){
+  const q = norm(String((scaFly && scaFly.q) || '').trim()); if (!q) return [];
+  const parole = q.split(/\s+/);
+  return articoli.filter(a => !a.daAbbinare && (h => parole.every(p => h.includes(p)))(norm([a.descrizione, a.codice, a.marca].concat(a.codici || []).join(' '))))
+    .sort((x, y) => artNome(x).localeCompare(artNome(y))).slice(0, 8);
+}
+function scaFlyResHtml(){
+  const f = scaFly; if (!f) return '';
+  if (!String(f.q || '').trim()) return '<p class="muted" style="margin:0">Scrivi il nome o il codice dell’articolo.</p>';
+  const l = scaFlyList(); f.list = l; if (f.sel >= l.length) f.sel = 0;
+  if (!l.length) return '<p class="muted" style="margin:0">Nessun articolo in magazzino con questo nome: si scaricano solo articoli già in magazzino.</p>';
+  return l.map((a, i) => `<button type="button" class="flyrow${i === f.sel ? ' sel' : ''}" data-act="sca-pick" data-id="${esc(a.id)}"><span><strong>${esc(artNome(a))}</strong><small>${[a.codice, a.marca, 'in magazzino ' + stockOf(a) + ' pz'].filter(Boolean).map(esc).join(' · ')}</small></span><span class="btn small${i === f.sel ? ' primary' : ''}">Scegli</span></button>`).join('');
+}
+function scaFlyHtml(){
+  const f = scaFly; if (!f) return '';
+  return `<div class="abbfly"><h3>Che articolo togli?</h3><div class="hint">pezzi da togliere: <b>${f.qta}</b> · solo articoli già in magazzino</div>
+    <label class="field" style="margin:0"><span>Cerca in magazzino</span><input type="search" id="scaQ" value="${esc(f.q || '')}" autocomplete="off" spellcheck="false" placeholder="Nome o codice articolo"></label>
+    <div class="flyres" id="scaRes">${scaFlyResHtml()}</div>
+    <small class="muted">Frecce ↑↓ e Invio per scegliere.</small>
+    <div class="flyact"><button type="button" class="btn ghost" data-act="sca-fly-x">Chiudi</button></div></div>`;
+}
+function scaPick(id){
+  const f = scaFly, a = artById(id); scaFly = null;
+  if (!f || !a || a.daAbbinare) { scaRender(); scaFocus(); return; }
+  if (!scaPronto()) { scaRender(); return; }
+  scaProva(a, f.qta, '', true); scaRender(); scaFocus();
+}
+function scaKey(e){
+  const f = scaFly; if (!f) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = (f.list || []).length; if (!n) return; f.sel = (f.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; const r = $('#scaRes'); if (r) r.innerHTML = scaFlyResHtml(); return; }
+  if (e.key === 'Escape') { e.preventDefault(); scaFly = null; scaRender(); scaFocus(); return; }
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const v = String(e.target.value || '').trim(), c = normCode(v);
+  if (isBarcode(c) || codeMap[c]) { scaFly = null; scaCode(c, ($('#scaQta') || {}).value || 1); return; }   // la pistola ha sparato dentro la ricerca
+  f.q = v; const l = scaFlyList(); f.list = l;
+  if (l[f.sel]) scaPick(l[f.sel].id);
+}
+function scaFocus(){ setTimeout(() => { const i = $('#scaQ') || $('#scaIn'); if (i) { i.focus(); try { const n = i.value.length; i.setSelectionRange(n, n); } catch(e){} } scanStateUpd(); }, 0); }
+function scaRender(force){   // force: azione dell'utente (motivo, sparo, annulla); senza, non tocco i campi mentre si scrive
+  const h = $('#scaHead'); if (h && (force || !(h.contains(document.activeElement) && document.activeElement.tagName === 'INPUT'))) h.innerHTML = scaHeadHtml();
+  const c = $('#scaConfBox'); if (c) c.innerHTML = scaConfHtml();
+  const fbx = $('#scaFlyBox'); if (fbx) { if (scaFly && fbx.contains(document.activeElement)) { const r = $('#scaRes'); if (r) r.innerHTML = scaFlyResHtml(); } else fbx.innerHTML = scaFlyHtml(); }
+  const s = $('#scaIn'); if (s) { const ok = scaLoaded && sca && sca.motivo; s.placeholder = ok ? 'In attesa della pistola…' : 'Scegli prima il motivo qui sopra'; s.closest('.scanrow').classList.toggle('off', !ok); }
+  scaRefresh();
+}
+function scaRefresh(){
+  const l = $('#scaList'); if (l) l.innerHTML = scaListHtml();
+  const p = $('#scaPrev'); if (p) p.innerHTML = scaPrevHtml();
+  const i = $('#scaInfo'); if (i) i.textContent = sca && sca.righe.length ? 'aperto ' + whenTxt(sca.aperto) + (sca.chi ? ' · ' + sca.chi : '') : '';
+  if ($('#scaHead') && scaLoaded && !$('#scaHead [data-act="sca-mot"]')) scaRender();
+}
+function scaChiudi(){
+  const righe = sca ? sca.righe : []; if (!righe.length) { toast('Lo scarico è vuoto: niente da chiudere.'); return; }
+  const now = new Date().toISOString(), id = 's' + Date.now().toString(36);
+  const d = Object.assign(JSON.parse(JSON.stringify(sca)), {id, tipo: 'scarico', chiusoS: now, chiusoDa: chiSono(), tot: scaTot(righe)});
+  fb.setDoc(fb.doc(fb.db, 'carichi', id), d).catch(() => toast('Scarico non archiviato: riprova.'));
+  sca = scaVuoto(); scaSave(); scaPrev = null; scaConf = null; scaFly = null;
+  toast('Scarico chiuso e archiviato. Ne è aperto uno nuovo: scegli il motivo.'); mounted = null; render();
+}
+async function scaPrevLoad(){
+  if (scaPrev) { scaPrev = null; scaRefresh(); return; }
+  scaPrev = 'load'; scaRefresh();
+  try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'carichi'), fb.orderBy('chiusoS', 'desc'), fb.limit(20)));
+    scaPrev = sn.docs.map(d => d.data()).filter(d => d.tipo === 'scarico' && d.chiusoS).sort((a, b) => a.chiusoS < b.chiusoS ? 1 : -1);
+  } catch(e) { scaPrev = null; toast('Non riesco a leggere gli scarichi precedenti.'); }
+  scaRefresh();
+}
+function scaPrevHtml(){
+  if (!scaPrev) return ''; if (scaPrev === 'load') return '<p class="muted">Carico l’elenco…</p>';
+  if (!scaPrev.length) return '<p class="muted">Nessuno scarico chiuso.</p>';
+  return `<h3 class="panel-title" style="margin-top:16px">Scarichi precedenti</h3><div class="carlist">` + scaPrev.map(c => { const t = c.tot || scaTot(c.righe || []);
+    return `<details class="carold"><summary><b>${esc(whenTxt(c.chiusoS))}</b> · ${esc(scaMotLab(c.motivo))}${c.rif ? ' · ' + esc(c.rif) : ''} <span class="muted">· ${plural(t.pz, 'pezzo', 'pezzi')}${c.chiusoDa ? ' · ' + esc(c.chiusoDa) : ''}</span></summary>
+      ${c.nota ? `<p class="muted" style="margin:6px 0">Nota: ${esc(c.nota)}</p>` : ''}<div class="carlist">${carGroups(c.righe || []).map(x => scaRowHtml(x, false)).join('')}</div><div class="form-actions"><button class="btn small" data-act="stp-open" data-k="scarico" data-id="${esc(c.id)}">${ic('printer', 15)}Stampa questo scarico</button></div></details>`; }).join('') + `</div>`;
+}
+/* testo di un movimento di scarico: motivo (banco, reso…) oppure cliente dell'intervento (matConsolida) */
+function movScaTxt(m){
+  if (m.motivo) return [m.storno ? 'Annullo: ' + scaMotLab(m.motivo) : scaMotLab(m.motivo), m.rif ? 'Rif. ' + m.rif : '', m.nota || ''].filter(Boolean).join(' · ');
+  return [m.nota ? 'Cliente: ' + m.nota : '', m.lavoro || ''].filter(Boolean).join(' · ');
+}
+const movTipoLab = m => m.tipo === 'scarico' && m.storno !== undefined ? 'Uscita annullata' : ({carico: 'Entrata', scarico: 'Uscita', rettifica: 'Correzione'})[m.tipo] || m.tipo || '';
 
 /* riquadro giallo di abbinamento: mode scan (codice sparato), cerca (nome scritto a mano), inv (conteggio inventario); queue = «Abbina ora» uno dopo l'altro */
 function flyList(){
@@ -311,14 +520,15 @@ function flyKey(e){
   if (l[f.sel]) flyPick(l[f.sel]);
 }
 function mountMagazzino(){
-  if (magTab !== 'carico' && magTab !== 'inventario' && magTab !== 'motori') magTab = 'carico';
+  if (magTab !== 'carico' && magTab !== 'scarico' && magTab !== 'inventario' && magTab !== 'motori') magTab = 'carico';
   if (magFlt === 'abbinare') magFlt = '';
   if (fly && ((fly.mode === 'inv') !== (magTab === 'inventario' && !!inv) || (fly.mode !== 'inv' && !fly.queue && magTab !== 'carico'))) fly = null;
   if (magTab === 'carico') carSub();
+  if (magTab === 'scarico') scaSub(); else scaStop();   // il documento dello scarico aperto si ascolta solo dentro la scheda
   if (magTab === 'motori') ensureMotori();
   const tab = (t, icon, label, pill) => `<button role="tab" data-act="mag-tab" data-tab="${t}" aria-selected="${magTab === t}">${ic(icon, 16)}${label}${pill || ''}</button>`;
-  const head = `<div class="pagehead"><div><h2>Magazzino</h2><p class="sub">Somfy e BFT: entrate con la pistola e controllo della merce</p></div>${canWrite ? `<button class="btn primary" id="bftOpenBtn" data-act="bft-open" style="align-self:flex-start">${ic('cart', 17)}Ordine BFT</button>` : ''}</div>
-    <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span><span class="pill warn" id="magCntS"' + (daAbbinare().length ? '' : ' hidden') + ' title="Codici da abbinare">' + daAbbinare().length + '</span><span class="pill bad" id="magCntB"' + (sottoScortaList().length ? '' : ' hidden') + ' title="Articoli sotto scorta">' + sottoScortaList().length + '</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
+  const head = `<div class="pagehead"><div><h2>Magazzino</h2><p class="sub">Somfy e BFT: entrate e uscite con la pistola e controllo della merce</p></div>${canWrite ? `<button class="btn primary" id="bftOpenBtn" data-act="bft-open" style="align-self:flex-start">${ic('cart', 17)}Ordine BFT</button>` : ''}</div>
+    <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('scarico', 'boxout', 'Scarico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span><span class="pill warn" id="magCntS"' + (daAbbinare().length ? '' : ' hidden') + ' title="Codici da abbinare">' + daAbbinare().length + '</span><span class="pill bad" id="magCntB"' + (sottoScortaList().length ? '' : ' hidden') + ' title="Articoli sotto scorta">' + sottoScortaList().length + '</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
   let body = '';
   if (magTab === 'motori') {
     body = `${motDraft ? motFormHtml() : ''}<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Motori smontati</h2>${motDraft ? '' : `<span class="btnrow"><button class="btn" data-act="stp-open" data-k="mot">${ic('printer', 16)}Stampa</button><button class="btn primary" data-act="mot-new">${ic('plus', 16)}Carica motore</button></span>`}</div>
@@ -341,6 +551,23 @@ function mountMagazzino(){
       <div id="carList">${carListHtml()}</div>
       <div class="form-actions"><button class="btn primary" data-act="car-close">${ic('check', 16)}Chiudi carico</button><button class="btn" data-act="stp-open" data-k="carico" data-id="aperto">${ic('printer', 16)}Stampa</button><button class="btn ghost" data-act="car-prev">Carichi precedenti</button></div>
       <div id="carPrev"></div></section>`;
+  } else if (magTab === 'scarico') {
+    body = `<section class="panel scanpanel" id="scaPanel"><h2 class="panel-title">Merce uscita</h2>
+      <div class="scainfo">${ic('alert', 18)}<span>Il materiale montato dai clienti NON si scarica qui: si scala da solo quando è segnato nell’intervento.</span></div>
+      <div id="scaHead">${scaHeadHtml()}</div>
+      <form id="scaForm" autocomplete="off"><div class="scanrow${scaLoaded && sca && sca.motivo ? '' : ' off'}">
+        <label class="field scanfield"><span>Spara il codice (o scrivi il nome e premi Invio)</span><input id="scaIn" name="code" inputmode="none" autocomplete="off" spellcheck="false" placeholder="${scaLoaded && sca && sca.motivo ? 'In attesa della pistola…' : 'Scegli prima il motivo qui sopra'}"></label>
+        <div class="scanqty"><label class="field qtyfield"><span>Pezzi</span><input id="scaQta" name="qta" type="number" min="1" max="9999" value="1" inputmode="numeric"></label>
+        <button class="btn primary" type="submit">Togli</button></div></div></form>
+      <p class="scanstate" id="scanState"></p>
+      <div id="scaConfBox">${scaConfHtml()}</div>
+      <div id="scaFlyBox">${scaFlyHtml()}</div>
+      <div class="scanflash k-idle" id="scanFlash" role="status" aria-live="polite">Ogni sparo toglie dal magazzino i pezzi indicati. Si scaricano solo articoli già in magazzino.</div>
+    </section>
+    <section class="panel" id="scaPanel2"><div class="split"><h2 class="panel-title" style="margin:0">Questo scarico</h2><small class="muted" id="scaInfo"></small></div>
+      <div id="scaList">${scaListHtml()}</div>
+      <div class="form-actions"><button class="btn primary" data-act="sca-close">${ic('check', 16)}Chiudi scarico</button><button class="btn" data-act="stp-open" data-k="scarico" data-id="aperto">${ic('printer', 16)}Stampa</button><button class="btn ghost" data-act="sca-prev">Scarichi precedenti</button></div>
+      <div id="scaPrev">${scaPrevHtml()}</div></section>`;
   } else if (scoMode && !inv) {
     scoKey = '';
     body = `<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Imposta scorte</h2><button class="btn primary" data-act="sco-fine">${ic('check', 16)}Fatto</button></div>
@@ -366,6 +593,7 @@ function mountMagazzino(){
   $('#app').innerHTML = head + body;
   if (impPrev || eanPrev) { const d = $('#lstPanel'); if (d) d.open = true; }
   if (magTab === 'carico') setTimeout(() => { const i = $('#flyQ') || $('#scanIn'); if (i) i.focus(); scanStateUpd(); carInfoUpd(); }, 0);
+  if (magTab === 'scarico') setTimeout(() => { scaRefresh(); const i = $('#scaQ') || (sca && sca.motivo ? $('#scaIn') : null); if (i) i.focus(); scanStateUpd(); }, 0);
   if (magTab === 'inventario' && inv) setTimeout(() => { const i = $('#flyQ') || $('#invIn'); if (i) i.focus(); }, 0);
 }
 function carInfoUpd(){
@@ -382,7 +610,9 @@ function abbVecchiSposta(){
 }
 function scanStateUpd(){
   const st = $('#scanState'); if (!st) return;
-  const on = document.activeElement && document.activeElement.id === 'scanIn';
+  const sid = $('#scaIn') ? 'scaIn' : 'scanIn', on = document.activeElement && document.activeElement.id === sid;
+  if (sid === 'scaIn' && !(scaLoaded && sca && sca.motivo)) { st.className = 'scanstate scan-off'; st.textContent = '● Scegli il motivo per iniziare'; return; }
+  if (scaFly && !on) { st.className = 'scanstate scan-on'; st.textContent = '● Scegli l’articolo nell’elenco, oppure spara il codice successivo'; return; }
   if (fly && !on) { st.className = 'scanstate scan-on'; st.textContent = '● Scegli l’articolo nel riquadro giallo, oppure spara il codice successivo'; return; }
   st.className = 'scanstate ' + (on ? 'scan-on' : 'scan-off');
   st.innerHTML = on ? '● Pronto: spara il codice' : '● In pausa: <button class="linkbtn" data-act="scan-focus">tocca qui per riprendere a sparare</button>';
@@ -406,6 +636,7 @@ function refreshMagazzino(){
   { const s = $('#magCntB'), n = sottoScortaList().length; if (s) { s.textContent = n; s.hidden = !n; } }
   scoRefresh();
   const fbx = $('#flyBox'); if (fbx) { if (fly && fbx.contains(document.activeElement)) { const r = $('#flyRes'); if (r) r.innerHTML = flyResHtml(); } else fbx.innerHTML = flyHtml(); }
+  if ($('#scaList')) scaRefresh();
   { const cl2 = $('#carList'); if (cl2) cl2.innerHTML = carListHtml(); const cp = $('#carPrev'); if (cp) cp.innerHTML = carPrevHtml(); carInfoUpd(); }
   const il = $('#invList'); if (il) il.innerHTML = invListHtml();
   if (cl) cl.textContent = listArr.length;
@@ -516,9 +747,9 @@ function renderArt(){
 }
 function artMovHtml(){
   if (!artMov.length) return '<p class="muted">Nessun movimento registrato.</p>';
-  const lab = {carico: 'Entrata', scarico: 'Uscita', rettifica: 'Correzione'}, mot = Object.fromEntries(MOTIVI_RETT);
-  return `<div class="rows">` + artMov.slice(0, 50).map(m => `<div class="row"><div class="row-main"><strong>${lab[m.tipo] || m.tipo} ${m.qta > 0 ? '+' : ''}${m.qta}</strong>${m.tipo === 'rettifica' ? ` <span class="muted">(${m.prima} → ${m.dopo} pz · ${esc(mot[m.motivo] || m.motivo || '')})</span>` : ''}
-    <small>${esc(whenTxt(m.quando))}${m.chi ? ' · ' + esc(m.chi) : ''}${m.nota ? ' · ' + esc(m.nota) : ''}</small></div></div>`).join('') + `</div>`;
+  const mot = Object.fromEntries(MOTIVI_RETT);
+  return `<div class="rows">` + artMov.slice(0, 50).map(m => `<div class="row"><div class="row-main"><strong>${esc(movTipoLab(m))} ${m.qta > 0 ? '+' : ''}${m.qta}</strong>${m.tipo === 'rettifica' ? ` <span class="muted">(${m.prima} → ${m.dopo} pz · ${esc(mot[m.motivo] || m.motivo || '')})</span>` : ''}
+    <small>${esc(whenTxt(m.quando))}${m.chi ? ' · ' + esc(m.chi) : ''}${m.motivo && m.tipo === 'scarico' ? ' · ' + esc(movScaTxt(m)) : m.nota ? ' · ' + esc(m.nota) : ''}</small></div></div>`).join('') + `</div>`;
 }
 function openRett(){
   const a = artById(artId), b = $('#rettBox'); if (!a || !b) return;
@@ -1458,12 +1689,23 @@ function stpCaricoHtml(o){
   return stpDoc(Object.assign({titolo: 'Carico merci'}, o), info + body + (note.length ? `<p class="note">${note.map(esc).join('<br>')}</p>` : '') + '<div class="foot"><span>Controllato da:</span><span>Firma:</span></div>');
 }
 
+/* 4b. Scarico. o.righe = [{codice, nome, pz, prezzo}], o.motivo, o.rif, o.nota, o.data, o.chi, o.chiuso */
+function stpScaricoHtml(o){
+  const P = !!o.prezzi; let pz = 0, val = 0, senza = 0;
+  const rows = o.righe.map((x, i) => { pz += x.pz; let v = null;
+    if (P) { if (x.prezzo === null || x.prezzo === undefined) senza++; else { v = x.pz * x.prezzo; val += v; } }
+    return `${stpTr(i)}${stpCod(x.codice)}${stpDesc(x.nome)}<td class="n">${x.pz}</td>${P ? `<td class="n">${stpEur(x.prezzo)}</td><td class="n">${v === null ? '—' : stpEur(v)}</td>` : ''}</tr>`; });
+  const info = `<div class="info"><span><b>Motivo:</b> ${esc(o.motivo || '—')}</span><span><b>Riferimento:</b> ${esc(o.rif || 'non indicato')}</span>${o.nota ? `<span><b>Nota:</b> ${esc(o.nota)}</span>` : ''}<span><b>${o.chiuso ? 'Scarico del' : 'Aperto il'}:</b> ${esc(stpQuando(o.data))}</span><span><b>Scaricato da:</b> ${esc(stpUtente(o.chi) || '—')}</span></div>`;
+  const body = o.righe.length ? `<table><thead><tr><th>Codice</th><th>Descrizione</th><th class="n">Pezzi</th>${P ? '<th class="n">Prezzo listino</th><th class="n">Valore</th>' : ''}</tr></thead>${stpBody(rows, `<tr class="tot"><td></td><td>Totale: ${plural(o.righe.length, 'riga', 'righe')}</td><td class="n">${pz}</td>${P ? `<td></td><td class="n">${stpEur(val)}</td>` : ''}</tr>`)}</table>` : '<p class="vuoto">Lo scarico è vuoto.</p>';
+  const note = ['Pezzi tolti dal magazzino.', P && senza ? plural(senza, 'articolo senza prezzo di listino', 'articoli senza prezzo di listino') + ' (non inclusi nel valore).' : '', P ? 'Prezzi di listino, IVA esclusa.' : ''].filter(Boolean);
+  return stpDoc(Object.assign({titolo: 'Scarico merci'}, o), info + body + `<p class="note">${note.map(esc).join(' ')}</p>` + '<div class="foot"><span>Consegnato da:</span><span>Ricevuto da (firma):</span></div>');
+}
+
 /* movimenti: tipo, pezzi, dettaglio */
-const STP_TIPI = {carico: 'Entrata', scarico: 'Uscita', rettifica: 'Correzione'};
 function stpMovDett(m){
   const mot = Object.fromEntries(MOTIVI_RETT);
   if (m.tipo === 'rettifica') return [(m.prima !== undefined ? m.prima + ' → ' + m.dopo + ' pz' : ''), mot[m.motivo] || m.motivo || '', m.nota || ''].filter(Boolean).join(' · ');
-  if (m.tipo === 'scarico') return [m.nota ? 'Cliente: ' + m.nota : '', m.lavoro || ''].filter(Boolean).join(' · ');
+  if (m.tipo === 'scarico') return movScaTxt(m);   // motivo e riferimento (Scarico merci) oppure cliente dell'intervento
   return m.nota || '';
 }
 const stpQta = q => (q > 0 ? '+' : '') + q;
@@ -1472,7 +1714,7 @@ const stpQta = q => (q > 0 ? '+' : '') + q;
 function stpMovArtHtml(o){
   const a = o.art, l = o.mov;
   const info = `<div class="info"><span><b>${esc(a.nome)}</b></span><span><b>Codice:</b> <span class="mono">${esc(a.codice || '—')}</span></span>${a.marca ? `<span><b>Marca:</b> ${esc(a.marca)}</span>` : ''}<span><b>Giacenza adesso:</b> ${a.pz} pz</span></div>`;
-  const body = l.length ? `<table><thead><tr><th>Data</th><th>Tipo</th><th class="n">Pezzi</th><th>Dettaglio</th><th>Chi</th></tr></thead><tbody>${l.map((m, i) => `${stpTr(i)}<td style="white-space:nowrap">${esc(stpQuando(m.quando))}</td><td class="d">${esc(STP_TIPI[m.tipo] || m.tipo || '')}</td><td class="n hi">${stpQta(Number(m.qta) || 0)}</td><td>${esc(stpMovDett(m))}</td><td>${esc(stpUtente(m.chi))}</td></tr>`).join('')}</tbody></table>`
+  const body = l.length ? `<table><thead><tr><th>Data</th><th>Tipo</th><th class="n">Pezzi</th><th>Dettaglio</th><th>Chi</th></tr></thead><tbody>${l.map((m, i) => `${stpTr(i)}<td style="white-space:nowrap">${esc(stpQuando(m.quando))}</td><td class="d">${esc(movTipoLab(m))}</td><td class="n hi">${stpQta(Number(m.qta) || 0)}</td><td>${esc(stpMovDett(m))}</td><td>${esc(stpUtente(m.chi))}</td></tr>`).join('')}</tbody></table>`
     : '<p class="vuoto">Nessun movimento registrato.</p>';
   const nota = o.tot > l.length ? `Ultimi ${l.length} movimenti di ${o.tot} (gli stessi mostrati nella scheda).` : plural(l.length, 'movimento', 'movimenti') + '.';
   return stpDoc(Object.assign({titolo: 'Movimenti dell’articolo', filtri: nota}, o), info + body);
@@ -1483,7 +1725,7 @@ function stpMovPeriodoHtml(o){
   const giorni = [], perGiorno = {};
   o.mov.forEach(m => { const g = stpData(m.quando); if (!perGiorno[g]) { perGiorno[g] = []; giorni.push(g); } perGiorno[g].push(m); });
   const rows = giorni.map(g => `<tr class="grp"><td colspan="5">${esc(new Date(perGiorno[g][0].quando).toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}))} · ${plural(perGiorno[g].length, 'movimento', 'movimenti')}</td></tr>`
-    + perGiorno[g].map((m, i) => `${stpTr(i)}<td class="mono">${esc(stpOra(m.quando))}</td>${stpDesc(m.art.nome, m.art.codice ? `<span class="mono">${esc(m.art.codice)}</span>` : '')}<td>${esc(STP_TIPI[m.tipo] || m.tipo || '')}</td><td class="n hi">${stpQta(Number(m.qta) || 0)}</td><td>${esc(stpMovDett(m))}${m.chi ? `<div class="sub">${esc(stpUtente(m.chi))}</div>` : ''}</td></tr>`).join('')).join('');
+    + perGiorno[g].map((m, i) => `${stpTr(i)}<td class="mono">${esc(stpOra(m.quando))}</td>${stpDesc(m.art.nome, m.art.codice ? `<span class="mono">${esc(m.art.codice)}</span>` : '')}<td>${esc(movTipoLab(m))}</td><td class="n hi">${stpQta(Number(m.qta) || 0)}</td><td>${esc(stpMovDett(m))}${m.chi ? `<div class="sub">${esc(stpUtente(m.chi))}</div>` : ''}</td></tr>`).join('')).join('');
   const tot = {}, ord = [];
   o.mov.forEach(m => { const k = m.art.k; if (!tot[k]) { tot[k] = {art: m.art, e: 0, u: 0, c: 0}; ord.push(k); } const t = tot[k], q = Number(m.qta) || 0;
     if (m.tipo === 'carico') t.e += q; else if (m.tipo === 'scarico') t.u += q; else t.c += q; });
@@ -1561,6 +1803,15 @@ function stpCarico(o){
   return stpCaricoHtml(Object.assign(stpBase(), {righe, prezzi: !!o.prezzi, bolla: c.bolla || '', data: chiuso ? c.chiuso : c.aperto, chi: chiuso ? (c.chiusoDa || c.chi) : c.chi, chiuso,
     filtri: [chiuso ? 'Carico chiuso il ' + stpData(c.chiuso) : 'Carico aperto (non ancora chiuso)', o.prezzi ? 'con prezzi' : ''].filter(Boolean).join(' · ')}));
 }
+function stpScarico(o){
+  const c = o.id === 'aperto' ? sca : (Array.isArray(scaPrev) ? scaPrev.find(x => x.id === o.id) : null); if (!c) return '';
+  const righe = carGroups(c.righe || []).map(x => { const a = artById(x.aid), r = x.last;
+    return {codice: (a && a.codice) || r.cod || '', nome: a ? artNome(a) : r.nome || 'Articolo', pz: x.qta, prezzo: a ? listPrice(a) : null}; })
+    .sort((x, y) => x.nome.localeCompare(y.nome));
+  const chiuso = !!c.chiusoS;
+  return stpScaricoHtml(Object.assign(stpBase(), {righe, prezzi: !!o.prezzi, motivo: scaMotLab(c.motivo), rif: c.rif || '', nota: c.nota || '', data: chiuso ? c.chiusoS : c.aperto, chi: chiuso ? (c.chiusoDa || c.chi) : c.chi, chiuso,
+    filtri: [chiuso ? 'Scarico chiuso il ' + stpData(c.chiusoS) : 'Scarico aperto (non ancora chiuso)', o.prezzi ? 'con prezzi' : ''].filter(Boolean).join(' · ')}));
+}
 const stpJobTxt = m => { const j = m.jobId ? anyJob(m.jobId) : null; return j ? jobTitolo(j) + (j.data ? ' del ' + dmy(j.data) : '') : ''; };
 function stpMovArt(){
   const a = artId ? artById(artId) : null; if (!a) return '';
@@ -1607,7 +1858,7 @@ async function stpPerStampa(){
   stpRender();
 }
 /* finestra delle opzioni */
-const STP_TIT = {giac: 'Stampa giacenze', cont: 'Foglio di conteggio', carico: 'Stampa carico', mot: 'Stampa motori smontati', per: 'Movimenti per periodo'};
+const STP_TIT = {giac: 'Stampa giacenze', cont: 'Foglio di conteggio', carico: 'Stampa carico', scarico: 'Stampa scarico', mot: 'Stampa motori smontati', per: 'Movimenti per periodo'};
 function stpOpen(k, id){
   if (!canWrite) return;
   if (k === 'scorta') { stpStampa(stpScorta()); return; }
@@ -1619,7 +1870,7 @@ function stpOpen(k, id){
 function stpGo(){
   if (!stp) return;
   if (stp.k === 'per') { stpPerStampa(); return; }
-  const h = stp.k === 'giac' ? stpGiacenze(stp) : stp.k === 'cont' ? stpConteggio(stp) : stp.k === 'carico' ? stpCarico(stp) : stp.k === 'mot' ? stpMotori(stp) : '';
+  const h = stp.k === 'giac' ? stpGiacenze(stp) : stp.k === 'cont' ? stpConteggio(stp) : stp.k === 'carico' ? stpCarico(stp) : stp.k === 'scarico' ? stpScarico(stp) : stp.k === 'mot' ? stpMotori(stp) : '';
   if (!h) { toast('Niente da stampare.'); return; }
   stp = null; stpRender(); stpStampa(h);
 }
@@ -1632,6 +1883,7 @@ function stpRender(){
   if (s.k === 'giac') body = `<label class="field"><span>Ordina per</span><select data-stp="ord">${opts([['descrizione', 'Descrizione'], ['codice', 'Codice articolo']], s.ord)}</select></label>${chk('prezzi', 'Con prezzi (prezzo di listino e valore del magazzino)')}`;
   else if (s.k === 'cont') body = chk('cieco', 'Nascondi la colonna «A sistema» (conteggio alla cieca)');
   else if (s.k === 'carico') body = chk('prezzi', 'Con prezzi (valore della merce entrata)');
+  else if (s.k === 'scarico') body = chk('prezzi', 'Con prezzi (valore della merce uscita)');
   else if (s.k === 'mot') body = chk('usati', 'Anche i motori già usati') + chk('prezzi', 'Con prezzi');
   else if (s.k === 'per') body = `<div class="fgrid"><label class="field"><span>Dal</span><input type="date" data-stp="da" value="${esc(s.da)}"></label><label class="field"><span>Al</span><input type="date" data-stp="a" value="${esc(s.a)}"></label></div>
     <p class="muted" style="margin:4px 0 0">Massimo 3 mesi alla volta. Prima conto i movimenti, poi li stampo raggruppati per giorno.</p>

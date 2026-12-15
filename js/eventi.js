@@ -250,7 +250,15 @@ document.addEventListener('click', e => {
     case 'abb-pick': { const a = artById(artId), L = listMap[t.dataset.code]; if (!a || !L) break;
       const nid = abbinaA(a, L); abbQ = ''; artId = nid; const ov = $('#artOverlay'); if (ov) ov.innerHTML = ''; renderArt(); refreshMagazzino();
       toast('Abbinato a «' + L.d + '».'); break; }
-    case 'scan-focus': { const i = $('#scanIn'); if (i) i.focus(); scanStateUpd(); break; }
+    case 'scan-focus': { const i = $('#scanIn') || $('#scaIn'); if (i) i.focus(); scanStateUpd(); break; }
+    case 'sca-mot': scaMotivo(t.dataset.k); break;
+    case 'sca-conf-ok': scaConfOk(); break;
+    case 'sca-conf-x': scaConfNo(); break;
+    case 'sca-pick': scaPick(id); break;
+    case 'sca-fly-x': scaFly = null; scaRender(); scaFocus(); break;
+    case 'sca-undo': scaUndo(id); break;
+    case 'sca-close': if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per chiudere lo scarico'; break; } scaChiudi(); break;
+    case 'sca-prev': scaPrevLoad(); break;
     case 'fly-pick': flyPick(listMap[t.dataset.code]); break;
     case 'fly-new': if (fly) { fly.nuovo = true; flyRender(true); } break;
     case 'fly-new-x': if (fly) { fly.nuovo = false; flyRender(true); } break;
@@ -431,6 +439,7 @@ document.addEventListener('change', e => {
   }
   else if (t.id === 'impFile') { const f = t.files && t.files[0]; t.value = ''; if (f) prepImport(f); }
   else if (t.id === 'eanFile') { const f = t.files && t.files[0]; t.value = ''; if (f) prepEan(f); }
+  else if (t.id === 'scaRif' || t.id === 'scaNota') scaCampi();
   else if (t.id === 'carBolla') { const v = t.value.trim().slice(0, 120); if (car && v !== (car.bolla || '')) { car.bolla = v; carSave(); } }
   else if (t.id === 'wzWorker') { wzWorker = t.value; render(); }
   else if (t.id === 'wzDate') { if (t.value) { wzDate = t.value; render(); } }
@@ -501,6 +510,7 @@ document.addEventListener('input', e => {
   if (t.id === 'manQ') { manQ = t.value; const r = $('#manRes'); if (r) r.innerHTML = manResHtml(); return; }
   if (stoAdd && t.id && /^sto(Q|Desc|Cod|Ser|Note|Data)$/.test(t.id)) { stoAdd[{stoQ: 'q', stoDesc: 'desc', stoCod: 'cod', stoSer: 'ser', stoNote: 'nota', stoData: 'data'}[t.id]] = t.value; if (t.id === 'stoQ') { const r = $('#stoRes'); if (r) r.innerHTML = stoResHtml(); } return; }
   if (t.id === 'catQ') { catQ = t.value; catLoad = ''; const r = $('#catRes'); if (r) r.innerHTML = catResHtml(); return; }
+  if (t.id === 'scaQ') { if (scaFly) { scaFly.q = t.value; scaFly.sel = 0; const r = $('#scaRes'); if (r) r.innerHTML = scaFlyResHtml(); } return; }
   if (t.id === 'flyQ') { if (fly) { fly.q = t.value; fly.sel = 0; const r = $('#flyRes'); if (r) r.innerHTML = flyResHtml(); } return; }
   if (t.id === 'abbQ') { abbQ = t.value; const a = artById(artId); const r = $('#abbRes'); if (a && r) { const tmp = document.createElement('div'); tmp.innerHTML = artListinoHtml(a); const nr = tmp.querySelector('#abbRes'); r.innerHTML = nr ? nr.innerHTML : ''; } return; }
   if (t.form && t.form.id === 'clienteForm') { cliWarnLive(t.form); return; }
@@ -523,6 +533,7 @@ document.addEventListener('submit', e => {
   else if (f.id === 'workerForm') saveWorker(f);
   else if (f.id === 'clienteForm') saveCliente(f);
   else if (f.id === 'loginForm') doAuth(f);
+  else if (f.id === 'scaForm') { const i = $('#scaIn'), q = $('#scaQta'); const v = i ? i.value : ''; if (i) i.value = ''; scaCode(v, q ? q.value : 1); if (q) q.value = 1; if (scaFly) scaFocus(); else if (i && !(document.activeElement && document.activeElement.id === 'scaNota')) i.focus(); scanStateUpd(); }
   else if (f.id === 'scanForm') { const i = $('#scanIn'), q = $('#scanQta'); const v = i ? i.value : ''; if (i) i.value = ''; scanCode(v, q ? q.value : 1); if (q) q.value = 1; if (fly) flyFocus(); else if (i) i.focus(); }
   else if (f.id === 'artForm') saveArt(f);
   else if (f.id === 'invForm') { const i = $('#invIn'), q = $('#invQta'); const v = i ? i.value : ''; if (i) i.value = ''; invScan(v, q ? q.value : 1); if (q) q.value = 1; if (fly) flyFocus(); else if (i) i.focus(); }
