@@ -192,6 +192,8 @@
 #side nav button[aria-selected="true"] svg{color:#FF9AA5}
 #side nav .pill{min-width:21px;text-align:center;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.12);color:#E8EDF5;font-size:11px;font-weight:700}
 #side nav .pill.warn{background:#F2B84B;color:#30220A}
+#side nav .pill.bad{background:#FF6B7F;border-color:#FF6B7F;color:#3A0710}
+#side nav .pill+.pill{margin-left:4px}
 #side .sb-foot{margin: auto 12px 12px;padding:14px 8px 4px;border-top:1px solid rgba(255,255,255,.10);color:#fff;gap:11px}
 #side .sb-foot .shav{width:38px;height:38px;border-radius:12px;background:#E8EDF5;color:#172337;font-size:13px}
 #side .sb-foot .who{font-size:13px;font-weight:700}
@@ -238,6 +240,7 @@
 .moresheet .g button[aria-selected="true"]{border-color:var(--brand);background:var(--brand-tint)}
 .moresheet .g button svg{color:var(--brand);width:22px;height:22px}
 .moresheet .g .pill{position:absolute;top:6px;right:6px;font-size:11px;min-width:19px;height:19px}
+.moresheet .g .pill+.pill{right:28px}
 @media (max-width:959.98px){
   .kpi{padding:12px 14px;min-height:0}
   .kpi .kic{position:static;width:28px;height:28px;border-radius:8px;margin-bottom:6px}
@@ -398,6 +401,16 @@ table.tbl{min-width:650px;border-collapse:separate;border-spacing:0;font-size:13
 .bft-star{border:0;background:none;color:var(--muted);font-size:17px;width:26px;height:30px;cursor:pointer;flex:none;padding:0}
 .bft-star.on{color:#E8A317}
 .bft-hint{color:var(--muted);font-size:13px;padding:10px 4px}
+/* pillola «Sotto scorta»: articoli BFT arrivati alla scorta minima */
+.bft-pill.low{border-color:var(--bad);color:var(--bad-text)}
+.bft-pill.low[aria-pressed="true"]{background:var(--bad);border-color:var(--bad);color:#fff}
+.bft-lowbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 6px;font-size:13px;color:var(--muted)}
+.bft-lowbar .bft-b{height:30px;font-size:13px}
+.bft-r .bft-lq{display:block;font-size:12px;color:var(--bad-text);font-weight:600}
+.bft-pq{font-size:12.5px;font-weight:700;white-space:nowrap;text-align:right}.bft-pq small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.bft-r.na{cursor:default;opacity:.75}.bft-r.na:hover{background:none}.bft-r.na .bft-ck{border-style:dashed}
+.bft-why{display:block;font-size:11.5px;color:var(--muted);font-style:italic}
+.bft-in{font-size:11px;font-weight:700;color:var(--brand-text);background:var(--brand-tint);border-radius:6px;padding:1px 6px;white-space:nowrap}
 .bft-ord{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:10px 14px 12px}
 .bft-ord h3{font-size:15px;margin:0 0 6px}
 .bft-tw{border:1px solid var(--line);border-radius:10px;overflow:visible}

@@ -57,7 +57,7 @@ const shot = async (file, wd, ht, mobile) => { await send('Emulation.setDeviceMe
   ok('popup aperto', await ev$(`!!document.querySelector('#bftOv:not([hidden]) .bft-win')`));
   ok('intestazione con numero provvisorio 14', /Ordine n\. 14\/\d{4} \(provvisorio\) · B\.F\.T\. SPA – Schio \(VI\)/.test(await ev$(`document.getElementById('bftSub').textContent`)), await ev$(`document.getElementById('bftSub').textContent`));
   console.log('  letture all’apertura del popup:', (await ev$(`__mock.reads`)) - r0);
-  ok('pillole: BFT attiva, Somfy presente, niente Sotto scorta', await ev$(`(()=>{const p=[...document.querySelectorAll('#bftPills .bft-pill')].map(b=>b.textContent+':'+b.getAttribute('aria-pressed'));return p.join('|')==='BFT:true|Somfy:false|★ Preferiti:false'})()`));
+  ok('pillole: BFT attiva, Somfy presente, Sotto scorta a 0', await ev$(`(()=>{const p=[...document.querySelectorAll('#bftPills .bft-pill')].map(b=>b.textContent+':'+b.getAttribute('aria-pressed'));return p.join('|')==='BFT:true|Somfy:false|★ Preferiti:false|Sotto scorta · 0:false'})()`));
   const r1 = await ev$(`__mock.reads`);
   const setIn = async (sel, v) => ev$(`(()=>{const i=document.querySelector(${JSON.stringify(sel)});i.value=${JSON.stringify(v)};i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   const type = async v => ev$(`(()=>{const q=document.getElementById('bftQ');q.value=${JSON.stringify(v)};q.dispatchEvent(new Event('input',{bubbles:true}));return new Promise(r=>setTimeout(()=>r(document.querySelectorAll('#bftRes .bft-r').length),80))})()`);   // la ricerca si disegna al fotogramma successivo

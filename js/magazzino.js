@@ -12,6 +12,16 @@ const matOfArt = (m, a) => m.articoloId ? m.articoloId === a.id : (!!a.codice &&
 const pendOf = a => materiali.reduce((s, m) => s + (m.pend && matOfArt(m, a) ? matTarget(m) - (Number(m.applicato) || 0) : 0), 0);
 const stockOf = a => qtaOf(a) - (a ? pendOf(a) : 0);
 const chiSono = () => (me && me.email) || '';
+/* ---------- Scorta minima e riordino (campi articoli.scortaMin e articoli.riordinoQta; 0 o mancante = nessun controllo) ---------- */
+let magMarca = '', scoMode = false, scoKey = '';
+const minOf = a => Math.max(0, Math.floor(Number(a && a.scortaMin) || 0));
+const rioOf = a => Math.max(0, Math.floor(Number(a && a.riordinoQta) || 0));
+/* sotto scorta: c'è un minimo e la disponibilità (stockOf, già al netto del materiale in sospeso) è uguale o minore */
+const sottoScorta = a => !!a && !a.daAbbinare && minOf(a) > 0 && stockOf(a) <= minOf(a);
+const sottoScortaList = () => articoli.filter(sottoScorta);
+/* quantità da proporre nell'ordine: «Quantità da riordinare» se c'è, altrimenti quanto manca per tornare al minimo (almeno 1) */
+const riordinoProp = a => rioOf(a) || Math.max(1, minOf(a) - stockOf(a));
+const artMarca = a => { const L = a && a.codice ? listMap[normCode(a.codice)] : null; return (L && L.m) || (a && a.marca) || ''; };
 let audioCtx = null;
 function beep(ok){
   try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -308,7 +318,7 @@ function mountMagazzino(){
   if (magTab === 'motori') ensureMotori();
   const tab = (t, icon, label, pill) => `<button role="tab" data-act="mag-tab" data-tab="${t}" aria-selected="${magTab === t}">${ic(icon, 16)}${label}${pill || ''}</button>`;
   const head = `<div class="pagehead"><div><h2>Magazzino</h2><p class="sub">Somfy e BFT: entrate con la pistola e controllo della merce</p></div>${canWrite ? `<button class="btn primary" id="bftOpenBtn" data-act="bft-open" style="align-self:flex-start">${ic('cart', 17)}Ordine BFT</button>` : ''}</div>
-    <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span><span class="pill warn" id="magCntS"' + (daAbbinare().length ? '' : ' hidden') + ' title="Codici da abbinare">' + daAbbinare().length + '</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
+    <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span><span class="pill warn" id="magCntS"' + (daAbbinare().length ? '' : ' hidden') + ' title="Codici da abbinare">' + daAbbinare().length + '</span><span class="pill bad" id="magCntB"' + (sottoScortaList().length ? '' : ' hidden') + ' title="Articoli sotto scorta">' + sottoScortaList().length + '</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
   let body = '';
   if (magTab === 'motori') {
     body = `${motDraft ? motFormHtml() : ''}<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Motori smontati</h2>${motDraft ? '' : `<button class="btn primary" data-act="mot-new">${ic('plus', 16)}Carica motore</button>`}</div>
@@ -331,12 +341,21 @@ function mountMagazzino(){
       <div id="carList">${carListHtml()}</div>
       <div class="form-actions"><button class="btn primary" data-act="car-close">${ic('check', 16)}Chiudi carico</button><button class="btn ghost" data-act="car-prev">Carichi precedenti</button></div>
       <div id="carPrev"></div></section>`;
+  } else if (scoMode && !inv) {
+    scoKey = '';
+    body = `<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Imposta scorte</h2><button class="btn primary" data-act="sco-fine">${ic('check', 16)}Fatto</button></div>
+      <p class="muted" style="margin:6px 0 10px">Scrivi la scorta minima nella riga: si salva da sola. Invio passa alla riga dopo. Vuota o 0 = nessun controllo. «Riordina» = quanti pezzi proporre nell’ordine BFT (facoltativa).</p>
+      <div class="magtools"><label class="field" style="margin:0;flex:1"><span>Cerca (descrizione o codice)</span><input type="search" id="magQ" value="${esc(magQ)}"></label>
+        <label class="field" style="margin:0"><span>Marca</span><select id="magMarca">${opts([['', 'Tutte'], ['BFT', 'BFT'], ['Somfy', 'Somfy']], magMarca)}</select></label></div>
+      <div class="scohead" style="margin-top:12px"><span>Articolo</span><span>Ci sono</span><span>Minimo</span><span class="rq">Riordina</span></div>
+      <div id="scoList" class="scolist" style="margin-top:4px"></div></section>`;
   } else {
     body = `${inv ? invPanelHtml() : ''}
     <section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Giacenze</h2>
-        ${inv ? '' : `<button class="btn primary" data-act="inv-start">${ic('scan', 16)}Conteggio inventario</button>`}</div>
+        ${inv ? '' : `<span class="btnrow"><button class="btn" data-act="sco-start">${ic('edit', 16)}Imposta scorte</button><button class="btn primary" data-act="inv-start">${ic('scan', 16)}Conteggio inventario</button></span>`}</div>
       <div class="magtools" style="margin-top:12px"><label class="field" style="margin:0;flex:1"><span>Cerca (descrizione, codice articolo o codice a barre)</span><input type="search" id="magQ" value="${esc(magQ)}"></label>
-        <label class="field" style="margin:0"><span>Mostra</span><select id="magFlt">${opts([['', 'Tutti gli articoli'], ['zero', 'A zero o sotto zero']], magFlt)}</select></label></div>
+        <label class="field" style="margin:0"><span>Marca</span><select id="magMarca">${opts([['', 'Tutte'], ['BFT', 'BFT'], ['Somfy', 'Somfy']], magMarca)}</select></label>
+        <label class="field" style="margin:0"><span>Mostra</span><select id="magFlt">${opts([['', 'Tutti gli articoli'], ['zero', 'A zero o sotto zero'], ['basso', 'Sotto scorta']], magFlt)}</select></label></div>
       <div id="abbNote"></div>${inv ? '' : `<div id="flyBox">${flyHtml()}</div>`}
       <div id="artList" style="margin-top:12px"></div></section>
     <details class="panel smart-panel" id="lstPanel"><summary>${ic('filetext', 20)}Listini Somfy / BFT <span class="pill" id="magCntL">0</span></summary>
@@ -369,10 +388,10 @@ function scanStateUpd(){
   st.innerHTML = on ? '● Pronto: spara il codice' : '● In pausa: <button class="linkbtn" data-act="scan-focus">tocca qui per riprendere a sparare</button>';
 }
 function artRow(a){
-  const q = stockOf(a);
-  return `<button class="artrow${a.daAbbinare ? ' todo' : ''}" data-act="art-open" data-id="${esc(a.id)}">
-    <span class="art-main"><strong>${esc(artNome(a))}</strong><small>${[a.marca, a.codice ? 'Cod. ' + a.codice : '', (a.codici || []).join(', ')].filter(Boolean).map(esc).join(' · ')}</small></span>
-    <span class="art-q${q <= 0 ? ' zero' : ''}"><b>${q}</b><small>pz${listPrice(a) !== null ? ' · ' + esc(fmtEur(listPrice(a))) : ''}</small></span></button>`;
+  const q = stockOf(a), low = sottoScorta(a), mn = minOf(a);
+  return `<button class="artrow${a.daAbbinare ? ' todo' : ''}${low ? ' low' : ''}" data-act="art-open" data-id="${esc(a.id)}">
+    <span class="art-main"><strong>${esc(artNome(a))}${low ? ' <span class="lowtag">Sotto scorta</span>' : ''}</strong><small>${[a.marca, a.codice ? 'Cod. ' + a.codice : '', (a.codici || []).join(', ')].filter(Boolean).map(esc).join(' · ')}</small></span>
+    <span class="art-q${q <= 0 ? ' zero' : ''}${low ? ' low' : ''}"><b>${q}</b><small>pz${mn ? ' · minimo ' + mn : ''}${listPrice(a) !== null ? ' · ' + esc(fmtEur(listPrice(a))) : ''}</small></span></button>`;
 }
 function refreshMagazzino(){
   if (bft.open && bft.idxSrc !== listArr) { bftPills(); bftRes(); }
@@ -381,8 +400,11 @@ function refreshMagazzino(){
   { const ml = $('#motList'); if (ml) ml.innerHTML = motListHtml(); const mc = $('#magCntM'); if (mc) mc.textContent = motori.filter(mo => mo.stato !== 'usato').length; }
   const an = $('#abbNote'); if (an) { const n = daAbbinare().length, nv = daAbbVecchi().length;
     an.innerHTML = (n ? `<div class="notice" style="margin:10px 0 0"><span>${plural(n, 'codice da abbinare', 'codici da abbinare')}: i pezzi sono in sospeso e non contano nelle giacenze.</span><button class="btn small primary" data-act="abb-coda">Abbina ora</button></div>` : '')
+      + scoNoteHtml()
       + (nv ? `<div class="notice" style="margin:10px 0 0"><span>${plural(nv, 'codice vecchio da abbinare ha', 'codici vecchi da abbinare hanno')} ancora pezzi in giacenza (${daAbbVecchi().reduce((s, a) => s + qtaOf(a), 0)} pz). Spostali in sospeso: i pezzi non si perdono, tornano in giacenza quando li abbini.</span><button class="btn small" data-act="abb-vecchi">Sposta in sospeso</button></div>` : ''); }
   { const s = $('#magCntS'); if (s) { s.textContent = daAbbinare().length; s.hidden = !daAbbinare().length; } }
+  { const s = $('#magCntB'), n = sottoScortaList().length; if (s) { s.textContent = n; s.hidden = !n; } }
+  scoRefresh();
   const fbx = $('#flyBox'); if (fbx) { if (fly && fbx.contains(document.activeElement)) { const r = $('#flyRes'); if (r) r.innerHTML = flyResHtml(); } else fbx.innerHTML = flyHtml(); }
   { const cl2 = $('#carList'); if (cl2) cl2.innerHTML = carListHtml(); const cp = $('#carPrev'); if (cp) cp.innerHTML = carPrevHtml(); carInfoUpd(); }
   const il = $('#invList'); if (il) il.innerHTML = invListHtml();
@@ -396,13 +418,67 @@ function refreshMagazzino(){
     const q = norm(magQ.trim());
     let l = articoli.filter(a => !a.daAbbinare);   // i codici da abbinare non sono giacenze: hanno l'avviso sopra
     if (magFlt === 'zero') l = l.filter(a => stockOf(a) <= 0);
+    if (magFlt === 'basso') l = l.filter(sottoScorta);
+    if (magMarca) l = l.filter(a => artMarca(a) === magMarca);
     if (q) l = l.filter(a => norm([a.descrizione, a.codice, a.marca, a.categoria].concat(a.codici || []).join(' ')).includes(q));
     l = l.slice().sort((x, y) => artNome(x).localeCompare(artNome(y)));
     al.innerHTML = l.length ? `<div class="artlist">${l.slice(0, 300).map(artRow).join('')}</div>${l.length > 300 ? `<p class="muted">Mostro i primi 300 di ${l.length}: affina la ricerca.</p>` : ''}`
-      : `<p class="muted">${l.length || articoli.some(a => !a.daAbbinare) ? 'Nessun articolo corrisponde.' : 'Ancora nessun articolo: inizia da Carico merci.'}</p>`;
+      : `<p class="muted">${magFlt === 'basso' && !q && !magMarca ? 'Nessun articolo sotto scorta.' : l.length || articoli.some(a => !a.daAbbinare) ? 'Nessun articolo corrisponde.' : 'Ancora nessun articolo: inizia da Carico merci.'}</p>`;
   }
   renderArt();
 }
+/* ---------- Scorta minima: avviso, «Imposta scorte» ---------- */
+const scoNum = v => { const n = parseInt(String(v == null ? '' : v).trim(), 10); return isFinite(n) && n > 0 ? Math.min(99999, n) : 0; };
+function scoNoteHtml(){
+  const n = sottoScortaList().length; if (!n) return '';
+  return magFlt === 'basso'
+    ? `<div class="notice bad" style="margin:10px 0 0"><span><b>${plural(n, 'articolo sotto scorta', 'articoli sotto scorta')}</b> (mostrati qui sotto). All’ordine BFT vanno solo gli articoli BFT.</span><button class="btn small primary" data-act="bft-basso">${ic('cart', 15)}Ordina a BFT</button></div>`
+    : `<div class="notice bad" style="margin:10px 0 0"><span><b>${plural(n, 'articolo sotto scorta', 'articoli sotto scorta')}</b>: la disponibilità è arrivata al minimo.</span><button class="btn small primary" data-act="mag-basso">Mostra</button></div>`;
+}
+function scoRows(){
+  const q = norm(magQ.trim());
+  let l = articoli.filter(a => !a.daAbbinare);
+  if (magMarca) l = l.filter(a => artMarca(a) === magMarca);
+  if (q) l = l.filter(a => norm([a.descrizione, a.codice, a.marca].concat(a.codici || []).join(' ')).includes(q));
+  return l.sort((x, y) => artNome(x).localeCompare(artNome(y))).slice(0, 300);
+}
+const scoRowHtml = a => `<div class="scorow${sottoScorta(a) ? ' low' : ''}" data-sid="${esc(a.id)}"><span class="art-main"><strong>${esc(artNome(a))}</strong><small>${esc([artMarca(a), a.codice ? 'Cod. ' + a.codice : ''].filter(Boolean).join(' · '))} <span class="saved"></span></small></span>
+  <span class="d">${stockOf(a)}<small>pz</small></span>
+  <input type="number" min="0" max="99999" inputmode="numeric" enterkeyhint="next" data-sco="${esc(a.id)}" data-k="scortaMin" value="${minOf(a) || ''}" placeholder="—" aria-label="Scorta minima ${esc(artNome(a))}">
+  <input class="rq" type="number" min="0" max="99999" inputmode="numeric" enterkeyhint="next" data-sco="${esc(a.id)}" data-k="riordinoQta" value="${rioOf(a) || ''}" placeholder="—" aria-label="Quantità da riordinare ${esc(artNome(a))}"></div>`;
+/* l'elenco si ridisegna solo se cambiano le righe: mentre si scrive in una casella si aggiornano solo i numeri */
+function scoRefresh(){
+  const box = $('#scoList'); if (!box) return;
+  const l = scoRows(), key = l.map(a => a.id).join(',') + '|' + l.length;
+  if (key !== scoKey || !box.firstElementChild) {
+    const f = document.activeElement, fs = f && f.dataset && f.dataset.sco ? [f.dataset.sco, f.dataset.k] : null;
+    scoKey = key;
+    box.innerHTML = l.length ? l.map(scoRowHtml).join('') + (l.length >= 300 ? '<p class="muted">Mostro i primi 300: affina la ricerca.</p>' : '')
+      : `<p class="muted">${articoli.some(a => !a.daAbbinare) ? 'Nessun articolo corrisponde.' : 'Ancora nessun articolo: inizia da Carico merci.'}</p>`;
+    if (fs) { const n = box.querySelector(`[data-sco="${CSS.escape(fs[0])}"][data-k="${fs[1]}"]`); if (n) n.focus(); }
+    return;
+  }
+  l.forEach(a => { const r = box.querySelector(`[data-sid="${CSS.escape(a.id)}"]`); if (!r) return;
+    r.classList.toggle('low', sottoScorta(a)); const d = r.querySelector('.d'); if (d) d.firstChild.textContent = stockOf(a);
+    r.querySelectorAll('input[data-sco]').forEach(i => { if (i !== document.activeElement) { const v = String(Math.floor(Number(a[i.dataset.k]) || 0) || ''); if (i.value !== v) i.value = v; } }); });
+}
+/* salva un solo campo, e solo se è cambiato */
+function scoSave(inp){
+  const a = artById(inp.dataset.sco), k = inp.dataset.k; if (!a || (k !== 'scortaMin' && k !== 'riordinoQta')) return;
+  const v = scoNum(inp.value); inp.value = v || '';
+  if (v === Math.floor(Number(a[k]) || 0)) return;
+  a[k] = v;
+  fb.updateDoc(fb.doc(fb.db, 'articoli', a.id), {[k]: v}).catch(() => toast('Non sono riuscito a salvare la scorta.'));
+  const r = inp.closest('.scorow'); if (r) { r.classList.toggle('low', sottoScorta(a)); const s = r.querySelector('.saved'); if (s) s.textContent = '· salvato ✓'; }
+  render();
+}
+/* Invio: stessa casella nella riga sotto */
+function scoNext(inp){
+  const all = [...document.querySelectorAll(`#scoList input[data-k="${inp.dataset.k}"]`)], i = all.indexOf(inp);
+  scoSave(inp);
+  const n = all[i + 1]; if (n) { n.focus(); try { n.select(); } catch(e){} } else inp.blur();
+}
+
 /* scheda articolo */
 function artSubMov(id){
   if (id === artMovKey) return;
@@ -425,7 +501,7 @@ function renderArt(){
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Scheda articolo">
     <div class="sheet-head"><div><p class="eyebrow">${a.daAbbinare ? 'Codice da abbinare' : 'Articolo'}</p><h2>${esc(artNome(a))}</h2></div>
       <button class="icon-btn" data-act="art-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
-    <div class="art-stock"><div><span class="muted">Giacenza</span><b class="${stockOf(a) <= 0 ? 'zero' : ''}">${stockOf(a)} pz</b>${stockOf(a) < 0 ? '<small class="warnx">Sotto zero: usato più di quanto caricato</small>' : ''}</div>
+    <div class="art-stock"><div><span class="muted">Giacenza</span><b class="${stockOf(a) <= 0 || sottoScorta(a) ? 'zero' : ''}">${stockOf(a)} pz</b>${stockOf(a) < 0 ? '<small class="warnx">Sotto zero: usato più di quanto caricato</small>' : ''}${sottoScorta(a) ? '<small class="warnx">Sotto scorta: il minimo è ' + minOf(a) + '</small>' : ''}</div>
       ${owner ? `<button class="btn" data-act="rett-open">${ic('edit', 16)}Correggi giacenza</button>` : '<small class="muted">Le correzioni le fa il titolare.</small>'}</div>
     <div id="rettBox" hidden></div>
     ${artListinoHtml(a)}
@@ -434,7 +510,11 @@ function renderArt(){
       <label class="field"><span>Marca</span><select id="artMarca" name="marca">${opts(marche, a.marca || '')}</select></label>
       <label class="field"><span>Codice articolo (del produttore)</span><input id="artCod" name="codice" maxlength="40" value="${esc(a.codice || '')}"></label>
       <label class="field span2"><span>Codici a barre abbinati</span><input id="artBar" name="codici" value="${esc((a.codici || []).join(', '))}"><small class="muted">Separati da virgola. Si riempiono da soli sparando.</small></label>
-    </div><div class="form-actions"><button class="btn primary" type="submit">${ic('check', 16)}Salva scheda</button>
+    </div>
+    <div class="scobox"><h4>Scorta e riordino</h4><div class="scogrid">
+      <label class="field"><span>Scorta minima (pz)</span><input id="artMin" name="scortaMin" type="number" min="0" max="99999" inputmode="numeric" value="${minOf(a) || ''}" placeholder="nessuna"></label>
+      <label class="field"><span>Quantità da riordinare</span><input id="artRio" name="riordinoQta" type="number" min="0" max="99999" inputmode="numeric" value="${rioOf(a) || ''}" placeholder="facoltativa"></label></div>
+      <p class="muted scohint">Vuota o 0 = nessun controllo. «Quantità da riordinare» = quanti pezzi proporre nell’ordine BFT (es. confezione da 10); se è vuota propongo quelli che mancano per tornare al minimo.</p></div><div class="form-actions"><button class="btn primary" type="submit">${ic('check', 16)}Salva scheda</button>
       ${owner ? `<button class="btn danger" type="button" data-act="art-del" data-id="${esc(a.id)}">${ic('trash', 16)}Elimina articolo</button>` : ''}</div></form>
     <h3 class="panel-title" style="margin-top:18px">Movimenti</h3><div id="artMovList">${artMovHtml()}</div></div>`;
   ov.hidden = false;
@@ -476,6 +556,7 @@ function saveArt(f){
   const clash = codici.find(c => codeMap[c] && codeMap[c] !== a.id);
   if (clash) { toast('Il codice ' + clash + ' è già abbinato a «' + artNome(artById(codeMap[clash])) + '».'); return; }
   const patch = {descrizione: String(fd.get('descrizione') || '').trim().slice(0, 160), marca: String(fd.get('marca') || ''), codice: normCode(fd.get('codice')).slice(0, 40), codici};
+  ['scortaMin', 'riordinoQta'].forEach(k => { const v = scoNum(fd.get(k)); if (v !== Math.floor(Number(a[k]) || 0)) patch[k] = v; });   // solo se cambiati
   if (patch.descrizione && a.daAbbinare) {   // scritto a mano: i pezzi in sospeso entrano in giacenza
     const q = sospOf(a); abbinaA(a, null, patch); toast('Scheda salvata: l’articolo passa tra gli Articoli' + (q ? ' con ' + q + ' pz.' : '.'));
     const ov0 = $('#artOverlay'); if (ov0) ov0.innerHTML = ''; renderArt(); refreshMagazzino(); return;

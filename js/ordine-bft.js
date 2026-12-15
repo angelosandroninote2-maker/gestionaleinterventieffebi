@@ -18,7 +18,7 @@ const BFT_ALTRI = [['piva', 'P.IVA / Cod. fiscale', 'IT-00867710246'], ['tel', '
   ['altresp', 'Altre spese €', ''], ['bolli', 'Bolli €', ''], ['omaggio', 'Omaggio €', ''], ['um', 'U.M. righe', 'N.'], ['wa', 'WhatsApp BFT (numero)', '']];
 const BFT_DEF = Object.fromEntries(BFT_MAIN.concat(BFT_ALTRI).map(f => [f[0], f[2]]));
 const BFT_MAX = 50;
-const bft = {open: false, tab: 'nuovo', tipo: 'ricambi', q: '', marca: 'BFT', fav: false,
+const bft = {open: false, tab: 'nuovo', tipo: 'ricambi', q: '', marca: 'BFT', fav: false, basso: false,
   righe: [], note: '', num: '', data: '', ordId: '', t: 0,
   cfg: {dd: {}, sconti: {}, pref: {}, emailA: ''}, cont: {}, ordini: [], ordLoaded: false,
   unsub: [], unsubOrd: null, saveT: 0, cfgT: 0, cfgPend: null, menuI: -1,
@@ -66,12 +66,14 @@ function bftMsg(righe, note, num, anno, dataIso, tipo){
 const bftWaTel = () => { let n = String(bftDD().wa || '').replace(/\D/g, '').replace(/^00/, ''); if (n.length === 10 && n[0] === '3') n = '39' + n; return n; };
 
 /* ---- apertura / chiusura ---- */
-function bftOpen(){
+function bftOpen(o){
   if (!canWrite) return;
   if (!usingDb || !fb) { toast('L’ordine BFT richiede la connessione all’archivio.'); return; }
   ensureMagData();
-  bft.open = true; bft.tab = 'nuovo'; bft.mailOpen = false; bft.menuI = -1;
+  bft.open = true; bft.tab = 'nuovo'; bft.mailOpen = false; bft.menuI = -1; bft.basso = !!(o && o.basso);
   try { const t = localStorage.getItem(BFT_TIPO_KEY); if (t && t !== bft.tipo) { bftReset(); bft.tipo = bftT(t); } } catch(e){}
+  if (bft.basso) { bft.q = ''; const altro = bftT() === 'ricambi' ? 'prodotti' : 'ricambi';   // dall'Inventario: si apre sul tipo che ha articoli sotto scorta
+    if (!bftBassi().length && bftBassi(altro).length) { bftReset(); bft.tipo = altro; } }
   let ov = $('#bftOv');
   if (!ov) { ov = document.createElement('div'); ov.id = 'bftOv'; ov.className = 'bft-ov'; document.body.appendChild(ov); bftWire(ov); }
   ov.hidden = false;
@@ -85,7 +87,7 @@ function bftOpen(){
   bftSubs(); bftShow(); bftHold = true;
 }
 /* con la pagina in pausa, l'unica cosa da seguire è il catalogo (listino arrivato o reimportato) */
-function bftHoldTick(){ if (bft.open && bft.tab === 'nuovo' && bft.idxSrc !== listArr) { bftPills(); bftRes(); } }
+function bftHoldTick(){ if (bft.open && bft.tab === 'nuovo' && (bft.idxSrc !== listArr || bft.basso)) { bftPills(); bftRes(); } }
 function bftSubs(){
   bftUnsub();
   bft.unsub.push(fb.onSnapshot(bftRef('bozza'), s => {
@@ -209,6 +211,7 @@ const bftResRow = (x, on, f) => `<div class="bft-r${on ? ' on' : ''}" role="chec
   + `<button class="bft-star${f ? ' on' : ''}" data-bact="star" data-c="${x.e}" aria-label="${f ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}" title="${f ? 'Togli dai preferiti' : 'Aggiungi ai preferiti'}">${f ? '★' : '☆'}</button></div>`;
 /* aggiorna solo la riga del catalogo toccata (spunta e stella), senza ridisegnare l'elenco */
 function bftResMark(c){
+  if (bft.basso) { bftRes(); return; }
   const n = document.querySelector('#bftRes .bft-r[data-c="' + CSS.escape(c) + '"]'); if (!n) return;
   const on = bft.righe.some(r => r.c === c), f = !!(bft.cfg.pref || {})[c];
   n.classList.toggle('on', on); n.setAttribute('aria-checked', String(on)); n.firstElementChild.textContent = on ? '✓' : '';
@@ -222,13 +225,48 @@ function bftPills(){
   const hasSomfy = listArr.some(L => L.m === 'Somfy' && (L.f || 'prodotti') === bftT());
   if (!hasSomfy && bft.marca === 'Somfy') bft.marca = 'BFT';
   const pill = (act, val, label, on) => `<button class="bft-pill" data-bact="${act}" data-v="${val}" aria-pressed="${on}">${label}</button>`;
-  // «Sotto scorta» non c'è: il magazzino non ha la scorta minima
-  p.innerHTML = pill('marca', 'BFT', 'BFT', bft.marca === 'BFT') + (hasSomfy ? pill('marca', 'Somfy', 'Somfy', bft.marca === 'Somfy') : '') + pill('fav', '1', '★ Preferiti', bft.fav);
+  const nb = bftBassi().length;
+  p.innerHTML = pill('marca', 'BFT', 'BFT', !bft.basso && bft.marca === 'BFT') + (hasSomfy ? pill('marca', 'Somfy', 'Somfy', !bft.basso && bft.marca === 'Somfy') : '') + pill('fav', '1', '★ Preferiti', !bft.basso && bft.fav)
+    + `<button class="bft-pill low" data-bact="basso" aria-pressed="${bft.basso}" title="Articoli BFT del magazzino arrivati alla scorta minima">Sotto scorta · ${nb}</button>`;
+}
+/* ---- «Sotto scorta»: articoli BFT del magazzino arrivati alla scorta minima (i Somfy non si ordinano a BFT).
+   Ricambi o prodotti secondo il listino del codice; senza codice di listino compaiono in tutti e due ma non si aggiungono. */
+function bftBassi(tipo){
+  const t = bftT(tipo);
+  return sottoScortaList().map(a => ({a, L: a.codice ? listMap[normCode(a.codice)] || null : null}))
+    .filter(({a, L}) => (L ? L.m : a.marca) === 'BFT' && (!L || ((L.f || 'prodotti') === 'ricambi' ? 'ricambi' : 'prodotti') === t))
+    .sort((x, y) => artNome(x.a).localeCompare(artNome(y.a)));
+}
+function bftBassiVis(){
+  const words = bftNorm(bft.q).split(/\s+/).filter(Boolean);
+  return bftBassi().filter(({a, L}) => { const k = bftNorm([a.codice, artNome(a), L ? L.d : ''].join(' ')); return words.every(w => k.includes(w)); });
+}
+function bftResBasso(box){
+  const l = bftBassiVis(), inOrd = new Set(bft.righe.map(r => r.c));
+  if (!l.length) { box.innerHTML = `<p class="bft-hint">${bft.q.trim() ? 'Nessun articolo trovato.' : 'Nessun articolo BFT sotto scorta tra i ' + bftT() + '. La scorta minima si imposta in Magazzino → Inventario → «Imposta scorte».'}</p>`; return; }
+  const nAdd = new Set(l.filter(x => x.L && !inOrd.has(x.L.c)).map(x => x.L.c)).size;
+  box.innerHTML = `<div class="bft-lowbar"><span>${bftT() === 'ricambi' ? 'Ricambi' : 'Prodotti'} BFT sotto scorta in magazzino</span><button class="bft-b red" data-bact="addall"${nAdd ? '' : ' disabled'}>${ic('plus', 14)}Aggiungi tutti (${nAdd})</button></div>`
+    + l.map(({a, L}) => {
+      const lq = `<span class="bft-lq">${stockOf(a)} pz · minimo ${minOf(a)}</span>`;
+      if (!L) return `<div class="bft-r na" aria-disabled="true"><span class="bft-ck"></span><span class="bft-rt"><b>${esc(a.codice || artNome(a))}</b><small>${esc(artNome(a))}</small>${lq}<span class="bft-why">${a.codice ? 'Il codice ' + esc(a.codice) + ' non è nel listino BFT: non si può ordinare da qui.' : 'Senza codice di listino: non si può ordinare da qui. Mettigli il codice BFT nella scheda articolo.'}</span></span></div>`;
+      const on = inOrd.has(L.c), q = riordinoProp(a);
+      return `<div class="bft-r${on ? ' on' : ''}" role="checkbox" aria-checked="${on}" tabindex="0" data-bact="tog" data-c="${esc(L.c)}" data-q="${q}"><span class="bft-ck">${on ? '✓' : ''}</span><span class="bft-rt"><b>${esc(L.c)}</b><small>${esc(L.d || artNome(a))}</small>${lq}</span>`
+        + `<span class="bft-pq">${on ? '<span class="bft-in">già nell’ordine</span>' : '+' + q + '<small>' + (rioOf(a) ? 'da riordinare' : 'per il minimo') + '</small>'}</span></div>`;
+    }).join('');
+}
+/* «Aggiungi tutti»: quelli mostrati e non ancora nell'ordine, con la quantità proposta */
+function bftAddAll(){
+  const inOrd = new Set(bft.righe.map(r => r.c)); let n = 0;
+  bftBassiVis().forEach(({a, L}) => { if (!L || inOrd.has(L.c)) return; inOrd.add(L.c); const sc = (bft.cfg.sconti || {})[L.c];
+    bft.righe.push({c: L.c, d: L.d || '', p: L.p, q: riordinoProp(a), sc: sc == null ? '' : String(sc)}); n++; });
+  if (!n) { toast('Sono già tutti nell’ordine.'); return; }
+  bftChanged(true); toast(n === 1 ? 'Aggiunto 1 articolo all’ordine.' : 'Aggiunti ' + n + ' articoli all’ordine.');
 }
 function bftRes(){
   const box = $('#bftRes'); if (!box) return;
   if (bftResRaf) { cancelAnimationFrame(bftResRaf); bftResRaf = 0; }
   if (!listArr.length) { box.innerHTML = `<p class="bft-hint">${lstLoaded ? 'Il catalogo è vuoto: il titolare importa i listini da Magazzino → Inventario → Listini.' : 'Carico il catalogo…'}</p>`; return; }
+  if (bft.basso) { bftResBasso(box); return; }
   const idx = bftIndex(), words = bftNorm(bft.q).split(/\s+/).filter(Boolean), pref = bft.cfg.pref || {}, inOrd = new Set(bft.righe.map(r => r.c));
   const out = [], nw = words.length, solo = bft.fav || !nw, marca = bft.marca; let tot = 0;
   for (let i = 0; i < idx.length; i++) {
@@ -245,11 +283,11 @@ function bftRes(){
   box.innerHTML = out.map(x => bftResRow(x, inOrd.has(x.L.c), !!pref[x.L.c])).join('')
     + (tot > BFT_MAX ? `<p class="bft-hint">Mostrati ${BFT_MAX} di ${tot}: scrivi di più per restringere.</p>` : '');
 }
-function bftToggle(c){
+function bftToggle(c, q){
   const i = bft.righe.findIndex(r => r.c === c);
   if (i >= 0) bft.righe.splice(i, 1);
   else { const L = listMap[c]; if (!L) return; const sc = (bft.cfg.sconti || {})[c];
-    bft.righe.push({c: L.c, d: L.d || '', p: L.p, q: 1, sc: sc == null ? '' : String(sc)});
+    bft.righe.push({c: L.c, d: L.d || '', p: L.p, q: Math.max(1, parseInt(q, 10) || 1), sc: sc == null ? '' : String(sc)});
     const tb = $('#bftRows'), n = bft.righe.length;
     if (tb && n > 1 && tb.querySelector('tr[data-i]')) { tb.insertAdjacentHTML('beforeend', bftRowHtml(bft.righe[n - 1], n - 1)); const h = $('#bftN'); if (h) h.textContent = 'Righe ordine · ' + n + ' articoli'; bftResMark(c); bftChanged(); return; } }
   bftRows(); bftResMark(c); bftChanged();
@@ -496,10 +534,12 @@ function bftWire(ov){
     if (a === 'close') bftClose();
     else if (a === 'tab') { bftFlush(); bft.tab = t.dataset.tab; bftShow(); }
     else if (a === 'tipo') bftSetTipo(t.dataset.v);
-    else if (a === 'marca') { bft.marca = bft.marca === t.dataset.v ? '' : t.dataset.v; bftPills(); bftRes(); }
-    else if (a === 'fav') { bft.fav = !bft.fav; bftPills(); bftRes(); }
+    else if (a === 'marca') { if (bft.basso) { bft.basso = false; bft.marca = t.dataset.v; } else bft.marca = bft.marca === t.dataset.v ? '' : t.dataset.v; bftPills(); bftRes(); }
+    else if (a === 'fav') { bft.fav = bft.basso ? true : !bft.fav; bft.basso = false; bftPills(); bftRes(); }
+    else if (a === 'basso') { bft.basso = !bft.basso; bftPills(); bftRes(); }
+    else if (a === 'addall') { if (!t.disabled) bftAddAll(); }
     else if (a === 'star') { e.stopPropagation(); bftStar(t.dataset.c); }
-    else if (a === 'tog') bftToggle(t.dataset.c);
+    else if (a === 'tog') bftToggle(t.dataset.c, t.dataset.q);
     else if (a === 'qp' || a === 'qm') { const r = bft.righe[i]; if (!r) return; const q = bftNum(r.q) + (a === 'qp' ? 1 : -1); if (q < 1 && a === 'qm') return; r.q = round2(q);
       const inp = document.querySelector(`#bftRows [data-bq="${i}"]`); if (inp) inp.value = bftQf(r.q); bftRowCalc(i); bftChanged(); }
     else if (a === 'del') { const g = bft.righe[i]; bft.righe.splice(i, 1); bftRows(); if (g) bftResMark(g.c); bftChanged(); }
@@ -538,8 +578,8 @@ function bftWire(ov){
   ov.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('[data-bq],[data-bs],[data-bp]')) setTimeout(() => { try { e.target.select(); } catch(x){} }, 0); });
   ov.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (bft.menuI >= 0) { const i = bft.menuI; bftMenuClose(); const b = document.querySelector(`#bftRows [data-bact="scdd"][data-i="${i}"]`); if (b) b.focus(); } else bftClose(); return; }
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.bft-r')) { e.preventDefault(); bftToggle(e.target.dataset.c); const n = document.querySelector(`#bftRes .bft-r[data-c="${CSS.escape(e.target.dataset.c)}"]`); if (n) n.focus(); return; }
-    if (e.key === 'Enter' && e.target.id === 'bftQ') { if (bftResRaf) bftRes(); const f = document.querySelector('#bftRes .bft-r'); if (f) { e.preventDefault(); bftToggle(f.dataset.c); } return; }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.bft-r[data-c]')) { e.preventDefault(); bftToggle(e.target.dataset.c, e.target.dataset.q); const n = document.querySelector(`#bftRes .bft-r[data-c="${CSS.escape(e.target.dataset.c)}"]`); if (n) n.focus(); return; }
+    if (e.key === 'Enter' && e.target.id === 'bftQ') { if (bftResRaf) bftRes(); const f = document.querySelector('#bftRes .bft-r[data-c]'); if (f) { e.preventDefault(); bftToggle(f.dataset.c, f.dataset.q); } return; }
     if (bft.menuI >= 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const bs = [...document.querySelectorAll('#bftMenu button')], k = bs.indexOf(document.activeElement);
       e.preventDefault(); const n = bs[(k + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]; if (n) n.focus(); }
   });

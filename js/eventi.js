@@ -238,6 +238,10 @@ document.addEventListener('click', e => {
     case 'mot-pick-x': motPickFor = ''; render(); renderDetail(); break;
     case 'mot-use': { const j = anyJob(id), mo = motori.find(x => x.id === t.dataset.mid); if (j && mo) motUse(j, mo); break; }
     case 'bft-open': bftOpen(); break;
+    case 'bft-basso': bftOpen({basso: true}); break;
+    case 'mag-basso': if (view !== 'magazzino') go('magazzino'); magTab = 'inventario'; magFlt = 'basso'; magQ = ''; magMarca = ''; scoMode = false; artId = null; mounted = null; render(); window.scrollTo(0, 0); break;
+    case 'sco-start': scoMode = true; mounted = null; render(); setTimeout(() => { const i = document.querySelector('#scoList input[data-sco]'); if (i && matchMedia('(pointer:fine)').matches) i.focus(); }, 0); break;
+    case 'sco-fine': { const f = document.activeElement; if (f && f.dataset && f.dataset.sco) scoSave(f); scoMode = false; mounted = null; render(); break; }
     case 'imp-ok': { const f = $('#impFonte'), v = $('#impVer'); if (impPrev && f) impPrev.fonte = f.value; if (impPrev && v && v.value.trim()) impPrev.versione = v.value.trim().slice(0, 40); doImport(); break; }
     case 'imp-cancel': impPrev = null; refreshMagazzino(); break;
     case 'cat-load': catLoad = t.dataset.code; refreshMagazzino(); { const q = $('#catQta'); if (q) { q.focus(); q.select(); } } break;
@@ -408,6 +412,8 @@ document.addEventListener('change', e => {
   if (t.dataset && t.dataset.flt) { flt[t.dataset.flt] = t.value; refreshArchivio(); return; }
   if (t.id === 'dateInput') setDate(t.value);
   else if (t.id === 'magFlt') { magFlt = t.value; refreshMagazzino(); }
+  else if (t.id === 'magMarca') { magMarca = t.value; refreshMagazzino(); }
+  else if (t.dataset && t.dataset.sco) scoSave(t);
   else if (t.id === 'motFlt') { motFlt = t.value; refreshMagazzino(); }
   else if (t.dataset && t.dataset.matqta) { const m = matOf(detailId).find(x => x.id === t.dataset.matqta); if (m) { matSetQta(m, t.value); renderDetail(); } }
   else if (t.classList && t.classList.contains('qsel')) qPick(t.dataset.q, Number(t.value) || 0);
@@ -525,6 +531,7 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); acClose(); return; }
     if (e.key === 'Tab') acClose();
   }
+  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.sco) { e.preventDefault(); scoNext(e.target); return; }
   if (e.key === 'Escape' && detailId) { detailId = null; renderDetail(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }
 });

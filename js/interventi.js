@@ -62,6 +62,7 @@ function viewPanoramica(){
   workers.filter(isActive).forEach(w => { const m = loadOf(w, day); if (m > capOf(w)) al.push(['warn', 'alert', `${esc(w.nome)}: ${esc(fmtDur(m))} in programma, oltre le 8 ore`, 'Riequilibra']); });
   if (canWrite) { const fm = fattiDaMandare(); if (fm.length) al.push(['warn', 'check', `${plural(fm.length, 'intervento fatto non ancora mandato', 'interventi fatti non ancora mandati')} in pre-fatturazione`, 'Finder', 'archivio']); }
   if (canWrite) { const nb = billable(); if (nb.length) al.push(['warn', 'check', `${plural(nb.length, 'intervento fatto da pre-fatturare', 'interventi fatti da pre-fatturare')} (${fmtEur(nb.reduce((a, j) => a + importoOf(j), 0))})`, 'Pre-fatturazione', 'prefat']); }
+  if (canWrite && artLoaded) { const ns = sottoScortaList().length; if (ns) al.push(['bad', 'box', `${plural(ns, 'articolo sotto scorta', 'articoli sotto scorta')} in magazzino`, 'Vedi', 'magazzino', 'mag-basso']); }   // solo dati già in memoria
   if (role === 'titolare' && pendingUsers() > 0) al.push(['warn', 'users', `${plural(pendingUsers(), 'persona in attesa', 'persone in attesa')} di abilitazione`, 'Utenti', 'utenti']);
   const alertsHtml = al.length
     ? `<div class="alerts">` + al.map(a => `<div class="alert ${a[0]}"><div class="ico">${ic(a[1], 18)}</div><div class="msg">${a[2]}</div><button class="btn small" data-act="${a[5] || 'go'}" data-view="${a[4] || 'assegna'}">${a[3]}</button></div>`).join('') + `</div>`

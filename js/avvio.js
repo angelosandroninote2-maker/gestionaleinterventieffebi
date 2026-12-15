@@ -30,7 +30,7 @@ function shellCopy(b, opts){
     n.innerHTML = (k === 'carica' ? `<span class="cir">${s}</span>` : s) + `<span class="tbt">${esc(TAB_LABEL[k] || label)}</span>` + (pill && k !== 'carica' ? `<span class="tb-n${pill.classList.contains('warn') ? ' warn' : ''}">${esc(pill.textContent)}</span>` : '');
     if (k === 'carica') n.classList.add('tb-plus');
   } else {
-    n.innerHTML = (svg ? svg.outerHTML : '') + `<span>${esc(label)}</span>` + (pill ? pill.outerHTML : '');
+    n.innerHTML = (svg ? svg.outerHTML : '') + `<span>${esc(label)}</span>` + [...b.querySelectorAll('.pill')].map(x => x.outerHTML).join('');
   }
   return n;
 }

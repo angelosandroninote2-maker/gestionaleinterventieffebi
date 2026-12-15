@@ -567,7 +567,7 @@ function renderMenu(){
     ['assegna', 'Assegna', 'calcheck', un ? `<span class="pill warn" title="Da assegnare">${un}</span>` : ''],
     ['lavoratori', 'Lavoratori', 'hardhat', ''],
     ['anagrafica', 'Anagrafica', 'contactbook', '', true],
-    ['magazzino', 'Magazzino', 'warehouse', daAbbinare().length ? `<span class="pill warn" title="Codici da abbinare">${daAbbinare().length}</span>` : '', true],
+    ['magazzino', 'Magazzino', 'warehouse', (daAbbinare().length ? `<span class="pill warn" title="Codici da abbinare">${daAbbinare().length}</span>` : '') + (sottoScortaList().length ? `<span class="pill bad" title="Articoli sotto scorta">${sottoScortaList().length}</span>` : ''), true],
     ['prefat', 'Pre-fatturazione', 'receipt', nb ? `<span class="pill warn" title="Interventi da pre-fatturare">${nb}</span>` : '', true],
     ['utenti', 'Utenti', 'shielduser', (role === 'titolare' && pendingUsers()) ? `<span class="pill warn" title="In attesa di abilitazione">${pendingUsers()}</span>` : '', true],
     ['muletti', 'Muletti', 'forklift', '', true],
@@ -639,7 +639,7 @@ function go(v){
   if (v === 'lavoratori') editingWorkerId = null;
   if (v === 'assegna') assSub = 'giornata';
   if (v === 'controllo') ctlOpenView();
-  if (v === 'magazzino') { magTab = 'carico'; artId = null; }
+  if (v === 'magazzino') { magTab = 'carico'; artId = null; scoMode = false; }
   if (v === 'anagrafica') { cliFormOpen = false; editingClienteId = null; cliPrefill = null; }
   render(); window.scrollTo(0, 0);
 }
