@@ -3,14 +3,33 @@
 Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). Prima di modifiche grafiche importanti proponi un'anteprima.
 
 ## Struttura
-- App a file unico: `index.html` (HTML + CSS + JS, nessuna libreria, nessun build). PWA con `manifest.webmanifest` e `sw.js` (network-first).
+- App divisa in più file (dal v48; prima era tutto in `index.html`), nessuna libreria, nessun build. PWA con `manifest.webmanifest` e `sw.js` (network-first).
+- Script **classici** (non moduli) caricati in fondo a `index.html` in quest'ordine: le `function`/`let`/`const` di primo livello sono condivise tra tutti i file. Il codice eseguito subito al caricamento (fuori dalle funzioni) può usare solo cose dei file precedenti; le chiamate di avvio stanno in `js/avvio.js`, sempre l'ultimo. Ogni file inizia con `'use strict';`. Non usare nomi di primo livello già del browser (`top`, `location`, `open`…).
+
+| File | Cosa contiene (sezioni `/* ---------- … ---------- */`) |
+|---|---|
+| `index.html` | solo la pagina: head, intestazione, menu `#menu`, `#app`, overlay, `<link>` e `<script src>` |
+| `css/base.css` | primo blocco di stile (colori, impaginazione, componenti) |
+| `css/grafica.css` | ex `<style id="gfx">`: menu laterale, barra in basso, ritocchi grafici |
+| `js/base.js` | `STANDALONE`, loghi, icone `ICONS`/`ic`, utilità (`$`, `esc`, `iso`, `todayISO`…), stato, logica smart, indirizzi (`addrHook`), salvataggio (`logErr`, `enqueue`), tema, link utili, componenti, menu, rendering (`render`, `toast`) |
+| `js/interventi.js` | Panoramica, Assegna, invio WhatsApp, scheda di dettaglio (`renderDetail`), Carica lavori (`AUTOMAZIONI`), Lavoratori, Archivio/Finder |
+| `js/clienti-fatture.js` | importi, clienti e dati azienda, PDF della pre-fattura (`pdfBuilder`) e rapporto di intervento (`buildJobPdf`), Anagrafica, Pre-fatturazione (`manodOf`, `baseOf`, `giorniLavoro`, `manodRighe`) |
+| `js/ordine-bft.js` | Ordine BFT (`bftOpen`, `bftRef`, `buildBftPdf`) |
+| `js/magazzino.js` | Magazzino, Carico merci (`scanCode`, `riconosci`, `flyHtml`, `abbinaA`), Inventario, listini Somfy/BFT, materiale usato (`matSyncWorker`, `matConsolida`, `matAutore`), motori smontati (`motUse`, `motRelease`) |
+| `js/notifiche.js` | centro notifiche, promemoria (`notifEvents`, `promEvento`), «Rimanda i non fatti» (`rimRender`, `rimApplica`), notifiche ad app chiusa (`pushSync`) |
+| `js/eventi.js` | ascoltatori di click/change/input/submit/tasti/trascinamento di tutta l'app (`data-act`) |
+| `js/firebase.js` | suggerimenti Geoapify + archivio online: `bootFirebase`, ruoli, `jobsLoad`, `cachedLoad`, `fattLoad`, `workerSubs`, `fbWrite`, chiusura lavoratore (`openClose`, `confirmClose`), riparazioni/muletti, `ensureMagData` |
+| `js/controllo.js` | Letture dell'archivio (`LET`, `letWrap`, `letFlush`) e Controllo e pulizia (`ctlAvvia`) |
+| `js/avvio.js` | menu laterale e barra in basso (`shellSync`), avvio (`applyTheme`, `render()`, `bootFirebase()`), app installabile, aggiornamento ogni minuto |
+
+- Dove mettere le mani: magazzino → `js/magazzino.js`; Ordine BFT → `js/ordine-bft.js`; anagrafica/pre-fattura → `js/clienti-fatture.js`; schermate degli interventi → `js/interventi.js`; un pulsante che non risponde → `js/eventi.js` (+ la funzione nel file della sezione); Firebase, letture, lavoratore → `js/firebase.js`; grafica → `css/`. Per trovare una funzione: cerca `function nome` o `const nome =` in `js/`.
 - Online su GitHub Pages: https://angelosandroninote2-maker.github.io/gestionaleinterventieffebi/
 - Database: Firebase (progetto `gestionale-48987`, Firestore eur3), SDK modulare v12.7.0 caricato con `import()` dentro `bootFirebase()` → oggetto globale `fb`.
 - Le regole di Firestore NON sono nel repo: le incolla l'utente nella console Firebase. Se una modifica richiede regole nuove, preparale e spiegagli dove incollarle.
 
 ## Regola fissa a ogni modifica
-1. Modifica `index.html`.
-2. Alza di uno `const VERSION = 'vN'` in `sw.js` (altrimenti i telefoni non si aggiornano).
+1. Modifica il file giusto (vedi tabella in «Struttura»).
+2. Alza di uno `const VERSION = 'vN'` in `sw.js` (altrimenti i telefoni non si aggiornano). Se crei un file nuovo (css/js) aggiungilo a `SHELL_FILES` in `sw.js` (altrimenti senza campo l'app non si apre) e, se è uno script, al punto giusto dell'ordine in `index.html`.
 3. Commit con messaggio in italiano e push su `main`.
 
 ## Ruoli (campo `utenti/{uid}.ruolo`)
