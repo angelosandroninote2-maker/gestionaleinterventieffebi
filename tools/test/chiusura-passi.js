@@ -31,6 +31,10 @@ const shot=(p,n)=>p.screenshot({path:path.join(OUT,n+'.png')});
 const layout=p=>p.evaluate(()=>{const b=document.querySelector('.cp-foot .cp-next'); const r=b?b.getBoundingClientRect():null;
   return {foot:!!r && r.bottom<=innerHeight+0.5 && r.top>=innerHeight-200 && r.height>=60, sw:document.documentElement.scrollWidth, vw:innerWidth, body:(()=>{const x=document.querySelector('.cp-body'); return x?x.scrollWidth<=x.clientWidth+1:false;})()};});
 const chkLay=async(p,n)=>{const l=await layout(p); ok(n+': «Avanti» visibile in fondo, nessuno scorrimento orizzontale', l.foot && l.sw<=l.vw && l.body, JSON.stringify(l));};
+// contrasto tra testo e sfondo di un elemento (formula WCAG)
+const contrasto=(p,sel)=>p.evaluate(sel=>{const e=document.querySelector(sel); if(!e) return 0; const cs=getComputedStyle(e);
+  const rgb=c=>c.match(/[\d.]+/g).slice(0,3).map(Number); const lum=a=>{const l=a.map(v=>{v/=255; return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4);}); return 0.2126*l[0]+0.7152*l[1]+0.0722*l[2];};
+  const a=lum(rgb(cs.color)), b=lum(rgb(cs.backgroundColor)); return Math.round((Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)*100)/100;},sel);
 const firma=p=>p.evaluate(()=>{const c=document.getElementById('sigPad'), r=c.getBoundingClientRect(); const ev=(t,x,y)=>c.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerId:1,clientX:r.left+x,clientY:r.top+y}));
   ev('pointerdown',20,60); for(let i=1;i<20;i++) ev('pointermove',20+i*12,60+Math.sin(i)*25); ev('pointerup',260,60);});
 (async()=>{const b=await puppeteer.launch();
@@ -39,6 +43,10 @@ const firma=p=>p.evaluate(()=>{const c=document.getElementById('sigPad'), r=c.ge
  await click(p,'[data-act="w-open"][data-id="j1"]'); await w(400);
  ok('scheda aperta: niente «Materiale usato» prima di «Fatto»', await p.evaluate(()=>!/Materiale usato/.test(document.getElementById('wOverlay').textContent) && !document.querySelector('[data-act="wm-open"]')));
  ok('scheda: restano Fatto / Da completare / Non fatto', await p.evaluate(()=>!!document.querySelector('[data-act="w-fatto"]')&&!!document.querySelector('[data-act="w-dc"]')&&!!document.querySelector('[data-act="w-nf-open"]')));
+ const bt=await p.evaluate(()=>['w-fatto','w-dc','w-nf-open'].map(a=>{const e=document.querySelector('#wOverlay [data-act="'+a+'"]'), r=e.getBoundingClientRect(), sh=document.querySelector('#wOverlay .sheet').getBoundingClientRect(); return {top:r.top,h:r.height,w:r.width,full:r.width>=sh.width-60,fs:parseFloat(getComputedStyle(e).fontSize)};}));
+ ok('scheda: Fatto / Da completare / Non fatto uno sotto l’altro, a tutta larghezza, alti ≥ 56 px', bt[0].top<bt[1].top && bt[1].top<bt[2].top && bt.every(x=>x.full && x.h>=56), JSON.stringify(bt));
+ ok('scheda: «Fatto» più grande (≥ 64 px, testo 20 px) e verde', bt[0].h>=63.5 && bt[0].fs>=20 && await p.evaluate(()=>getComputedStyle(document.querySelector('#wOverlay [data-act="w-fatto"]')).backgroundColor==='rgb(10, 125, 78)'), JSON.stringify(bt[0]));
+ ok('scheda: «Fatto» contrasto ≥ 4.5:1', await contrasto(p,'#wOverlay [data-act="w-fatto"]')>=4.5);
  await shot(p,'0-scheda-intervento');
  await click(p,'[data-act="w-fatto"][data-id="j1"]'); await w(500);
  ok('«Fatto» → passo 1 «Hai usato materiale?»', await step(p)===1 && /Passo 1 di 4/.test(await txt(p,'#cpOverlay')) && /Hai usato materiale/.test(await txt(p,'#cpOverlay')));
@@ -49,6 +57,7 @@ const firma=p=>p.evaluate(()=>{const c=document.getElementById('sigPad'), r=c.ge
  await click(p,'[data-act="cp-next"]'); await w(300);
  ok('«Avanti» senza risposta: resta al passo 1 con «Rispondi SÌ o NO»', await step(p)===1 && /Rispondi SÌ o NO/.test(await txt(p,'#toast')));
  await click(p,'[data-act="cp-yes"]'); await w(600);
+ ok('tema chiaro: contrasto ≥ 4.5:1 di «SÌ» scelto e «Avanti»', await contrasto(p,'[data-act="cp-yes"]')>=4.5 && await contrasto(p,'.cp-next')>=4.5, (await contrasto(p,'[data-act="cp-yes"]'))+' / '+(await contrasto(p,'.cp-next')));
  ok('SÌ → compare la ricerca del materiale', await p.evaluate(()=>!!document.getElementById('cpQ')));
  await type(p,'#cpQ','fotoc'); await w(250);
  ok('ricerca: suggerimenti mentre scrive', /FOTOCELLULA BFT/.test(await txt(p,'#cpRes')));
@@ -108,7 +117,12 @@ const firma=p=>p.evaluate(()=>{const c=document.getElementById('sigPad'), r=c.ge
  ok('riepilogo: nota e firma', /Sostituita la fotocellula/.test(sum) && /Sì – Anna Ricci/.test(sum), sum);
  ok('pulsante verde «Chiudi intervento» e frase «non potrai più cambiarlo»', await p.evaluate(()=>!!document.querySelector('.cp-next.ok[data-act="cp-ok"]')) && /non potrai più cambiarlo/.test(sum));
  await chkLay(p,'passo 4');
+ ok('tema chiaro: «Chiudi intervento» contrasto ≥ 4.5:1', await contrasto(p,'.cp-next.ok')>=4.5, await contrasto(p,'.cp-next.ok'));
  await shot(p,'4-passo4-riepilogo');
+ await p.evaluate(()=>{const b=document.getElementById('cpBody'); b.scrollTop=b.scrollHeight;}); await w(150);
+ const fondo=await p.evaluate(()=>{const s=[...document.querySelectorAll('.cp-sum')].pop().getBoundingClientRect(), f=document.querySelector('.cp-foot').getBoundingClientRect(); return {sum:s.bottom, foot:f.top, top:s.top};});
+ ok('passo 4: scorrendo, il riquadro «Firma» si vede intero con spazio sopra la barra', fondo.top>=0 && fondo.sum<=fondo.foot-20, JSON.stringify(fondo));
+ await shot(p,'4-passo4-riepilogo-fondo');
  await click(p,'[data-act="cp-goto"][data-s="2"]'); await w(300);
  ok('toccare un riquadro riporta a quel passo', await step(p)===2);
  await click(p,'[data-act="cp-next"]'); await w(300); await click(p,'[data-act="cp-next"]'); await w(300);
@@ -122,6 +136,7 @@ const firma=p=>p.evaluate(()=>{const c=document.getElementById('sigPad'), r=c.ge
  ok('scritti stato «fatto», matUsato, causale, nota e agg', j1.stato==='fatto' && j1.causale==='ORE=1;PERS=2' && (j1.matUsato||[]).length===2 && j1.matUsato[0].q===2 && /Sostituita/.test(j1.noteLavoratore||'') && !!j1.agg && j1.esitoDa==='lavoratore', JSON.stringify(j1));
  ok('nessun prezzo nelle righe salvate', !/"p"|prezzo/.test(JSON.stringify(j1.matUsato)));
  ok('firma salvata in «firme» con il nome', await p.evaluate(()=>{const f=__mock.docs['firme/j1']; return !!f && f.nome==='Anna Ricci' && /^data:image\/jpeg/.test(f.data);}) && j1.firmaNome==='Anna Ricci');
+ ok('niente toast «Intervento chiuso.» dopo la schermata verde', await p.evaluate(()=>{const t=document.getElementById('toast'); return t.hidden || !/Intervento chiuso/.test(t.textContent);}));
  ok('dopo ~1,5 s torna all’elenco', await p.evaluate(()=>{const o=document.getElementById('cpOverlay'); return (!o||o.hidden) && !wOpenId && !document.documentElement.classList.contains('cp-on');}));
  await click(p,'[data-act="w-open"][data-id="j1"]'); await w(400);
  ok('intervento chiuso: materiale in sola lettura nella scheda', await p.evaluate(()=>{const t=document.getElementById('wOverlay').textContent; return /Materiale usato/.test(t) && /FOTOCELLULA/.test(t) && !document.querySelector('[data-act="wm-q"],[data-act="wm-del"],[data-act="wm-open"]');}));
@@ -169,13 +184,17 @@ const firma=p=>p.evaluate(()=>{const c=document.getElementById('sigPad'), r=c.ge
  ok('nessun errore JavaScript (da completare)', !p.errs.length, JSON.stringify(p.errs));
  // ================= 4) telefono grande con tema scuro, e in orizzontale =================
  let q=await open(b,{width:412,height:915},true);
- await click(q,'[data-act="w-open"][data-id="j4"]'); await w(300); await click(q,'[data-act="w-fatto"][data-id="j4"]'); await w(400);
- await click(q,'[data-act="cp-yes"]'); await w(300); await type(q,'#cpQ','fotoc'); await w(200); await click(q,'[data-act="cp-pick"]'); await w(300); await q.evaluate(()=>document.activeElement.blur());
+ await click(q,'[data-act="w-open"][data-id="j4"]'); await w(300);
+ ok('tema scuro: «Fatto» della scheda contrasto ≥ 4.5:1', await contrasto(q,'#wOverlay [data-act="w-fatto"]')>=4.5);
+ await shot(q,'scuro-412-scheda');
+ await click(q,'[data-act="w-fatto"][data-id="j4"]'); await w(400);
+ await click(q,'[data-act="cp-yes"]'); await w(300);
+ ok('tema scuro: contrasto ≥ 4.5:1 di «SÌ» scelto, «Avanti» e «Aggiungi»', await contrasto(q,'[data-act="cp-yes"]')>=4.5 && await contrasto(q,'.cp-next')>=4.5, (await contrasto(q,'[data-act="cp-yes"]'))+' / '+(await contrasto(q,'.cp-next'))); await type(q,'#cpQ','fotoc'); await w(200); await click(q,'[data-act="cp-pick"]'); await w(300); await q.evaluate(()=>document.activeElement.blur());
  await chkLay(q,'412×915 scuro, passo 1'); await shot(q,'scuro-412-passo1');
  await click(q,'[data-act="cp-next"]'); await w(300); await click(q,'[data-act="cp-ore"][data-v="1.5"]'); await click(q,'[data-act="cp-pers"][data-v="1"]'); await w(200);
  await chkLay(q,'412×915 scuro, passo 2'); await shot(q,'scuro-412-passo2');
  await click(q,'[data-act="cp-next"]'); await w(300); ok('412: passo 3 raggiunto', await step(q)===3); await firma(q); await chkLay(q,'412×915 scuro, passo 3'); await shot(q,'scuro-412-passo3');
- await click(q,'[data-act="cp-next"]'); await w(300); ok('412: passo 4 raggiunto', await step(q)===4); await chkLay(q,'412×915 scuro, passo 4'); await shot(q,'scuro-412-passo4');
+ await click(q,'[data-act="cp-next"]'); await w(300); ok('412: passo 4 raggiunto', await step(q)===4); ok('tema scuro: «Chiudi intervento» contrasto ≥ 4.5:1', await contrasto(q,'.cp-next.ok')>=4.5, await contrasto(q,'.cp-next.ok')); await chkLay(q,'412×915 scuro, passo 4'); await shot(q,'scuro-412-passo4');
  await q.setViewport({width:740,height:360,isMobile:true}); await w(400);
  await click(q,'[data-act="cp-goto"][data-s="3"]'); await w(300);
  ok('orizzontale 740×360: «Avanti» visibile e contenuto scorrevole', await q.evaluate(()=>{const b=document.querySelector('.cp-next').getBoundingClientRect(), c=document.querySelector('.cp-body'); return b.bottom<=innerHeight+0.5 && c.scrollHeight>c.clientHeight && document.documentElement.scrollWidth<=innerWidth;}));

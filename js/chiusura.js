@@ -218,7 +218,7 @@ function cpConfirm(){
   }
   cp.done = true; cpRender();
   setStato(id, dc ? 'da_completare' : 'fatto');   // stato + esitoIl + esitoDa, poi persist: un unico aggiornamento con agg
-  setTimeout(() => { if (!cp || !cp.done) return; wOpenId = null; cpEnd(); render(); toast(dc ? 'Segnato «Da completare»: l’ufficio lo riprogramma.' : 'Intervento chiuso.'); }, 1500);
+  setTimeout(() => { if (!cp || !cp.done) return; wOpenId = null; cpEnd(); render(); if (dc) toast('Segnato «Da completare»: l’ufficio lo riprogramma.'); }, 1500);   // «Fatto»: basta la schermata verde, niente toast doppione
 }
 /* tastiera aperta: la pagina si adatta allo spazio visibile, la barra di «Avanti» si nasconde */
 function cpKb(){

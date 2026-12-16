@@ -730,7 +730,7 @@ function wStatoHtml(j, st){
       <div class="qchips">${NF_QUICK.map(t => `<button type="button" class="qc sm" data-act="nf-chip" data-id="${id}" data-t="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>
       <div class="job-actions"><button class="btn danger" data-act="w-nf-ok" data-id="${id}">Conferma: non fatto</button><button class="btn" data-act="w-nf-cancel" data-id="${id}">Annulla</button></div>
       <small class="muted">Dopo la conferma non potrai più cambiarlo.</small></div>`;
-  return seg + `<div class="job-actions"><button class="btn primary" data-act="w-fatto" data-id="${id}">${ic('check', 16)}Fatto</button><button class="btn warn" data-act="w-dc" data-id="${id}">${ic('calendar', 16)}Da completare</button><button class="btn danger" data-act="w-nf-open" data-id="${id}">${ic('x', 16)}Non fatto</button></div>`;
+  return seg + `<div class="job-actions w-chiudi"><button class="btn w-fatto" data-act="w-fatto" data-id="${id}">${ic('check', 22)}Fatto</button><button class="btn warn" data-act="w-dc" data-id="${id}">${ic('calendar', 18)}Da completare</button><button class="btn danger" data-act="w-nf-open" data-id="${id}">${ic('x', 18)}Non fatto</button></div>`;
 }
 /* ---- ore di lavoro e persone: nel rapportino (chiusura "Fatto"). Salvate nel campo "causale", che per i lavori fatti non serve e che i lavoratori possono già scrivere ---- */
 const ORE_OPTS = Array.from({length: 16}, (_, i) => (i + 1) / 2), PERS_OPTS = [1, 2, 3, 4, 5, 6, 7, 8];
