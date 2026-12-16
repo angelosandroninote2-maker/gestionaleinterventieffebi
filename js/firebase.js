@@ -637,6 +637,7 @@ function firmaGet(jobId){
 }
 function openClose(id, mode){
   const j = jobs.find(x => x.id === id); if (!j) return;
+  if (role === 'lavoratore') { cpOpen(id, mode); return; }   // lavoratore: procedura a passi (js/chiusura.js)
   const dc = mode === 'dc';
   if (isClosed(stOf(j)) && role !== 'titolare') { toast('Intervento già chiuso: solo il titolare può modificarlo.'); return; }
   closeId = id; sigInk = false; closeMode = dc ? 'dc' : '';
@@ -1168,7 +1169,7 @@ function wSheetHtml(j){
     <div class="sheet-head"><div><p class="eyebrow">${esc(j.tipo || 'Intervento')}${j.durata ? ' · ' + esc(fmtDur(j.durata)) : ''}</p><h2>${esc(j.cliente)}</h2>${isUrg(j) ? `<div style="margin-top:6px">${tagsOf(j)}</div>` : ''}</div>
       <button class="icon-btn" data-act="w-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
     ${wStatoHtml(j, st)}
-    ${wMatHtml(j)}
+    ${wMatOpen(j) ? '' : wMatHtml(j)}
     ${j.via ? `<p class="line" style="margin:12px 0 0">${ic('pin', 16)}<span>${esc(j.via)}</span></p>` : ''}
     ${j.automazione ? `<p class="line" style="margin:6px 0 0"><b>Impianto:</b>&nbsp;${esc(j.automazione)}</p>` : ''}
     ${j.automazione2 ? `<p class="line" style="margin:6px 0 0"><b>Impianto 2:</b>&nbsp;${esc(j.automazione2)}</p>` : ''}
@@ -1239,6 +1240,7 @@ function renderWorkerApp(){
   const cz = {}; document.querySelectorAll('textarea[data-causale]').forEach(n => { cz[n.dataset.id] = n.value; });
   $('#app').innerHTML = viewOggi();
   wSheetRender();
+  cpSync();
   manRender();
   ripWRender();
   cenWRender();

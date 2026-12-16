@@ -123,9 +123,9 @@ const txt=(p,s)=>p.evaluate(s=>((document.querySelector(s)||{}).textContent||'')
  // 13) lavoratore: la fotocamera riconosce l'EAN importato, il magazzino resta invisibile
  const snap2=await docs(p);
  let pw=await open(b,{email:'w@esempio.it',ruolo:'lavoratore',workerId:'w1'},true,snap2);
- await click(pw,'[data-act="w-open"][data-id="j1"]'); await w(400); await click(pw,'[data-act="wm-open"][data-id="j1"]'); await w(800);
- await pw.evaluate(()=>{const e=document.querySelector('input[data-wmatq="j1"]'); e.focus(); e.value='3660849777777'; e.dispatchEvent(new Event('input',{bubbles:true}));}); await w(300);
- const v=await txt(pw,'[data-wmatres="j1"]');
+ await click(pw,'[data-act="w-open"][data-id="j1"]'); await w(400); await click(pw,'[data-act="w-fatto"][data-id="j1"]'); await w(400); await click(pw,'[data-act="cp-yes"]'); await w(800);
+ await pw.evaluate(()=>{const e=document.getElementById('cpQ'); e.focus(); e.value='3660849777777'; e.dispatchEvent(new Event('input',{bubbles:true}));}); await w(300);
+ const v=await txt(pw,'#cpRes'); await pw.evaluate(()=>cpEnd());
  ok('lavoratore: l’EAN importato trova l’articolo nel catalogo (senza prezzi)', /SONESSE 40 RTS/.test(v) && !/€/.test(v), v);
  await goView(pw,'magazzino'); await w(400);
  ok('lavoratore: niente magazzino', !await has(pw,'#scanIn'));
