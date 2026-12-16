@@ -140,6 +140,9 @@ const firma=p=>p.evaluate(()=>{const c=document.getElementById('sigPad'), r=c.ge
  ok('dopo ~1,5 s torna all’elenco', await p.evaluate(()=>{const o=document.getElementById('cpOverlay'); return (!o||o.hidden) && !wOpenId && !document.documentElement.classList.contains('cp-on');}));
  await click(p,'[data-act="w-open"][data-id="j1"]'); await w(400);
  ok('intervento chiuso: materiale in sola lettura nella scheda', await p.evaluate(()=>{const t=document.getElementById('wOverlay').textContent; return /Materiale usato/.test(t) && /FOTOCELLULA/.test(t) && !document.querySelector('[data-act="wm-q"],[data-act="wm-del"],[data-act="wm-open"]');}));
+ ok('scheda chiusa: «N pz» su una sola riga anche con il nome lungo', await p.evaluate(()=>[...document.querySelectorAll('#wOverlay .matrow>.matqv')].every(e=>{const r=document.createRange(); r.selectNodeContents(e); const ys=new Set([...r.getClientRects()].map(x=>Math.round(x.top))); return ys.size===1 && /^\d+ pz$/.test(e.textContent);}) && document.querySelectorAll('#wOverlay .matrow>.matqv').length===2));
+ ok('scheda chiusa: nessuno scorrimento orizzontale', await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await p.evaluate(()=>{const m=document.querySelector('#wOverlay .matbox'); if(m) m.scrollIntoView({block:'center'});}); await w(150);
  await shot(p,'6-scheda-dopo-chiusura');
  await click(p,'[data-act="w-close"]'); await w(200);
  // ================= 2) ✕ a metà: niente salvato =================

@@ -1,5 +1,5 @@
 /* Service worker: l'app si apre anche con poco campo. Non intercetta mai i dati (Firestore/Auth). */
-const VERSION = 'v53';
+const VERSION = 'v54';
 const SHELL = 'shell-' + VERSION, SDK = 'sdk-' + VERSION;
 const SHELL_FILES = ['./', 'index.html', 'css/base.css', 'css/grafica.css',
   'js/base.js', 'js/interventi.js', 'js/clienti-fatture.js', 'js/ordine-bft.js', 'js/magazzino.js', 'js/notifiche.js',
