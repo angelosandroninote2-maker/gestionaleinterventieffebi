@@ -981,8 +981,26 @@ async function doImport(){
   impPrev = null; toast(FONTI[f] + ' importato: ' + P.items.length + ' articoli.');
   setTimeout(() => { const n = autoAbbina(); if (n) toast(n + ' codici da abbinare riconosciuti dal listino.'); refreshMagazzino(); }, 300);
 }
-/* codici EAN da Excel/CSV (due colonne: codice articolo, EAN): salvati in listino/ean-N (ufficio) e catalogo/ean-N (lavoratori, senza prezzi) */
+/* codici EAN da Excel/CSV (due colonne: codice articolo, EAN): salvati in listino/ean-N (ufficio) e catalogo/ean-N (lavoratori, senza prezzi).
+   Dal v55 l'import INGLOBA: i codici già importati restano, quelli del file si aggiungono (stesso EAN = vince il file nuovo). */
 let eanPrev = null;
+/* coppie {e, c} già importate (dai documenti listino/ean-N già in memoria) */
+function eanEsistenti(){
+  const out = [], seen = {};
+  listinoDocs.filter(d => d.ean && !d.info && Array.isArray(d.coppie)).sort((a, b) => (Number(a.parte) || 0) - (Number(b.parte) || 0))
+    .forEach(d => d.coppie.forEach(x => { const e = normCode(x.e), c = normCode(x.c); if (e && c && !seen[e]) { seen[e] = 1; out.push({e, c}); } }));
+  return out;
+}
+/* unione: vecchi + nuovi; conta nuovi, aggiornati (EAN già presente con un altro codice) e uguali */
+function eanUnisci(vecchi, nuovi){
+  const idx = {}, items = vecchi.map(x => ({e: x.e, c: x.c})); items.forEach((x, i) => { idx[x.e] = i; });
+  let nNuovi = 0, nAgg = 0, nUguali = 0;
+  nuovi.forEach(x => { const i = idx[x.e];
+    if (i === undefined) { idx[x.e] = items.length; items.push({e: x.e, c: x.c}); nNuovi++; }
+    else if (items[i].c !== x.c) { items[i] = {e: x.e, c: x.c}; nAgg++; }
+    else nUguali++; });
+  return {items, nNuovi, nAgg, nUguali, nPrima: vecchi.length};
+}
 function parseEan(rows){
   let h = -1, ci = -1, ei = -1;
   for (let r = 0; r < Math.min(15, rows.length); r++) {
@@ -1015,20 +1033,25 @@ async function prepEan(file){
 }
 async function doImportEan(){
   const P = eanPrev; if (!P || P.err || role !== 'titolare') return;
-  const CH = 2000, parts = Math.ceil(P.items.length / CH), now = new Date().toISOString();
-  const oldL = listinoDocs.filter(d => d.ean && !d.info).map(d => Number(d.parte) || 0), info = listInfo('ean');
+  if (!lstLoaded) { toast('Attendi: sto ancora caricando i listini e i codici già importati.'); return; }
+  const info = listInfo('ean'), vecchi = eanEsistenti();
+  /* sicurezza: se risultano codici importati ma non sono in memoria, non riscrivere (si perderebbero) */
+  if (info && Number(info.n) > 0 && !vecchi.length) { toast('Non riesco a leggere i codici EAN già importati: import fermato per non perderli. Ricarica la pagina e riprova.'); return; }
+  const U = eanUnisci(vecchi, P.items), tutti = U.items;
+  const CH = 2000, parts = Math.ceil(tutti.length / CH), now = new Date().toISOString();
+  const oldL = listinoDocs.filter(d => d.ean && !d.info).map(d => Number(d.parte) || 0);
   const oldN = Math.max(0, Number(info && info.parti) || 0, ...oldL);
   try {
     for (const col of ['listino', 'catalogo']) {
-      for (let i = 0; i < parts; i++) await fb.setDoc(fb.doc(fb.db, col, 'ean-' + (i + 1)), {id: 'ean-' + (i + 1), fonte: 'ean', ean: true, parte: i + 1, coppie: P.items.slice(i * CH, (i + 1) * CH)});
+      for (let i = 0; i < parts; i++) await fb.setDoc(fb.doc(fb.db, col, 'ean-' + (i + 1)), {id: 'ean-' + (i + 1), fonte: 'ean', ean: true, parte: i + 1, coppie: tutti.slice(i * CH, (i + 1) * CH)});
       for (let i = parts + 1; i <= oldN; i++) await fb.deleteDoc(fb.doc(fb.db, col, 'ean-' + i));
     }
-    await fb.setDoc(fb.doc(fb.db, 'catalogo', 'info-ean'), {id: 'info-ean', fonte: 'ean', info: true, n: P.items.length, parti: parts, quando: now});
-    await fb.setDoc(fb.doc(fb.db, 'listino', 'info-ean'), {id: 'info-ean', fonte: 'ean', info: true, n: P.items.length, parti: parts, file: P.file, importato: now, chi: chiSono()});
+    await fb.setDoc(fb.doc(fb.db, 'catalogo', 'info-ean'), {id: 'info-ean', fonte: 'ean', info: true, n: tutti.length, parti: parts, quando: now});
+    await fb.setDoc(fb.doc(fb.db, 'listino', 'info-ean'), {id: 'info-ean', fonte: 'ean', info: true, n: tutti.length, parti: parts, file: P.file, importato: now, chi: chiSono()});
   } catch(e) { toast('Import non riuscito: ' + ((e && e.code) || 'errore') + '. Riprova.'); return; }
-  eanPrev = null; eanMap = {}; P.items.forEach(x => { eanMap[x.e] = x.c; });
+  eanPrev = null; eanMap = {}; tutti.forEach(x => { eanMap[x.e] = x.c; });
   const n = autoAbbina();
-  toast(P.items.length + ' codici EAN importati' + (n ? ': ' + plural(n, 'codice in sospeso abbinato', 'codici in sospeso abbinati') + ' da solo.' : '.'));
+  toast(`Codici EAN: ${U.nNuovi} aggiunti${U.nAgg ? `, ${U.nAgg} aggiornati` : ''}${U.nUguali ? `, ${U.nUguali} già presenti` : ''} · totale ${tutti.length}` + (n ? ': ' + plural(n, 'codice in sospeso abbinato', 'codici in sospeso abbinati') + ' da solo.' : '.'));
   refreshMagazzino();
 }
 function abbinaA(a, L, extra){   // collega un codice "da abbinare" a una voce di listino (o ai dati scritti a mano): i pezzi in sospeso diventano carico
@@ -1069,7 +1092,7 @@ function catInfoHtml(){
         <p>${P.items.length} codici · ${inL} trovati nei listini${P.items.length - inL ? ` · <span class="warnx">${P.items.length - inL} con codice articolo non nei listini</span>` : ''}${P.skip ? ` · ${P.skip} righe saltate (EAN non valido o ripetuto)` : ''}</p>
         <p class="muted">Colonne usate: codice articolo «${esc(P.cols.codice)}», EAN «${esc(P.cols.ean)}». I codici già abbinati a mano in magazzino restano come sono.</p>
         <div class="tbl-wrap"><table class="tbl"><tr><th>EAN</th><th>Codice articolo</th><th>Descrizione</th></tr>${P.items.slice(0, 5).map(x => `<tr><td>${esc(x.e)}</td><td>${esc(x.c)}</td><td>${esc((listMap[x.c] || {}).d || '—')}</td></tr>`).join('')}</table></div>
-        ${ie ? `<p class="muted">Sostituisce i ${ie.n} codici EAN importati prima.</p>` : ''}
+        ${(() => { const U = eanUnisci(eanEsistenti(), P.items); return `<p><b>${U.nNuovi} nuovi</b>${U.nAgg ? ` · <span class="warnx">${U.nAgg} aggiornati (EAN già presente con un altro codice articolo: vale quello del file)</span>` : ''}${U.nUguali ? ` · ${U.nUguali} già presenti` : ''} · totale dopo l'import: <b>${U.items.length}</b></p>${U.nPrima ? `<p class="muted">I ${U.nPrima} codici EAN importati prima restano: quelli del file si aggiungono.</p>` : ''}`; })()}
         <div class="form-actions"><button class="btn primary" data-act="ean-ok">${ic('check', 16)}Importa ${P.items.length} codici</button><button class="btn" data-act="ean-cancel">Annulla</button></div></div>`; }
   }
   if (impPrev) {
