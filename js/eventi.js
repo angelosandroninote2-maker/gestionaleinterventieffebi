@@ -315,7 +315,11 @@ document.addEventListener('click', e => {
     case 'job-prefat': { const j = jobs.find(x => x.id === id); if (j) setPrefat(id, !j.prefat); break; }
     case 'pf-unsend': { const r = rips.find(x => x.id === id); if (r) { if (!r.preFatturaId) { r.prefat = false; ripWrite(r); render(); toast('Tolta dalla Pre-fatturazione.'); } } else setPrefat(id, false); break; }
     case 'job-pdf': jobPdf(id); break;
-    case 'mag-flt': magFlt = t.dataset.f; mounted = null; render(); break;
+    case 'mag-flt': magFlt = t.dataset.f; magLim = MAG_PASSO; mounted = null; render(); break;
+    case 'mag-piu': magLim += MAG_PASSO; refreshMagazzino(); break;
+    case 'mag-tutti': magLim = 100000; refreshMagazzino(); break;
+    case 'mag-meno': magLim = MAG_PASSO; refreshMagazzino(); { const a = $('#artList'); if (a) a.scrollIntoView({block: 'start'}); } break;
+    case 'car-tutti': carTutti = !carTutti; { const cl = $('#carList'); if (cl) cl.innerHTML = carListHtml(); } break;
     case 'inv-start': inv = {start: new Date().toISOString(), counts: {}}; invSave(); mounted = null; render(); break;
     case 'inv-cancel': if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per annullare'; break; } inv = null; invSave(); mounted = null; render(); break;
     case 'inv-apply': if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per confermare'; break; } invApply(); break;
@@ -430,8 +434,8 @@ document.addEventListener('change', e => {
   if (t.dataset && t.dataset.stp) { stpSet(t); return; }
   if (t.dataset && t.dataset.flt) { flt[t.dataset.flt] = t.value; refreshArchivio(); return; }
   if (t.id === 'dateInput') setDate(t.value);
-  else if (t.id === 'magFlt') { magFlt = t.value; refreshMagazzino(); }
-  else if (t.id === 'magMarca') { magMarca = t.value; refreshMagazzino(); }
+  else if (t.id === 'magFlt') { magFlt = t.value; magLim = MAG_PASSO; refreshMagazzino(); }
+  else if (t.id === 'magMarca') { magMarca = t.value; magLim = MAG_PASSO; refreshMagazzino(); }
   else if (t.dataset && t.dataset.sco) scoSave(t);
   else if (t.id === 'motFlt') { motFlt = t.value; refreshMagazzino(); }
   else if (t.dataset && t.dataset.matqta) { const m = matOf(detailId).find(x => x.id === t.dataset.matqta); if (m) { matSetQta(m, t.value); renderDetail(); } }
@@ -493,7 +497,7 @@ document.addEventListener('input', e => {
   if (t.id === 'lstDelTxt' && lstDel) { lstDel.txt = t.value; const b = $('#lstDelOk'); if (b) b.disabled = !lstDelPronto(); return; }
   if (t.id === 'anaQ') { anaQ = t.value; anaLim = 50; anaOpen = null; refreshAnagrafica(); return; }
   if (t.id === 'anaCity') { anaCity = t.value; anaLim = 50; anaOpen = null; refreshAnagrafica(); return; }
-  if (t.id === 'magQ') { magQ = t.value; refreshMagazzino(); return; }
+  if (t.id === 'magQ') { magQ = t.value; magLim = MAG_PASSO; refreshMagazzino(); return; }
   if (t.id === 'motQ') { motQ = t.value; refreshMagazzino(); return; }
   if (t.dataset && t.dataset.wmatq) { const st = wmS[t.dataset.wmatq]; if (st) { st.q = t.value; const r = document.querySelector('[data-wmatres="' + t.dataset.wmatq + '"]'); if (r) r.innerHTML = wMatResHtml(t.dataset.wmatq); } return; }
   if (t.dataset && t.dataset.matq) { const st = wMat[t.dataset.matq]; if (st) { st.q = t.value; const r = document.querySelector('[data-matres="' + t.dataset.matq + '"]'); if (r) r.innerHTML = matResHtml(t.dataset.matq, matCerca(st.q, 8), st.q); } return; }

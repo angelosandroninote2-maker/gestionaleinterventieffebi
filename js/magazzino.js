@@ -155,11 +155,18 @@ function carFix(){   // righe in sospeso abbinate altrove (Inventario, import EA
     Object.assign(r, {aid: b.id, sosp: false, sh: r.qta || 1, nome: artNome(b), cod: b.codice || ''}); ch = true; });
   if (ch) carSave();
 }
+/* elenchi lunghi (dal v57): «Questo carico» mostra gli ultimi CAR_VIS articoli sparati, l'Inventario MAG_PASSO articoli per volta */
+const CAR_VIS = 10, MAG_PASSO = 30;
+let carTutti = false, magLim = MAG_PASSO;
+const carVecchio = () => !!(car && car.aperto && car.righe && car.righe.length && new Date(car.aperto) < new Date(new Date().setHours(0, 0, 0, 0)));
 function carListHtml(){
   if (!carLoaded && !carQ.length) return '<p class="muted">Carico il carico aperto…</p>';
   carFix();
-  const righe = carRighe(); if (!righe.length) return '<p class="muted" style="margin:10px 0 0">Ancora niente in questo carico: spara il primo codice.</p>';
-  return carTotHtml(carTot(righe)) + `<div class="carlist">${carGroups(righe).map(x => carRowHtml(x, true)).join('')}</div>`;
+  const righe = carRighe(); if (!righe.length) { carTutti = false; return '<p class="muted" style="margin:10px 0 0">Ancora niente in questo carico: spara il primo codice.</p>'; }
+  const gr = carGroups(righe), vis = carTutti ? gr : gr.slice(0, CAR_VIS);
+  const avviso = carVecchio() ? `<div class="notice" style="margin:10px 0 0"><span>Carico aperto ${esc(whenTxt(car.aperto))}: quando hai finito di caricare la merce premi «Chiudi carico».</span></div>` : '';
+  const piu = gr.length > CAR_VIS ? `<div class="morebar"><small class="muted">${carTutti ? `Tutti i ${gr.length} articoli` : `Ultimi ${CAR_VIS} di ${gr.length} articoli`}</small><button type="button" class="btn small" data-act="car-tutti">${carTutti ? 'Mostra solo gli ultimi ' + CAR_VIS : 'Mostra tutti (' + gr.length + ')'}</button></div>` : '';
+  return avviso + carTotHtml(carTot(righe)) + `<div class="carlist">${vis.map(x => carRowHtml(x, true)).join('')}</div>` + piu;
 }
 function carUndo(k){   // annulla l'ultimo sparo della riga
   const righe = car ? car.righe : []; let i = -1;
@@ -643,7 +650,8 @@ function refreshMagazzino(){
   if (al) {
     const q = norm(magQ.trim());
     const l = magFiltrati();   // i codici da abbinare non sono giacenze: hanno l'avviso sopra
-    al.innerHTML = l.length ? `<div class="artlist">${l.slice(0, 300).map(artRow).join('')}</div>${l.length > 300 ? `<p class="muted">Mostro i primi 300 di ${l.length}: affina la ricerca.</p>` : ''}`
+    const n = Math.min(l.length, magLim);
+    al.innerHTML = l.length ? `<div class="artlist">${l.slice(0, n).map(artRow).join('')}</div>${l.length > MAG_PASSO ? `<div class="morebar"><small class="muted">Mostrati ${n} di ${l.length}</small><span class="btnrow">${n < l.length ? `<button type="button" class="btn small" data-act="mag-piu">Mostra altri ${Math.min(MAG_PASSO, l.length - n)}</button><button type="button" class="btn small ghost" data-act="mag-tutti">Tutti</button>` : `<button type="button" class="btn small ghost" data-act="mag-meno">Mostra meno</button>`}</span></div>` : ''}`
       : `<p class="muted">${magFlt === 'basso' && !q && !magMarca ? 'Nessun articolo sotto scorta.' : l.length || articoli.some(a => !a.daAbbinare) ? 'Nessun articolo corrisponde.' : 'Ancora nessun articolo: inizia da Carico merci.'}</p>`;
   }
   renderArt();
