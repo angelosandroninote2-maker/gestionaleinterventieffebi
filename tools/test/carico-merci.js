@@ -112,10 +112,15 @@ const txt=(p,s)=>p.evaluate(s=>((document.querySelector(s)||{}).textContent||'')
  ok('carico a mano: +2 Deimos', artBy(await docs(p),'P111633').giacenza===g0+2);
  // 12) import EAN
  await click(p,'[data-act="mag-tab"][data-tab="inventario"]'); await w(500);
+ ok('Inventario: niente più riquadro dei listini in fondo', !await has(p,'#lstPanel') && !await has(p,'#app #eanFile'));
+ await click(p,'[data-act="lst-open"]'); await w(500);
+ ok('tasto blu «Listini Somfy / BFT» apre la finestra con gli import', await has(p,'#lstOv #catInfo') && await has(p,'#lstOv #eanFile') && await has(p,'#lstOv [data-act="lst-del"]'));
  await p.evaluate(()=>{const i=document.querySelector('#eanFile'), dt=new DataTransfer(); dt.items.add(new File(['Codice articolo;EAN\nP111633;8027908999990\n1240366;3660849777777\n'],'ean-bft.csv')); i.files=dt.files; i.dispatchEvent(new Event('change',{bubbles:true}));}); await w(700);
  ok('anteprima import EAN', /2 codici/.test(await txt(p,'#catInfo')));
  await click(p,'[data-act="ean-ok"]'); await w(800);
  d=await docs(p); ok('EAN salvati per l’ufficio (listino) e per i lavoratori (catalogo, senza prezzi)', (d['listino/ean-1']||{}).coppie && d['catalogo/ean-1'] && d['catalogo/info-ean'] && !JSON.stringify(d['catalogo/ean-1']).includes('"p"'));
+ await click(p,'[data-act="lst-close"]'); await w(300);
+ ok('✕ chiude la finestra dei listini', !await has(p,'#lstOv'));
  await click(p,'[data-act="mag-tab"][data-tab="carico"]'); await w(500);
  g0=artBy(await docs(p),'P111633').giacenza; await spara(p,'8027908999990',1); await w(500);
  ok('dopo l’import l’EAN è riconosciuto al primo sparo', artBy(await docs(p),'P111633').giacenza===g0+1 && !await has(p,'#flyQ'));
@@ -137,5 +142,18 @@ const txt=(p,s)=>p.evaluate(s=>((document.querySelector(s)||{}).textContent||'')
  await spara(pm,'1234567890128',1); await w(500);
  const fl=await pm.evaluate(()=>{const r=[...document.querySelectorAll('#flyBox .flyact .btn')].map(e=>e.getBoundingClientRect()); return {h:Math.min(...r.map(x=>x.height)), right:Math.max(...r.map(x=>x.right)), vw:innerWidth};});
  ok('telefono: tasti del riquadro grandi e dentro lo schermo', fl.h>=44 && fl.right<=fl.vw, JSON.stringify(fl));
+ // 15) «Elimina importati» (solo titolare): EAN via, listino e articoli intatti
+ await click(pm,'[data-act="lst-open"]'); await w(500); await click(pm,'[data-act="lst-del"]'); await w(300);
+ ok('Elimina: EAN già spuntati, tasto spento finché non si scrive ELIMINA', await pm.evaluate(()=>document.querySelector('[data-lstdel="ean"]').checked && document.querySelector('#lstDelOk').disabled));
+ await pm.evaluate(()=>{const e=document.querySelector('#lstDelTxt'); e.value='elimina'; e.dispatchEvent(new Event('input',{bubbles:true}));}); await w(200);
+ ok('Elimina: scritto ELIMINA il tasto si accende', await pm.evaluate(()=>!document.querySelector('#lstDelOk').disabled));
+ await click(pm,'[data-act="lst-del-ok"]'); await w(1000);
+ d=await docs(pm);
+ ok('Elimina: codici EAN cancellati da listino e catalogo', !d['listino/ean-1'] && !d['listino/info-ean'] && !d['catalogo/ean-1'] && !d['catalogo/info-ean'], Object.keys(d).filter(k=>/ean/.test(k)).join(','));
+ ok('Elimina: listino prodotti, catalogo e articoli intatti', d['listino/prodotti-1'] && d['listino/info-prodotti'] && d['catalogo/prodotti-1'] && artBy(d,'D111') && artBy(d,'D111').giacenza===snap2['articoli/a1'].giacenza);
+ ok('nessun errore JavaScript (telefono)', !pm.errs.length, pm.errs.join(' | '));
+ let pu=await open(b,{email:'u2@esempio.it',ruolo:'ufficio'},false,snap2);
+ await goView(pu,'magazzino'); await w(1000); await click(pu,'[data-act="lst-open"]'); await w(500);
+ ok('ufficio: vede la finestra dei listini ma senza import né Elimina', await has(pu,'#lstOv #catInfo') && !await has(pu,'#lstOv #eanFile') && !await has(pu,'#lstOv [data-act="lst-del"]'));
  await b.close(); console.log(fails?'FALLITI: '+fails:'TUTTI PASS'); process.exit(fails?1:0);
 })().catch(e=>{console.log('FAIL errore',e&&e.stack||e); process.exit(1);});
