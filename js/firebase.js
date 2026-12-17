@@ -261,7 +261,7 @@ function stopSubs(){
   archiveJobs = new Map(); archiveRanges = new Set(); archiveLoading = false; archiveLoadedCount = 0;
   materiali = []; matLoaded = artLoaded = lstLoaded = catLoaded = false; matBusy = {}; matW = {}; matD = {}; wMat = {}; catDocs = []; catArr = [];
   if (matUnsubW) { try { matUnsubW(); } catch(e){} } if (matUnsubD) { try { matUnsubD(); } catch(e){} } matUnsubW = matUnsubD = null; matKeyW = matKeyD = '';
-  articoli = []; codeMap = {}; car = null; carLoaded = false; carQ = []; carPrev = null; fly = null; sca = null; scaLoaded = false; scaPrev = null; scaConf = null; scaFly = null; eanMap = {}; eanPrev = null; listinoDocs = []; listMap = {}; listArr = []; impPrev = null; artId = null; if (artMovUnsub) { try { artMovUnsub(); } catch(e){} artMovUnsub = null; artMovKey = ''; }
+  articoli = []; codeMap = {}; car = null; carLoaded = false; carQ = []; carPrev = null; fly = null; sca = null; scaLoaded = false; scaPrev = null; scaConf = null; scaFly = null; eanMap = {}; eanPrev = null; lstOpen = false; lstDel = null; { const o = document.getElementById('lstOv'); if (o) o.remove(); } listinoDocs = []; listMap = {}; listArr = []; impPrev = null; artId = null; if (artMovUnsub) { try { artMovUnsub(); } catch(e){} artMovUnsub = null; artMovKey = ''; }
   workers = []; jobs = []; rips = []; cens = []; muls = []; rawJobs = []; fattMap = {}; tipi = []; clienti = []; clientiCompleti = null; anaPageClientes = []; anaPageCursor = null; anaPageLoading = false; anaPageHasMore = true; prefatture = []; azienda = {}; utenti = []; pendingUsersCount = 0; clientiLoaded = false; clientiLoading = false;
 }
 function fbSnapErr(err){

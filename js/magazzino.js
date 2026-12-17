@@ -527,7 +527,7 @@ function mountMagazzino(){
   if (magTab === 'scarico') scaSub(); else scaStop();   // il documento dello scarico aperto si ascolta solo dentro la scheda
   if (magTab === 'motori') ensureMotori();
   const tab = (t, icon, label, pill) => `<button role="tab" data-act="mag-tab" data-tab="${t}" aria-selected="${magTab === t}">${ic(icon, 16)}${label}${pill || ''}</button>`;
-  const head = `<div class="pagehead"><div><h2>Magazzino</h2><p class="sub">Somfy e BFT: entrate e uscite con la pistola e controllo della merce</p></div>${canWrite ? `<button class="btn primary" id="bftOpenBtn" data-act="bft-open" style="align-self:flex-start">${ic('cart', 17)}Ordine BFT</button>` : ''}</div>
+  const head = `<div class="pagehead"><div><h2>Magazzino</h2><p class="sub">Somfy e BFT: entrate e uscite con la pistola e controllo della merce</p></div>${canWrite ? `<span class="btnrow" style="align-self:flex-start"><button class="btn lst" id="lstOpenBtn" data-act="lst-open">${ic('filetext', 17)}Listini Somfy / BFT</button><button class="btn primary" id="bftOpenBtn" data-act="bft-open">${ic('cart', 17)}Ordine BFT</button></span>` : ''}</div>
     <div class="subnav" role="tablist" aria-label="Sezioni del magazzino">${tab('carico', 'scan', 'Carico merci')}${tab('scarico', 'boxout', 'Scarico merci')}${tab('inventario', 'box', 'Inventario', '<span class="pill" id="magCntA">0</span><span class="pill warn" id="magCntS"' + (daAbbinare().length ? '' : ' hidden') + ' title="Codici da abbinare">' + daAbbinare().length + '</span><span class="pill bad" id="magCntB"' + (sottoScortaList().length ? '' : ' hidden') + ' title="Articoli sotto scorta">' + sottoScortaList().length + '</span>')}${canWrite ? tab('motori', 'engine', 'Motori smontati', '<span class="pill" id="magCntM">' + motori.filter(mo => mo.stato !== 'usato').length + '</span>') : ''}</div>`;
   let body = '';
   if (magTab === 'motori') {
@@ -584,14 +584,9 @@ function mountMagazzino(){
         <label class="field" style="margin:0"><span>Marca</span><select id="magMarca">${opts([['', 'Tutte'], ['BFT', 'BFT'], ['Somfy', 'Somfy']], magMarca)}</select></label>
         <label class="field" style="margin:0"><span>Mostra</span><select id="magFlt">${opts([['', 'Tutti gli articoli'], ['zero', 'A zero o sotto zero'], ['basso', 'Sotto scorta']], magFlt)}</select></label></div>
       <div id="abbNote"></div>${inv ? '' : `<div id="flyBox">${flyHtml()}</div>`}
-      <div id="artList" style="margin-top:12px"></div></section>
-    <details class="panel smart-panel" id="lstPanel"><summary>${ic('filetext', 20)}Listini Somfy / BFT <span class="pill" id="magCntL">0</span></summary>
-      <div class="inner"><div class="split"><span class="muted">Prezzi e descrizioni degli articoli. Ogni anno reimporti i listini nuovi.</span>
-        ${role === 'titolare' ? `<span class="btnrow"><label class="btn">${ic('download', 16)}Importa Excel<input type="file" id="impFile" accept=".xlsx,.csv" hidden></label><label class="btn">${ic('scan', 16)}Importa codici EAN<input type="file" id="eanFile" accept=".xlsx,.csv" hidden></label></span>` : ''}</div>
-        <div id="catInfo" style="margin-top:10px">${catInfoHtml()}</div></div></details>`;
+      <div id="artList" style="margin-top:12px"></div></section>`;
   }
   $('#app').innerHTML = head + body;
-  if (impPrev || eanPrev) { const d = $('#lstPanel'); if (d) d.open = true; }
   if (magTab === 'carico') setTimeout(() => { const i = $('#flyQ') || $('#scanIn'); if (i) i.focus(); scanStateUpd(); carInfoUpd(); }, 0);
   if (magTab === 'scarico') setTimeout(() => { scaRefresh(); const i = $('#scaQ') || (sca && sca.motivo ? $('#scaIn') : null); if (i) i.focus(); scanStateUpd(); }, 0);
   if (magTab === 'inventario' && inv) setTimeout(() => { const i = $('#flyQ') || $('#invIn'); if (i) i.focus(); }, 0);
@@ -1029,7 +1024,7 @@ async function prepEan(file){
   try { const rows = /\.csv$/i.test(file.name) ? readCsv(await file.text()) : await readXlsx(file);
     eanPrev = Object.assign(parseEan(rows), {file: file.name}); }
   catch(e) { eanPrev = {err: (e && e.message) || 'File non leggibile'}; }
-  const d = $('#lstPanel'); if (d) d.open = true; refreshMagazzino();
+  refreshMagazzino();
 }
 async function doImportEan(){
   const P = eanPrev; if (!P || P.err || role !== 'titolare') return;
@@ -1080,6 +1075,69 @@ function catSearch(q, max){
   const words = q.split(/\s+/), out = [];
   for (const L of listArr) { const hay = norm(L.c + ' ' + L.d + ' ' + L.m); if (words.every(w => hay.includes(w))) { out.push(L); if (out.length >= max) break; } }
   return out;
+}
+/* ---------- Listini: finestra in alto (tasto blu «Listini Somfy / BFT», dal v56) ed «Elimina importati» ---------- */
+let lstOpen = false, lstDel = null;
+const LST_DEL_LAB = {ean: 'Codici EAN', ricambi: 'Listino ricambi', prodotti: 'Listino prodotti'};
+const LST_DEL_TXT = {ean: 'La pistola non riconosce più i codici importati da Excel. Quelli abbinati a mano agli articoli restano.',
+  ricambi: 'Spariscono descrizioni e prezzi di listino dei ricambi (anche in Ordine BFT e pre-fattura) finché non lo reimporti.',
+  prodotti: 'Spariscono descrizioni e prezzi di listino dei prodotti (anche in Ordine BFT e pre-fattura) finché non lo reimporti.'};
+function lstRender(){
+  let ov = $('#lstOv');
+  if (!lstOpen) { if (ov) ov.remove(); if (!bft.open) document.body.style.overflow = ''; return; }
+  if (!ov) { ov = document.createElement('div'); ov.id = 'lstOv'; ov.className = 'lst-ov'; document.body.appendChild(ov); }
+  const tit = role === 'titolare';
+  ov.innerHTML = `<div class="lst-win" role="dialog" aria-modal="true" aria-labelledby="lstTitle">
+    <header class="lst-hd"><h2 id="lstTitle">${ic('filetext', 19)}Listini Somfy / BFT</h2><button type="button" class="lst-x" data-act="lst-close" aria-label="Chiudi">${ic('x', 18)}</button></header>
+    <div class="lst-body"><p class="muted" style="margin:0 0 10px">Prezzi e descrizioni degli articoli e codici a barre. Ogni anno reimporti i listini nuovi.</p>
+      <div id="catInfo">${catInfoHtml()}</div>
+      ${tit ? `<div class="btnrow lst-acts"><label class="btn lst">${ic('scan', 16)}Importa codici EAN<input type="file" id="eanFile" accept=".xlsx,.csv" hidden></label>
+        <label class="btn">${ic('download', 16)}Importa listino (Excel)<input type="file" id="impFile" accept=".xlsx,.csv" hidden></label>
+        <button type="button" class="btn lst-delbtn" data-act="lst-del">${ic('trash', 16)}Elimina importati…</button></div>` : ''}
+      <div id="lstDelBox">${lstDelHtml()}</div></div></div>`;
+  document.body.style.overflow = 'hidden';
+}
+function lstOpenWin(){ if (!canWrite) return; ensureMagData(); lstOpen = true; lstRender(); const x = $('#lstOv .lst-x'); if (x) x.focus(); }
+function lstClose(){ lstOpen = false; lstDel = null; impPrev = null; eanPrev = null; lstRender(); const b = $('#lstOpenBtn'); if (b) b.focus(); }
+function lstDelHtml(){
+  const D = lstDel; if (!D) return '';
+  const keys = ['ean', 'ricambi', 'prodotti'], n = k => { const i = listInfo(k); return i ? Number(i.n) || 0 : 0; };
+  const righe = keys.map(k => { const i = listInfo(k);
+    return `<label class="lst-chk${i ? '' : ' lst-na'}"><input type="checkbox" data-lstdel="${k}"${D[k] ? ' checked' : ''}${i && !D.busy ? '' : ' disabled'}><span><strong>${LST_DEL_LAB[k]}</strong> · ${i ? (k === 'ean' ? plural(n(k), 'codice', 'codici') : plural(n(k), 'articolo', 'articoli')) : 'non importato'}<small>${LST_DEL_TXT[k]}</small></span></label>`; }).join('');
+  return `<div class="lst-delwrap" role="group" aria-labelledby="lstDelT"><h3 id="lstDelT">${ic('trash', 17)}Elimina dati importati</h3><p style="margin:0 0 8px">Scegli cosa cancellare.</p>${righe}
+    <p class="lst-safe">Non si toccano: articoli in magazzino, giacenze, movimenti, carichi e scarichi, interventi.</p>
+    <label class="field" style="margin:0"><span>Per confermare scrivi ELIMINA</span><input type="text" id="lstDelTxt" value="${esc(D.txt || '')}" autocomplete="off" autocapitalize="characters" spellcheck="false"${D.busy ? ' disabled' : ''}></label>
+    <div class="form-actions"><button type="button" class="btn" data-act="lst-del-x"${D.busy ? ' disabled' : ''}>Annulla</button><button type="button" class="btn lst-delok" id="lstDelOk" data-act="lst-del-ok"${lstDelPronto() ? '' : ' disabled'}>${ic('trash', 16)}${D.busy ? 'Elimino…' : 'Elimina'}</button></div></div>`;
+}
+const lstDelPronto = () => !!(lstDel && !lstDel.busy && ['ean', 'ricambi', 'prodotti'].some(k => lstDel[k]) && String(lstDel.txt || '').trim().toUpperCase() === 'ELIMINA');
+function lstDelRender(){ const b = $('#lstDelBox'); if (b) b.innerHTML = lstDelHtml(); }
+function lstDelStart(){ if (role !== 'titolare') return; lstDel = {ean: !!listInfo('ean'), ricambi: false, prodotti: false, txt: '', busy: false}; lstDelRender(); const b = $('#lstDelBox'), w = $('#lstOv .lst-body'); if (b && w) w.scrollTop = Math.max(0, b.offsetTop - w.offsetTop - 8); }
+async function lstDoDel(){
+  const D = lstDel; if (!lstDelPronto() || role !== 'titolare') return;
+  if (!usingDb || !fb) { toast('Serve la connessione all’archivio.'); return; }
+  const cosa = ['ean', 'ricambi', 'prodotti'].filter(k => D[k]);
+  D.busy = true; lstDelRender();
+  const del = (col, id) => fb.deleteDoc(fb.doc(fb.db, col, id));
+  try {
+    for (const f of cosa) {
+      if (f === 'ean') {
+        const info = listInfo('ean'), n = Math.max(0, Number(info && info.parti) || 0, ...listinoDocs.filter(d => d.ean && !d.info).map(d => Number(d.parte) || 0));
+        for (const col of ['listino', 'catalogo']) { for (let i = 1; i <= n; i++) await del(col, 'ean-' + i); await del(col, 'info-ean'); }
+        eanMap = {};
+      } else {
+        const docs = listinoDocs.filter(d => d.fonte === f && !d.ean), n = Math.max(0, ...docs.map(d => Number(d.parte) || 0));
+        for (const d of docs) await del('listino', d.id);
+        await del('listino', 'info-' + f);
+        const ci = catDocs.find(d => d.id === 'info-' + f), cn = Math.max(n, Number(ci && ci.parti) || 0);
+        for (let i = 1; i <= cn; i++) await del('catalogo', f + '-' + i);
+        await del('catalogo', 'info-' + f);
+        catDocs = catDocs.filter(d => d.fonte !== f);
+      }
+    }
+  } catch(e) { D.busy = false; lstDelRender(); toast('Eliminazione non riuscita: ' + ((e && e.code) || 'errore') + '. Riprova.'); return; }
+  lstDel = null; lstDelRender();
+  toast('Eliminati: ' + cosa.map(k => LST_DEL_LAB[k]).join(', ') + '.');
+  refreshMagazzino();
 }
 function catInfoHtml(){
   const line = f => { const i = listInfo(f); return `<div class="row"><div class="row-main"><strong>${FONTI[f]}</strong><small>${i ? `${i.n} articoli · ${esc(i.versione)} · importato ${esc(whenTxt(i.importato))}` : 'Non ancora importato'}</small></div></div>`; };

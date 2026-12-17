@@ -3,6 +3,7 @@
 /* ---------- eventi ---------- */
 document.addEventListener('click', e => {
   if (e.target.id === 'overlay') { detailId = null; renderDetail(); return; }
+  if (e.target.id === 'lstOv') { lstClose(); return; }
   const t = e.target.closest('[data-act]'); if (!t) return;
   const id = t.dataset.id;
   switch (t.dataset.act) {
@@ -277,6 +278,11 @@ document.addEventListener('click', e => {
     case 'abb-vecchi': if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per confermare'; break; } abbVecchiSposta(); break;
     case 'inv-abb': if (inv) { const c = t.dataset.code, p = codeMap[c] ? artById(codeMap[c]) : null; fly = {mode: 'inv', code: c, qta: inv.counts['c:' + c] || 1, aid: p && p.daAbbinare ? p.id : '', q: '', sel: 0}; flyRender(true); } break;
     case 'ean-ok': doImportEan(); break;
+    case 'lst-open': lstOpenWin(); break;
+    case 'lst-close': lstClose(); break;
+    case 'lst-del': lstDelStart(); break;
+    case 'lst-del-x': lstDel = null; lstDelRender(); break;
+    case 'lst-del-ok': lstDoDel(); break;
     case 'ean-cancel': eanPrev = null; refreshMagazzino(); break;
     case 'art-open': artId = id; abbQ = ''; { const ov = $('#artOverlay'); if (ov) ov.innerHTML = ''; } renderArt(); break;
     case 'art-close': artId = null; renderArt(); { const i = $('#scanIn'); if (i) i.focus(); } break;
@@ -439,6 +445,7 @@ document.addEventListener('change', e => {
   }
   else if (t.id === 'impFile') { const f = t.files && t.files[0]; t.value = ''; if (f) prepImport(f); }
   else if (t.id === 'eanFile') { const f = t.files && t.files[0]; t.value = ''; if (f) prepEan(f); }
+  else if (t.dataset && t.dataset.lstdel && lstDel) { lstDel[t.dataset.lstdel] = t.checked; lstDelRender(); }
   else if (t.id === 'scaRif' || t.id === 'scaNota') scaCampi();
   else if (t.id === 'carBolla') { const v = t.value.trim().slice(0, 120); if (car && v !== (car.bolla || '')) { car.bolla = v; carSave(); } }
   else if (t.id === 'wzWorker') { wzWorker = t.value; render(); }
@@ -483,6 +490,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset && t.dataset.flt) { flt[t.dataset.flt] = t.value; refreshArchivio(); return; }
   if (t.id === 'fCliente') { updateClienteLink(e.inputType === 'insertReplacementText'); return; }
+  if (t.id === 'lstDelTxt' && lstDel) { lstDel.txt = t.value; const b = $('#lstDelOk'); if (b) b.disabled = !lstDelPronto(); return; }
   if (t.id === 'anaQ') { anaQ = t.value; anaLim = 50; anaOpen = null; refreshAnagrafica(); return; }
   if (t.id === 'anaCity') { anaCity = t.value; anaLim = 50; anaOpen = null; refreshAnagrafica(); return; }
   if (t.id === 'magQ') { magQ = t.value; refreshMagazzino(); return; }
@@ -549,6 +557,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.sco) { e.preventDefault(); scoNext(e.target); return; }
   if (e.key === 'Escape' && stp) { stp = null; stpRender(); return; }
+  if (e.key === 'Escape' && lstOpen) { lstClose(); return; }
   if (e.key === 'Escape' && detailId) { detailId = null; renderDetail(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }
 });
