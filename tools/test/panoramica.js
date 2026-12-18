@@ -106,7 +106,16 @@ const fltOf=p=>p.evaluate(()=>JSON.stringify({view,flt}));
  const m=await open(b,t,base()); await m.setViewport({width:412,height:860}); await w(400);
  ok('telefono: colonne impilate', await m.evaluate(()=>{const c=[...document.querySelectorAll('.pcol')].map(e=>e.getBoundingClientRect()); return c.length===3&&c[1].top>c[0].bottom-1&&Math.abs(c[0].left-c[1].left)<2;}));
  ok('telefono: nessuno sbordo orizzontale', await m.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), await m.evaluate(()=>document.documentElement.scrollWidth));
- if(process.env.OUT) await m.screenshot({path:require('path').join(process.env.OUT,'pano-tel.png'),fullPage:true});
+ const hdr=()=>m.evaluate(()=>{const b=document.getElementById('nuovoBtn').getBoundingClientRect(), cs=getComputedStyle(document.getElementById('nuovoBtn')), h=document.querySelector('header.top h1'), b1=h.querySelector('.b1').getBoundingClientRect(), bar=document.querySelector('header.top .bar').getBoundingClientRect();
+   return {tondo:Math.abs(b.width-b.height)<1&&parseFloat(cs.borderTopLeftRadius)>=b.width/2-1, testo:getComputedStyle(document.querySelector('#nuovoBtn .nv-t')).display==='none', intero:h.scrollWidth<=h.clientWidth+1&&b1.right<=b.left, dentro:[...document.querySelectorAll('header.top .bar > *')].filter(e=>e.offsetParent).every(e=>e.getBoundingClientRect().right<=bar.right+1)};});
+ let hd=await hdr();
+ ok('telefono: «+ Nuovo» è un «+» rotondo senza testo', hd.tondo&&hd.testo, JSON.stringify(hd));
+ ok('telefono: nome EFFEBI intero e intestazione dentro lo schermo', hd.intero&&hd.dentro, JSON.stringify(hd));
+ if(process.env.OUT) await m.screenshot({path:require('path').join(process.env.OUT,'pano-tel.png')});
+ await m.setViewport({width:360,height:780}); await w(300); hd=await hdr();
+ ok('telefono stretto (360): EFFEBI intero, niente esce dallo schermo', hd.intero&&hd.dentro&&await m.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1), JSON.stringify(hd));
+ if(process.env.OUT) await m.screenshot({path:require('path').join(process.env.OUT,'pano-tel360.png')});
+ await m.setViewport({width:412,height:860}); await w(200);
  ok('nessun errore JavaScript (telefono)', !m.errs.length, JSON.stringify(m.errs));
  // ufficio e lavoratore
  const u=await open(b,{email:'u@esempio.it',ruolo:'ufficio'},base());

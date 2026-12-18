@@ -648,4 +648,19 @@ a.pc-via:hover span{text-decoration:underline;color:var(--ink)}
 .nuovo-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(20,20,30,.16);padding:6px;display:grid}
 .nuovo-menu button{border:0;background:transparent;text-align:left;padding:10px 12px;border-radius:8px;font-weight:500;cursor:pointer;color:var(--ink)}
 .nuovo-menu button:hover,.nuovo-menu button:focus-visible{background:var(--surface2)}
-@media (max-width:600px){.nuovo .nv-t,.nuovo .nv-c{display:none}.nuovo #nuovoBtn{min-width:40px;padding:0 10px}}
+/* telefono: «+ Nuovo» diventa un «+» rotondo, così il nome EFFEBI resta intero */
+@media (max-width:600px){
+  .nuovo .nv-t,.nuovo .nv-c{display:none}
+  .nuovo #nuovoBtn{width:38px;height:38px;min-width:0;min-height:0;padding:0;border-radius:50%;gap:0}
+  .nuovo #nuovoBtn b{font-size:22px;font-weight:600}
+  .shell h1{flex:1 0 auto;overflow:visible}
+  .shell h1 .b2{display:none}
+  .shell .bar{gap:8px}
+}
+@media (max-width:400px){
+  .shell .bar{gap:6px}
+  .shell .mark{width:30px;height:30px}
+  .shell h1{font-size:16px}
+  .nuovo #nuovoBtn,.shell header.top .icon-btn{width:34px;height:34px}
+  .shell #avatarBtn{width:34px;height:34px;font-size:12px}
+}
