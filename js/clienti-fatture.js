@@ -33,7 +33,9 @@ function manutStato(c){   // impianto con la manutenzione più vicina
   return {data: d, imp: l[0], scaduta: d < oggi, vicina: d >= oggi && d <= tra30};
 }
 const clienteById = id => clienti.find(c => c.id === id) || null;
-const clienteByName = name => { const k = norm(String(name || '').trim()); return k ? (clienti.find(c => norm(nomeCliente(c)) === k) || null) : null; };
+/* nome → cliente: senza maiuscole, accenti e spazi doppi («Mario  Rossi» = «mario rossi») */
+const nomeNorm = s => norm(String(s == null ? '' : s)).replace(/\s+/g, ' ').trim();
+const clienteByName = name => { const k = nomeNorm(name); return k ? (clienti.find(c => nomeNorm(nomeCliente(c)) === k) || null) : null; };
 function indirizzoCliente(c){
   const loc = [c.cap, c.citta].filter(Boolean).join(' ') + (c.prov ? ' (' + c.prov + ')' : '');
   return [c.via, loc].filter(x => x && String(x).trim()).join(', ');
@@ -69,9 +71,10 @@ function clienteWarnings(o){
   return w;
 }
 function linkJobsByName(c){
-  const k = norm(nomeCliente(c));
+  const k = nomeNorm(nomeCliente(c));
   let n = 0;
-  jobs.forEach(j => { if (!j.clienteId && norm(j.cliente) === k) { j.clienteId = c.id; persist('interventi', j); n++; } });
+  if (!k) return 0;
+  jobs.forEach(j => { if (!j.clienteId && nomeNorm(j.cliente) === k) { j.clienteId = c.id; persist('interventi', j); n++; } });
   return n;
 }
 function clientiOptions(){
@@ -313,7 +316,10 @@ function buildPrefatturaPdf(pf, az){
   return doc.build('Pre-fattura ' + pf.numero);
 }
 
-function buildJobPdf(j, mats, az, firma){
+/* quantità del materiale nel rapporto: «2 pz», «1 bustina (25 pz)» */
+const matQtaTxt = m => { const q = Number(m.qta) || 0, k = m.motoreId ? 1 : ppcCod(m.codice); return k > 1 && q && q % k === 0 ? buTxt(q / k) + ' (' + q + ' pz)' : q + ' pz'; };
+/* rapporto di intervento. Dal v58 SENZA prezzi (né unitari, né totali): prezzi solo se prezzi = true («Includi prezzi», titolare/ufficio) */
+function buildJobPdf(j, mats, az, firma, prezzi){
   az = az || {};
   const L = 48, R = PDF_W - 48, W = R - L, GREY = [0.42, 0.42, 0.45], DARK = [0.08, 0.08, 0.09], LIGHT = [0.96, 0.96, 0.97], RED = [0.85, 0.05, 0.08];
   const doc = pdfBuilder(); doc.page();
@@ -364,11 +370,25 @@ function buildJobPdf(j, mats, az, firma){
     doc.text(L, y + 13, k, 9, {bold: true, color: GREY}); lines.forEach((t, i) => doc.text(L + 140, y + 13 + i * 13, t, 10)); y += lines.length * 13 + 8;
     doc.line(L, y, R, y, 0.3, [0.9, 0.9, 0.92]); });
   y += 18;
-  /* materiale e manodopera con i prezzi (il PDF lo generano solo titolare e ufficio) */
-  { const mo = manodOf(j), voci = [];
+  /* senza prezzi: solo il materiale (descrizione, codice, quantità); ore e persone sono già nei dati del lavoro */
+  if (!prezzi) { const ml = (mats || []).filter(m => !m.annullato);
+    if (ml.length) {
+      const cC = R - 150, cQ = R;
+      need(48); doc.text(L, y, 'MATERIALE USATO', 8, {bold: true, color: GREY}); y += 8;
+      doc.rect(L, y, W, 18, LIGHT); doc.text(L + 6, y + 12.5, 'Descrizione', 8.5, {bold: true, color: GREY});
+      doc.text(cC, y + 12.5, 'Codice', 8.5, {bold: true, color: GREY}); doc.text(cQ - 6, y + 12.5, 'Quantità', 8.5, {bold: true, color: GREY, align: 'right'}); y += 18;
+      ml.forEach(m => { const d = (m.descrizione || m.codice || '') + (m.seriale && !m.motoreId ? ' – S/N ' + m.seriale : '') + (m.motoreId ? ' (motore smontato riutilizzato)' : ''), lines = pdfWrap(String(d), cC - L - 16, 9.5, false); need(lines.length * 12 + 8);
+        lines.forEach((t, i) => doc.text(L + 6, y + 13 + i * 12, t, 9.5));
+        doc.text(cC, y + 13, m.motoreId ? '' : String(m.codice || ''), 9.5); doc.text(cQ - 6, y + 13, matQtaTxt(m), 9.5, {align: 'right', bold: true});
+        y += lines.length * 12 + 6; doc.line(L, y, R, y, 0.3, [0.9, 0.9, 0.92]); });
+      y += 8;
+    }
+  }
+  /* materiale e manodopera con i prezzi: solo con «Includi prezzi» (titolare e ufficio) */
+  else { const mo = manodOf(j), voci = [];
     if (mo) mo.giorni.forEach(g => voci.push({d: 'Manodopera' + (mo.giorni.length > 1 ? ' del ' + (g.data ? dmy(g.data) : '—') : '') + ': ' + fmtOre(g.ore) + (g.pers > 1 ? ' × ' + g.pers + ' persone' : '') + ' (ore)', q: g.oreTot, p: mo.costo, i: g.importo}));
     else if (st === 'fatto' && importoOf(j) > 0) voci.push({d: tipoText(j) || j.tipo || 'Intervento', q: 1, p: importoOf(j), i: importoOf(j)});
-    (mats || []).filter(m => !m.annullato).forEach(m => { const pr = matPrezzo(m), q = Number(m.qta) || 0; voci.push({d: (m.descrizione || m.codice) + (m.codice && !m.motoreId ? ' – cod. ' + m.codice : '') + (m.seriale && !m.motoreId ? ' – S/N ' + m.seriale : ''), q, p: pr, i: pr === null ? null : round2(pr * q)}); });
+    (mats || []).filter(m => !m.annullato).forEach(m => { const pr = matPrezzo(m), q = Number(m.qta) || 0, qt = matQtaTxt(m); voci.push({d: (m.descrizione || m.codice) + (m.codice && !m.motoreId ? ' – cod. ' + m.codice : '') + (m.seriale && !m.motoreId ? ' – S/N ' + m.seriale : '') + (/bustin/.test(qt) ? ' – ' + qt + ', prezzo al pezzo' : ''), q, p: pr, i: pr === null ? null : round2(pr * q)}); });
     if (voci.length) {
       const cQ = R - 170, cP = R - 90, cI = R;
       need(48); doc.text(L, y, 'MATERIALE E MANODOPERA', 8, {bold: true, color: GREY}); y += 8;
@@ -396,17 +416,20 @@ function buildJobPdf(j, mats, az, firma){
     doc.text(L, PDF_H - 38, 'Rapporto di intervento – documento non fiscale.', 7.5, {color: GREY}); doc.text(R, PDF_H - 38, 'Pagina ' + i + ' di ' + total, 7.5, {align: 'right', color: GREY}); }
   return doc.build('Rapporto di intervento ' + (j.cliente || ''));
 }
+let pdfPrezzi = false;   // «Includi prezzi» nel rapporto: spenta di default, solo titolare/ufficio, non ricordata
 async function jobPdf(id){
   const j = jobs.find(x => x.id === id); if (!j) return;
+  const conPrezzi = canWrite && pdfPrezzi;
   if (j.clienteId && !clienteById(j.clienteId) && usingDb && fb && canWrite) { try { const cd = await fb.getDoc(fb.doc(fb.db, 'clienti', j.clienteId)); if (cd.exists() && !clienteById(j.clienteId)) clienti.push(cd.data()); } catch(e){} }
   let mats = [];
   if (usingDb && fb && canWrite) { try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'materiali'), fb.where('jobId', '==', id))); mats = sn.docs.map(d => d.data()).filter(m => !m.annullato); } catch(e) { mats = matOf(id).filter(m => !m.annullato); } }
   const fd = j.firmaIl ? await firmaGet(id) : null;
   let firma = null;
   if (fd && fd.data) { try { firma = {bin: atob(String(fd.data).split(',')[1] || ''), pw: fd.w || 600, ph: fd.h || 200, nome: fd.nome, ruolo: fd.ruolo, quando: fd.quando}; } catch(e){} }
-  const bytes = buildJobPdf(j, mats, azienda, firma);
+  const bytes = buildJobPdf(j, mats, azienda, firma, conPrezzi);
   await saveFile('Intervento_' + j.data + '_' + slug(j.cliente || 'cliente') + '.pdf', bytes, 'application/pdf');
-  toast('PDF del lavoro generato.');
+  if (pdfPrezzi) { pdfPrezzi = false; document.querySelectorAll('input[data-act="pdf-prezzi"]').forEach(x => { x.checked = false; }); }   // torna spenta
+  toast(conPrezzi ? 'Rapporto generato CON i prezzi (solo per uso interno).' : 'Rapporto di intervento generato (senza prezzi).');
 }
 
 
@@ -507,6 +530,12 @@ function clienteFromForm(f){
     via: g('via'), cap: g('cap').replace(/\D/g, '').slice(0, 5), citta: g('citta'), prov: g('prov').toUpperCase().slice(0, 2), note: g('note')
   };
 }
+/* solo i campi che il modulo mostra davvero (gli altri restano quelli della scheda) */
+function formCampi(f){
+  const o = clienteFromForm(f);
+  Object.keys(o).forEach(k => { if (!['id', 'tipo', 'impianti', 'telefono', 'email'].includes(k) && !(f.elements && f.elements[k])) delete o[k]; });
+  return o;
+}
 function cliWarnLive(f){
   const el = $('#cliWarn'); if (!el) return;
   const w = clienteWarnings(clienteFromForm(f));
@@ -515,16 +544,19 @@ function cliWarnLive(f){
 function mountAnagrafica(){
   const edit = editingClienteId ? clienteById(editingClienteId) : null;
   if (editingClienteId && !edit) editingClienteId = null;
-  const tipo = edit ? edit.tipo : (anaTab === 'tutti' ? anaNewTipo : anaTab);
-  const form = canWrite && cliFormOpen ? `<section class="panel" id="cliFormPanel">${clienteFormHtml(edit || cliPrefill, tipo, !!edit)}</section>` : '';
+  const draft = edit && cliTipoDraft && cliTipoDraft.id === edit.id ? cliTipoDraft : null;   // tipo cambiato nella modifica (dati già scritti tenuti)
+  const tipo = draft ? draft.tipo : edit ? anaTipo(edit) : (anaTab === 'tutti' ? anaNewTipo : anaTab);
+  const cambioTipo = edit ? `<div class="ana-tipo" role="group" aria-label="Tipo di cliente"><span>Tipo:</span>${[['privato', 'Privato'], ['azienda', 'Azienda'], ['condominio', 'Condominio']].map(([k, l]) => `<button type="button" class="qc" data-act="ana-tipo" data-tipo="${k}" aria-pressed="${tipo === k}">${l}</button>`).join('')}<small class="muted">Cambiando tipo i dati già scritti restano.</small></div>` : '';
+  const form = canWrite && cliFormOpen ? `<section class="panel" id="cliFormPanel">${cambioTipo}${clienteFormHtml(draft ? draft.data : edit || cliPrefill, tipo, !!edit)}</section>` : '';
   const chip = (t, label, id) => `<button role="tab" data-act="ana-tab" data-tab="${t}" aria-selected="${anaTab === t}">${label} <b id="${id}"></b></button>`;
   const nuovo = !canWrite ? '' : anaTab === 'tutti'
     ? `<details class="ana-new"><summary class="btn primary">${ic('plus', 18)}Nuovo cliente</summary><div class="ana-dd">
         <button data-act="ana-new" data-tipo="privato">${ic('user', 16)}Privato</button><button data-act="ana-new" data-tipo="azienda">${ic('building', 16)}Azienda</button><button data-act="ana-new" data-tipo="condominio">${ic('condo', 16)}Condominio</button></div></details>`
     : `<button class="btn primary" data-act="ana-new" data-tipo="${anaTab}">${ic('plus', 18)}${anaTab === 'azienda' ? 'Nuova azienda' : anaTab === 'condominio' ? 'Nuovo condominio' : 'Nuovo cliente privato'}</button>`;
-  $('#app').innerHTML = `<div class="pagehead"><div><h2>Anagrafica clienti</h2><p class="sub">Privati, aziende e condomini, da usare nei lavori e nelle pre-fatture</p></div>${nuovo}</div>
+  $('#app').innerHTML = `<div class="pagehead"><div><h2>Anagrafica clienti</h2><p class="sub">Privati, aziende e condomini, da usare nei lavori e nelle pre-fatture</p></div><span class="btnrow" style="align-self:flex-start">${canWrite && usingDb ? `<button class="btn" data-act="ana-agg" title="Scarica solo i clienti cambiati da altri dispositivi">${ic('download', 17)}Aggiorna</button>` : ''}<span id="anaDopBtn"></span>${nuovo}</span></div>
     ${form}
-    <label class="ana-search">${ic('search', 18)}<input type="search" id="anaQ" value="${esc(anaQ)}" placeholder="Cerca nei clienti caricati…" aria-label="Cerca cliente" autocomplete="off"></label>
+    ${canWrite && anaDoppiOpen ? `<section class="panel" id="anaDoppi">${cliDoppiHtml()}</section>` : ''}
+    <label class="ana-search">${ic('search', 18)}<input type="search" id="anaQ" value="${esc(anaQ)}" placeholder="Cerca: nome, ragione sociale, P.IVA / C.F., città, telefono" aria-label="Cerca cliente" autocomplete="off"></label>
     <div class="ana-chips" role="tablist" aria-label="Tipo di cliente">${chip('tutti', 'Tutti', 'anaCntT')}${chip('privato', 'Privati', 'anaCntP')}${chip('azienda', 'Aziende', 'anaCntA')}${chip('condominio', 'Condomini', 'anaCntC')}
       <select id="anaCity" class="ana-city" aria-label="Filtra per città"></select></div>
     <div id="anaList"></div>`;
@@ -578,59 +610,137 @@ function anaRow(c){
     ${n1 ? `<a class="ana-call" href="tel:${esc(digits(n1))}" aria-label="Chiama ${esc(nomeCliente(c))}">${ic('phone', 17)}</a>` : '<span class="ana-call off" aria-hidden="true"></span>'}</div>
     ${open ? `<div class="ana-det">${cliCard(c)}</div>` : ''}</div>`;
 }
+/* Anagrafica veloce (dal v58): i clienti sono già tutti in memoria (copia locale, letti da Firebase una volta per sessione e poi solo
+   i cambiati); ricerca e filtri lavorano su TUTTI, l'elenco ne disegna ANA_PASSO per volta («Mostra altri 30» / «Tutti»). */
+const ANA_PASSO = 30;
+const anaNorm = s => norm(String(s == null ? '' : s)).replace(/\s+/g, ' ').trim();   // senza maiuscole, accenti e spazi doppi
+const anaHay = new WeakMap();   // testo di ricerca già pronto per ogni cliente (si ricalcola quando il cliente cambia oggetto)
+const anaTesto = c => { let h = anaHay.get(c); if (h === undefined) {
+  const tel = [c.telefono, c.ammTel, c.ammCell, c.refTel].filter(Boolean).join(' ');
+  h = anaNorm([nomeCliente(c), c.ragione, c.nome, c.cognome, c.piva, c.cf, c.citta, c.via, c.email, c.ammNome, c.refNome, c.referente, tel].filter(Boolean).join(' ')) + ' ' + tel.replace(/\D/g, ' ').replace(/\s+/g, '') + ' ' + tel.replace(/\D+/g, ' ');
+  anaHay.set(c, h); } return h; };
+const anaColl = new Intl.Collator('it', {sensitivity: 'base'});
+function anaMatch(c, q){
+  if (!q) return true; const h = anaTesto(c);
+  return q.split(' ').every(w => h.includes(w) || (/^\d[\d ]*$/.test(w) && h.includes(w.replace(/\D/g, ''))));
+}
+function anaLista(){
+  const q = anaNorm(anaQ);
+  return clienti.filter(c => (anaTab === 'tutti' || anaTipo(c) === anaTab) && (!anaCity || (c.citta || '').trim() === anaCity) && anaMatch(c, q))
+    .sort((x, y) => anaColl.compare(nomeCliente(x), nomeCliente(y)));
+}
 function refreshAnagrafica(){
-  const source = usingDb ? anaPageClientes : clienti;
-  const cnt = {tutti: source.length, privato: 0, azienda: 0, condominio: 0};
-  source.forEach(c => { cnt[anaTipo(c)]++; });
+  const loading = usingDb && !clientiLoaded;
+  const cnt = {tutti: clienti.length, privato: 0, azienda: 0, condominio: 0};
+  clienti.forEach(c => { cnt[anaTipo(c)]++; });
   const f = n => n.toLocaleString('it-IT');
-  [['anaCntT', 'tutti'], ['anaCntP', 'privato'], ['anaCntA', 'azienda'], ['anaCntC', 'condominio']].forEach(([id, k]) => { const e = $('#' + id); if (e) e.textContent = f(cnt[k]); });
-  const base = source.filter(c => anaTab === 'tutti' || anaTipo(c) === anaTab);
+  [['anaCntT', 'tutti'], ['anaCntP', 'privato'], ['anaCntA', 'azienda'], ['anaCntC', 'condominio']].forEach(([id, k]) => { const e = $('#' + id); if (e) e.textContent = loading ? '…' : f(cnt[k]); });
   const sel = $('#anaCity');
   if (sel) {
-    const m = {}; base.forEach(c => { const k = (c.citta || '').trim(); if (k) m[k] = (m[k] || 0) + 1; });
+    const m = {}; clienti.forEach(c => { if (anaTab !== 'tutti' && anaTipo(c) !== anaTab) return; const k = (c.citta || '').trim(); if (k) m[k] = (m[k] || 0) + 1; });
     const cities = Object.keys(m).sort((a, b) => m[b] - m[a] || a.localeCompare(b)).slice(0, 60);
     if (anaCity && !m[anaCity]) anaCity = '';
     sel.innerHTML = `<option value="">Città: tutte</option>` + cities.map(k => `<option value="${esc(k)}"${k === anaCity ? ' selected' : ''}>${esc(k)} (${m[k]})</option>`).join('');
   }
-  const q = norm(anaQ.trim());
-  const list = base.filter(c => (!anaCity || (c.citta || '').trim() === anaCity) &&
-    (!q || norm([nomeCliente(c), c.piva, c.cf, c.telefono, c.email, c.citta, c.via, c.ammNome, c.refNome, c.referente].join(' ')).includes(q)))
-    .sort((x, y) => nomeCliente(x).localeCompare(nomeCliente(y)));
+  { const b = $('#anaDopBtn'); if (b) { const nd = canWrite && !loading ? cliDoppi().length : 0; b.innerHTML = nd ? `<button class="btn" data-act="ana-doppi">${ic('alert', 17)}Possibili doppioni (${nd})</button>` : ''; } }
+  { const d = $('#anaDoppi'); if (d) d.innerHTML = cliDoppiHtml(); }
   const el = $('#anaList'); if (!el) return;
+  if (loading) { el.innerHTML = `<div class="empty"><h3>Caricamento clienti…</h3><p>La prima volta della settimana scarico l’anagrafica completa, poi solo i clienti cambiati.</p></div>`; return; }
+  const list = anaLista(), n = Math.min(list.length, anaLim);
+  const filtri = anaQ.trim() || anaCity || anaTab !== 'tutti';
   el.innerHTML = list.length
-    ? `<div class="ana-list">${list.map(anaRow).join('')}</div>
-       <div class="ana-more">${anaPageLoading ? 'Caricamento…' : anaPageError ? esc(anaPageError) : `${f(anaPageClientes.length)} clienti caricati${anaPageHasMore ? ` <button class="btn small" data-act="ana-more">Carica altri 50</button>` : ' · Fine elenco'}`}</div>`
-    : `<div class="empty"><h3>${anaPageLoading ? 'Caricamento clienti…' : source.length && (q || anaCity) ? 'Nessun risultato nella pagina caricata' : (anaTab === 'azienda' ? 'Nessuna azienda nella pagina caricata' : anaTab === 'condominio' ? 'Nessun condominio nella pagina caricata' : anaTab === 'privato' ? 'Nessun cliente privato nella pagina caricata' : 'Nessun cliente nella pagina caricata')}</h3>
-        <p>${anaPageHasMore && (q || anaCity) ? 'La ricerca e i filtri si applicano ai clienti caricati. Carica altre pagine per ampliare i risultati.' : canWrite ? 'Usa il pulsante in alto per aggiungerne uno.' : 'Non ci sono clienti in questa pagina.'}</p>${anaPageHasMore ? `<button class="btn small" data-act="ana-more">Carica altri 50</button>` : ''}</div>`;
+    ? `<div class="ana-list">${list.slice(0, n).map(anaRow).join('')}</div>
+       <div class="morebar ana-more"><small class="muted">Mostrati ${f(n)} di ${f(list.length)}${filtri ? ' trovati' : ' clienti'}</small>${list.length > ANA_PASSO ? `<span class="btnrow">${n < list.length ? `<button type="button" class="btn small" data-act="ana-piu">Mostra altri ${Math.min(ANA_PASSO, list.length - n)}</button><button type="button" class="btn small ghost" data-act="ana-tutti">Tutti</button>` : `<button type="button" class="btn small ghost" data-act="ana-meno">Mostra meno</button>`}</span>` : ''}</div>`
+    : `<div class="empty"><h3>${filtri ? 'Nessun cliente trovato' : 'Nessun cliente in anagrafica'}</h3><p>${filtri ? 'Prova con meno parole o togli i filtri.' : canWrite ? 'Usa il pulsante in alto per aggiungerne uno.' : ''}</p></div>`;
+}
+/* ricerca con attesa di ~250 ms (si scrive senza ridisegnare a ogni lettera) */
+let anaQT = 0;
+function anaCerca(v){ anaQ = v; clearTimeout(anaQT); anaQT = setTimeout(() => { anaLim = ANA_PASSO; anaOpen = null; refreshAnagrafica(); }, 250); }
+/* «Aggiorna»: scarica solo i clienti cambiati da altri dispositivi (copia locale) */
+function anaAggiorna(){ if (!usingDb || clientiLoading) return; clientiLoaded = false; ensureClientiLoaded(); refreshAnagrafica(); toast('Aggiorno l’anagrafica: scarico solo i clienti cambiati.'); }
+
+/* ---------- Possibili doppioni (titolare/ufficio): stessa P.IVA, stesso codice fiscale o stesso nome e indirizzo. «Unisci» tiene
+   una scheda, ci copia i dati mancanti delle altre, sposta su di lei gli interventi collegati (anche quelli vecchi) e cancella le altre ---------- */
+let anaDoppiOpen = false, anaUnisci = null;   // anaUnisci = {k, keep, armed}
+function cliDoppi(){
+  const grp = {}, put = (k, why, c) => { if (!k) return; (grp[k] = grp[k] || {k, why, l: []}).l.push(c); };
+  clienti.forEach(c => {
+    const pi = String(c.piva || '').replace(/\D/g, ''), cf = String(c.cf || '').trim().toUpperCase();
+    if (pi.length === 11 && !/^0+$/.test(pi)) put('p' + pi, 'stessa P.IVA ' + pi, c);
+    if (cf.length === 16 || (cf.length === 11 && cf !== pi)) put('c' + cf, 'stesso codice fiscale ' + cf, c);
+    const n = anaNorm(nomeCliente(c)), v = anaNorm(c.via);
+    if (n && v) put('n' + n + '|' + v, 'stesso nome e indirizzo', c);
+  });
+  const seen = new Set();
+  return Object.values(grp).filter(g => g.l.length > 1).filter(g => { const k = g.l.map(c => c.id).sort().join(','); if (seen.has(k)) return false; seen.add(k); g.k = k; return true; });
+}
+const cliPeso = c => Object.keys(c).filter(k => c[k] !== '' && c[k] !== null && c[k] !== undefined && !(Array.isArray(c[k]) && !c[k].length)).length + jobs.filter(j => j.clienteId === c.id).length * 3;
+function cliDoppiHtml(){
+  const gs = cliDoppi();
+  if (!gs.length) return `<div class="split"><h3 class="panel-title" style="margin:0">Possibili doppioni</h3><button class="btn small ghost" data-act="ana-doppi">Chiudi</button></div><p class="muted">Nessun doppione trovato.</p>`;
+  return `<div class="split"><h3 class="panel-title" style="margin:0">Possibili doppioni (${gs.length})</h3><button class="btn small ghost" data-act="ana-doppi">Chiudi</button></div>
+    <p class="muted" style="margin:6px 0 10px">Scegli la scheda da tenere e premi «Unisci»: i dati che mancano li prendo dalle altre, gli interventi collegati passano alla scheda tenuta (anche quelli vecchi), le altre schede si cancellano. Le pre-fatture già fatte non cambiano. Se non sono lo stesso cliente lascia stare.</p>`
+    + gs.map(g => { const keep = anaUnisci && anaUnisci.k === g.k ? anaUnisci.keep : g.l.slice().sort((a, b) => cliPeso(b) - cliPeso(a))[0].id, armed = anaUnisci && anaUnisci.k === g.k && anaUnisci.armed;
+      return `<div class="dop-g"><b>${esc(g.why)}</b>${g.l.map(c => { const nj = jobs.filter(j => j.clienteId === c.id).length;
+        return `<label class="dop-c${c.id === keep ? ' keep' : ''}"><input type="radio" name="dop-${esc(g.k)}" data-act="dop-keep" data-k="${esc(g.k)}" data-id="${esc(c.id)}"${c.id === keep ? ' checked' : ''}><span><strong>${esc(nomeCliente(c) || '(senza nome)')}</strong> <small class="muted">${esc(tipoLabel(c))}</small><small>${esc([indirizzoCliente(c), c.piva ? 'P.IVA ' + c.piva : '', c.cf ? 'C.F. ' + c.cf : '', c.telefono].filter(Boolean).join(' · '))}</small><small>${plural(nj, 'intervento recente', 'interventi recenti')}${c.id === keep ? ' · <b>da tenere</b>' : ''}</small></span></label>`; }).join('')}
+        <div class="form-actions"><button class="btn ${armed ? 'danger' : 'primary'}" data-act="dop-unisci" data-k="${esc(g.k)}">${armed ? 'Tocca ancora per unire' : 'Unisci in quella da tenere'}</button></div></div>`; }).join('');
+}
+async function cliUnisci(k){
+  const g = cliDoppi().find(x => x.k === k); if (!g || !canWrite) return;
+  const keepId = anaUnisci && anaUnisci.k === k ? anaUnisci.keep : g.l.slice().sort((a, b) => cliPeso(b) - cliPeso(a))[0].id;
+  const keep = clienteById(keepId), altri = g.l.filter(c => c.id !== keepId); if (!keep || !altri.length) return;
+  anaUnisci = null;
+  const m = Object.assign({}, keep);
+  altri.forEach(o => { Object.keys(o).forEach(f => { if (['id', 'agg', 'tipo'].includes(f)) return; const v = o[f];
+    if (f === 'impianti' || f === 'matInst') { if (Array.isArray(v) && v.length) { const ids = new Set((m[f] || []).map(x => x && x.id)); m[f] = (m[f] || []).concat(v.filter(x => !x || !x.id || !ids.has(x.id))); } return; }
+    if (f === 'note' && v && m.note && !String(m.note).includes(v)) { m.note = m.note + ' / ' + v; return; }
+    if ((m[f] === undefined || m[f] === null || m[f] === '') && v !== undefined && v !== null && v !== '') m[f] = v; }); });
+  const i = clienti.findIndex(x => x.id === keepId); if (i >= 0) clienti[i] = m;
+  if (clientiCompleti) { const ci = clientiCompleti.findIndex(x => x.id === keepId); if (ci >= 0) clientiCompleti[ci] = m; }
+  persist('clienti', m);
+  /* interventi in memoria: cambio solo il collegamento (il nome scritto nell'intervento resta com'era) */
+  const ids = new Set(altri.map(c => c.id)); let n = 0;
+  jobs.forEach(j => { if (ids.has(j.clienteId)) { j.clienteId = keepId; persist('interventi', j); n++; } });
+  rips.concat(cens).forEach(j => { if (ids.has(j.clienteId)) { j.clienteId = keepId; n++; if (usingDb && fb) fb.updateDoc(fb.doc(fb.db, 'interventi', j.id), {clienteId: keepId, agg: fb.serverTimestamp()}).catch(() => {}); } });
+  /* interventi vecchi non in memoria: li cerco per clienteId (1 lettura per intervento trovato) */
+  if (usingDb && fb) for (const o of altri) { try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'interventi'), fb.where('clienteId', '==', o.id)));
+      for (const d of sn.docs) { if (jobs.some(j => j.id === d.id) || rips.some(j => j.id === d.id) || cens.some(j => j.id === d.id)) continue; await fb.updateDoc(fb.doc(fb.db, 'interventi', d.id), {clienteId: keepId, agg: fb.serverTimestamp()}); n++; } } catch(e) { logErr('Unisci clienti: interventi vecchi non spostati (' + ((e && e.code) || 'errore') + ')', 'cliUnisci'); } }
+  altri.forEach(o => deleteCliente(o.id, true));
+  clientiCacheSave(); mounted = null; render();
+  toast('Unite ' + (altri.length + 1) + ' schede in «' + nomeCliente(m) + '»' + (n ? ': ' + plural(n, 'intervento spostato', 'interventi spostati') + '.' : '.'));
 }
 function saveCliente(f){
-  const c = clienteFromForm(f);
-  { const pv = clienti.find(x => x.id === c.id); if (pv && pv.matInst) c.matInst = pv.matInst; }
+  const pv = f.dataset.id ? clienti.find(x => x.id === f.dataset.id) : null;
+  if (f.dataset.id && !pv) { toast('Questo cliente non c’è più (eliminato da un altro dispositivo?): niente salvato.'); return; }
+  /* modifica: parto dalla scheda di prima, così i campi che il modulo non mostra (codice gestionale, impianti, materiale installato, campi
+     dell'altro tipo) non si perdono; il modulo sovrascrive solo quello che mostra */
+  const c = Object.assign({}, pv || {}, formCampi(f));
   const nome = nomeCliente(c);
   if (!nome) { toast('Inserisci il nome del cliente.'); return; }
-  if (clienti.some(x => x.id !== c.id && norm(nomeCliente(x)) === norm(nome))) { toast('Esiste già un cliente con questo nome.'); return; }
-  const i = clienti.findIndex(x => x.id === c.id);
-  if (i >= 0) clienti[i] = c; else if (!usingDb) clienti.push(c);
-  const ai = anaPageClientes.findIndex(x => x.id === c.id); if (ai >= 0) anaPageClientes[ai] = c; else anaPageClientes.unshift(c);
-  if (clientiCompleti) { const ci = clientiCompleti.findIndex(x => x.id === c.id); if (ci >= 0) clientiCompleti[ci] = c; else clientiCompleti.unshift(c); }
-  const cli = clienti.findIndex(x => x.id === c.id); if (cli >= 0) clienti[cli] = c; else clienti.unshift(c);
+  if (clienti.some(x => x.id !== c.id && nomeNorm(nomeCliente(x)) === nomeNorm(nome))) { toast('Esiste già un cliente con questo nome: cercalo nell’elenco.'); return; }
+  { const pi = String(c.piva || '').replace(/\D/g, ''), cf = String(c.cf || '').toUpperCase();
+    const d = clienti.find(x => x.id !== c.id && ((pi.length === 11 && String(x.piva || '').replace(/\D/g, '') === pi) || (cf.length >= 11 && String(x.cf || '').toUpperCase() === cf)));
+    if (d) { toast('Esiste già «' + nomeCliente(d) + '» con ' + (pi.length === 11 && String(d.piva || '').replace(/\D/g, '') === pi ? 'la stessa partita IVA' : 'lo stesso codice fiscale') + ': niente salvato.'); return; } }
+  const nuovo = !pv;
+  { const i = clienti.findIndex(x => x.id === c.id); if (i >= 0) clienti[i] = c; else clienti.unshift(c); }
+  if (clientiCompleti && clientiCompleti !== clienti) { const ci = clientiCompleti.findIndex(x => x.id === c.id); if (ci >= 0) clientiCompleti[ci] = c; else clientiCompleti.unshift(c); }
   persist('clienti', c); clientiCacheSave();
   const n = linkJobsByName(c);
-  jobs.forEach(j => { if (j.clienteId === c.id && j.cliente !== nome) { j.cliente = nome; persist('interventi', j); } });
+  /* nome cambiato: lo aggiorno solo negli interventi ancora da fare (quelli chiusi o già in pre-fattura restano com'erano) */
+  if (pv && nomeCliente(pv) !== nome) jobs.forEach(j => { if (j.clienteId === c.id && j.cliente !== nome && !isClosed(stOf(j)) && !j.preFatturaId) { j.cliente = nome; persist('interventi', j); } });
   const w = clienteWarnings(c);
-  cliFormOpen = false; editingClienteId = null; cliPrefill = null; mounted = null; if (anaTab !== 'tutti') anaTab = anaTipo(c); anaOpen = c.id; render();
+  cliFormOpen = false; editingClienteId = null; cliPrefill = null; cliTipoDraft = null; mounted = null; if (anaTab !== 'tutti') anaTab = anaTipo(c); anaOpen = c.id; render();
   const AF = ['ammTel', 'ammCell', 'ammEmail', 'ammPec', 'ammIndirizzo'];
   const altri = c.tipo === 'condominio' && c.ammNome ? clienti.filter(x => x.id !== c.id && x.tipo === 'condominio' && norm(x.ammNome || '') === norm(c.ammNome) && AF.some(k => (x[k] || '') !== (c[k] || ''))) : [];
-  const msg = (i >= 0 ? 'Cliente aggiornato.' : 'Cliente salvato.') + (n ? ` Collegati ${plural(n, 'lavoro', 'lavori')}.` : '') + (w.length ? ' Controlla: ' + w.join('; ') + '.' : '');
+  const msg = (nuovo ? 'Cliente salvato.' : 'Cliente aggiornato.') + (n ? ` Collegati ${plural(n, 'lavoro', 'lavori')}.` : '') + (w.length ? ' Controlla: ' + w.join('; ') + '.' : '');
   if (altri.length) toast(msg + ` Aggiornare i contatti dell’amministratore anche in ${plural(altri.length, 'altro condominio', 'altri condomini')}?`, 'Aggiorna', () => {
     altri.forEach(x => { AF.forEach(k => { x[k] = c[k] || ''; }); x.email = x.ammEmail; if (!x.refTel) x.telefono = x.ammCell || x.ammTel; persist('clienti', x); }); render(); toast('Contatti aggiornati.'); });
   else toast(msg);
 }
-function deleteCliente(id){
+function deleteCliente(id, muto){   // muto: usato da «Unisci» (niente ridisegno né messaggio)
   const c = clienteById(id); if (!c) return;
   clienti = clienti.filter(x => x.id !== id);
   if (clientiCompleti) clientiCompleti = clientiCompleti.filter(x => x.id !== id);
-  anaPageClientes = anaPageClientes.filter(x => x.id !== id);
   unpersist('clienti', id); clientiCacheSave();
   if (usingDb && fb) enqueue('impostazioni/clientiEliminati', async () => {
     // elenco non ancora letto su questo dispositivo: lo leggo prima, così non si perdono le eliminazioni precedenti
@@ -639,8 +749,17 @@ function deleteCliente(id){
     await fb.setDoc(fb.doc(fb.db, 'impostazioni', 'clientiEliminati'), {id: 'clientiEliminati', ids});
   });
   jobs.forEach(j => { if (j.clienteId === id) { j.clienteId = ''; persist('interventi', j); } });
-  cliFormOpen = false; editingClienteId = null; mounted = null; render();
+  if (muto) return;
+  cliFormOpen = false; editingClienteId = null; cliTipoDraft = null; anaOpen = null; mounted = null; render();
   toast('Cliente eliminato. Le pre-fatture già create restano invariate.');
+}
+let cliTipoDraft = null;   // {id, tipo, data}: tipo cambiato durante la modifica, con i dati già scritti nel modulo
+function anaCambiaTipo(tipo){
+  const f = $('#clienteForm'), edit = editingClienteId ? clienteById(editingClienteId) : null; if (!f || !edit || !['privato', 'azienda', 'condominio'].includes(tipo)) return;
+  const d = Object.assign({}, edit, cliTipoDraft && cliTipoDraft.id === edit.id ? cliTipoDraft.data : {}, formCampi(f), {id: edit.id, tipo});
+  if (tipo !== 'privato' && !String(d.ragione || '').trim()) d.ragione = [d.nome, d.cognome].filter(Boolean).join(' ');   // il nome non si perde
+  if (tipo === 'privato' && !String(d.nome || '').trim() && !String(d.cognome || '').trim()) { const p = String(d.ragione || '').trim().split(/\s+/); d.nome = p[0] || ''; d.cognome = p.slice(1).join(' '); }
+  cliTipoDraft = {id: edit.id, tipo, data: d}; mounted = null; render();
 }
 function openClienteForm(tipo, prefill){
   anaTab = tipo; cliFormOpen = true; editingClienteId = null; cliPrefill = prefill || null;
@@ -707,16 +826,18 @@ function pfGroupHtml(g){
   const rit = !!(g.cliente && g.cliente.tipo === 'condominio' && g.cliente.ritenuta);
   const t = pfTotals(sel, iva, rit);
   const c = g.cliente;
+  const senzaPr = sel.reduce((l, j) => l.concat(matBillable(j.id).filter(m => matPrezzo(m) === null)), []);   // avviso, non blocca
   return `<section class="panel pfgroup">
     <div class="split"><div><h3>${esc(g.nome)}</h3><div class="tags">${c ? `<span class="tag type">${tipoLabel(c)}</span><span class="muted">${esc(c.piva ? 'P.IVA ' + c.piva : (c.cf ? 'C.F. ' + c.cf : ''))}</span>` : '<span class="tag urgent">Non in anagrafica</span>'}</div></div>
       <div class="pf-total">${esc(fmtEur(t.imponibile))}<small>imponibile</small></div></div>
     ${c ? '' : `<div class="notice"><span>Per creare la pre-fattura servono i dati del cliente.</span><div class="zone-actions">
       <button class="btn small primary" data-act="pf-newcli" data-tipo="privato" data-name="${esc(g.nome)}">Crea come privato</button>
       <button class="btn small" data-act="pf-newcli" data-tipo="azienda" data-name="${esc(g.nome)}">Crea come azienda</button></div></div>`}
+    ${senzaPr.length ? `<div class="notice pf-noprice"><span><b>${plural(senzaPr.length, 'materiale senza prezzo', 'materiali senza prezzo')}</b>: ${senzaPr.map(m => esc((m.descrizione || m.codice) + (m.codice ? ' (cod. ' + m.codice + ')' : ''))).join(', ')}. Nella pre-fattura vale 0 €: controlla il prezzo prima di mandarla. Puoi crearla lo stesso.</span></div>` : ''}
     <div class="pf-rows">${g.jobs.map(j => `<label class="pf-row"><input type="checkbox" data-act="pf-sel" data-id="${esc(j.id)}"${pfOff.has(j.id) ? '' : ' checked'}>
       <div class="pf-main"><strong>${esc(jobTitolo(j))}</strong> ${j.rip ? '' : tagsOf(j)}<small>${esc([dmy(j.data), j.via, j.rip ? '' : impiantiOf(j).join(' + '), manodOf(j) ? 'Manodopera ' + manodTxt(manodOf(j)) : '', j.noteFatt].filter(Boolean).join(' · '))}</small></div>
       <div class="pf-imp">${baseOf(j) === 0 ? '<span class="tag late">Importo mancante</span>' : ''}${esc(fmtEur(baseOf(j)))}</div></label>
-      <div class="pf-mats">${matBillable(j.id).map(m => { const pr = matPrezzo(m); return `<div class="pf-mat"><span>${esc(m.qta)} × ${esc(m.descrizione || m.codice)} <small class="muted">${esc(m.codice)}</small>${pr === null ? ' <span class="tag late">Prezzo mancante</span>' : ''}</span><span>${esc(fmtEur((Number(m.qta) || 0) * (pr || 0)))}</span></div>`; }).join('')}
+      <div class="pf-mats">${matBillable(j.id).map(m => { const pr = matPrezzo(m); return `<div class="pf-mat"><span>${esc(/bustin/.test(matQtaTxt(m)) ? matQtaTxt(m) + ' ×' : m.qta + ' ×')} ${esc(m.descrizione || m.codice)}${pr !== null && ppcCod(m.codice) > 1 && !m.motoreId ? ' <small class="muted">' + esc(fmtEur(pr)) + ' al pezzo</small>' : ''} <small class="muted">${esc(m.codice)}</small>${pr === null ? ' <span class="tag late">Prezzo mancante</span>' : ''}</span><span>${esc(fmtEur((Number(m.qta) || 0) * (pr || 0)))}</span></div>`; }).join('')}
         <div class="pf-acts"><button class="btn small ghost pf-addmat" data-act="pf-mat" data-id="${esc(j.id)}">${ic('plus', 14)}${matBillable(j.id).length ? 'Modifica materiale' : 'Materiale usato'}</button>
         <button class="btn small ghost" data-act="pf-unsend" data-id="${esc(j.id)}">Togli dalla pre-fatturazione</button></div></div>`).join('')}</div>
     <div class="pf-foot">

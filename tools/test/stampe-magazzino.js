@@ -75,8 +75,8 @@ let nShot=0; const salva=async(b,nome,html)=>{ fs.mkdirSync(OUT,{recursive:true}
  await click(p,'[data-act="stp-open"][data-k="giac"]'); await w(200); await spunta(p,'prezzi',true); await setSel(p,'#stpOverlay [data-stp="ord"]','codice'); await w(100);
  await click(p,'#stpOverlay [data-act="stp-go"]'); await w(200);
  h=await ultima(p); x=testo(h); await salva(b,'1-giacenze-con-prezzi',h);
- // valore: 1×49 + 3×665 + 1×14,79 + 6×12,97 + 2×38,5 = 2.213,61; staffa senza prezzo
- ok('giacenze con prezzi: valore totale 2.213,61 € e «1 articolo senza prezzo»', /2\.213,61 €/.test(x) && /1 articolo senza prezzo di listino/.test(x) && /con prezzi/.test(x), x.slice(-500));
+ // valore: 1×49 + 3×665 + 1×14,79 + 6×2,59 (bustina «SP x5» da 12,97 € ÷ 5, dal v58) + 2×38,5 = 2.151,33; staffa senza prezzo
+ ok('giacenze con prezzi: valore totale 2.151,33 € (bustina al pezzo) e «1 articolo senza prezzo»', /2\.151,33 €/.test(x) && /bustina x5/.test(x) && /1 articolo senza prezzo di listino/.test(x) && /con prezzi/.test(x), x.slice(-500));
  ok('giacenze per codice: 1841241 prima di 2604550, staffa senza codice in fondo', x.indexOf('1841241')<x.indexOf('2604550') && x.indexOf('2616223')<x.indexOf('STAFFA'));
  await setSel(p,'#magMarca','BFT'); await w(200);
  await click(p,'[data-act="stp-open"][data-k="giac"]'); await w(200);
@@ -166,7 +166,7 @@ let nShot=0; const salva=async(b,nome,html)=>{ fs.mkdirSync(OUT,{recursive:true}
  await click(u,'[data-act="stp-open"][data-k="giac"]'); await w(200);
  ok('ufficio: spunta «Con prezzi» presente', !!await u.evaluate(()=>document.querySelector('#stpOverlay [data-stp="prezzi"]')));
  await spunta(u,'prezzi',true); await click(u,'#stpOverlay [data-act="stp-go"]'); await w(200);
- ok('ufficio: giacenze con prezzi come nel magazzino', /2\.213,61 €/.test(testo(await ultima(u))));
+ ok('ufficio: giacenze con prezzi come nel magazzino', /2\.151,33 €/.test(testo(await ultima(u))));
  ok('ufficio: nessun errore JavaScript', !u.errs.length, JSON.stringify(u.errs));
  await u.close();
  // lavoratore: niente stampe del magazzino

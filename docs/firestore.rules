@@ -125,7 +125,8 @@ service cloud.firestore {
     }
     match /movimenti/{id} {
       allow read: if isOffice();
-      allow create: if isOffice() && (request.resource.data.tipo != 'rettifica' || isOwner());
+      // dal v58 anche l'ufficio registra le rettifiche della «Verifica articoli in bustina» (motivo 'bustine')
+      allow create: if isOffice() && (request.resource.data.tipo != 'rettifica' || isOwner() || request.resource.data.motivo == 'bustine');
       allow delete: if isOffice() && resource.data.tipo == 'carico';
       allow update: if false;
     }

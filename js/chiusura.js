@@ -45,7 +45,7 @@ function cpRigheHtml(){
   if (!cp.righe.length) return '';
   return `<p class="cp-lbl">Aggiunti (${cp.righe.length})</p>` + cp.righe.map(x => {
     const lock = cpLocked(x.k);
-    return `<div class="cp-mat"><span class="cp-mat-t"><strong>${esc(x.d || x.c)}</strong><small>${esc(x.c)}${x.m ? ' · ' + esc(x.m) : ''}${lock ? ' · già registrato' : ''}</small></span>
+    return `<div class="cp-mat"><span class="cp-mat-t"><strong>${esc(x.d || x.c)}</strong><small>${esc(x.c)}${x.m ? ' · ' + esc(x.m) : ''}${lock ? ' · già registrato' : ''}</small>${ppcDesc(x.d) > 1 ? `<small class="cp-bu">Bustina da ${ppcDesc(x.d)}: segna i <b>pezzi singoli</b> che hai montato</small>` : ''}</span>
       ${lock ? `<b class="cp-qv">${esc(x.q)} pz</b>` : `<span class="cp-qty"><button type="button" data-act="cp-q" data-k="${esc(x.k)}" data-d="-1" aria-label="Meno">−</button><b class="cp-qv">${esc(x.q)}</b><button type="button" data-act="cp-q" data-k="${esc(x.k)}" data-d="1" aria-label="Più">+</button>
         <button type="button" class="cp-del" data-act="cp-del" data-k="${esc(x.k)}" aria-label="Togli">${ic('x', 18)}</button></span>`}</div>`; }).join('');
 }

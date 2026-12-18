@@ -232,7 +232,7 @@ function stopLazySections(keep, all){
 function ensureMagData(){
   if (!usingDb || !canWrite || !fb) return;
   const col = n => fb.collection(fb.db, n);
-  sectionSub('mag-articoli', col('articoli'), s => { articoli = s.docs.map(d => d.data()); buildCodeMap(); artLoaded = true; setTimeout(matConsolida, 0); render(); });
+  sectionSub('mag-articoli', col('articoli'), s => { articoli = s.docs.map(d => d.data()); buildCodeMap(); const prima = !artLoaded; artLoaded = true; setTimeout(matConsolida, 0); if (prima) setTimeout(descFixArticoli, 0); render(); if (buOpen) buRender(); });
   sectionSub('mag-listino', col('listino'), s => { listinoDocs = s.docs.map(d => d.data()); buildListino(); lstLoaded = true; render(); setTimeout(catSyncTit, 0); });
 }
 function activateLazySection(v){

@@ -17,9 +17,12 @@ const D={'utenti/u1':{email:'t@esempio.it',ruolo:'titolare'},'lavoratori/w1':{id
  ok('TAPPARELLA e PORTA RAPIDA nel menu', imp.includes('TAPPARELLA')&&imp.includes('PORTA RAPIDA'));
  await p.evaluate(()=>{const e=document.createElement('button'); e.dataset.act='open-job'; e.dataset.id='j1'; document.body.appendChild(e); e.click();}); await w(600);
  await p.evaluate(()=>{const e=[...document.querySelectorAll('[data-act="job-pdf"],[data-act="pdf-job"]')][0]; e&&e.click();}); await w(1500);
+ const pdf0=await p.evaluate(async()=>{const bl=__blobs.filter(x=>/pdf/.test(x.type)); return bl.length? await bl[bl.length-1].text():'';});
+ ok('PDF senza prezzi (predefinito, dal v58)', /RAPPORTO DI INTERVENTO/.test(pdf0) && !/MATERIALE E MANODOPERA/.test(pdf0) && !/IVA esclusa/.test(pdf0));
+ await p.evaluate(()=>{const c=document.querySelector('input[data-act="pdf-prezzi"]'); c.click(); const e=[...document.querySelectorAll('[data-act="job-pdf"],[data-act="pdf-job"]')][0]; e&&e.click();}); await w(1500);
  const pdf=await p.evaluate(async()=>{const bl=__blobs.filter(x=>/pdf/.test(x.type)); return bl.length? await bl[bl.length-1].text():'';});
- // dal v45 (richiesta dell'utente) il PDF del lavoro riporta di nuovo materiale e manodopera con i prezzi
- ok('PDF con la tabella materiale e manodopera', pdf && /MATERIALE E MANODOPERA/.test(pdf) && /Totale \\\(IVA esclusa\\\)/.test(pdf) && /RAPPORTO DI INTERVENTO/.test(pdf));
+ // dal v58 materiale e manodopera con i prezzi solo con «Includi prezzi» (titolare/ufficio)
+ ok('PDF con «Includi prezzi»: tabella materiale e manodopera', pdf && /MATERIALE E MANODOPERA/.test(pdf) && /Totale \\\(IVA esclusa\\\)/.test(pdf) && /RAPPORTO DI INTERVENTO/.test(pdf));
  await p.evaluate(()=>{const e=document.querySelector('#overlay [data-act="dup-job"]'); e.click();}); await w(800);
  const np=await p.evaluate(()=>{const t=document.querySelector('textarea[name=notePrec]'); return t&&t.value;});
  console.log('   note portate:', np); ok('note del giorno prima nel modulo', /Smontato motore/.test(np||'') && /Mario Rossi/.test(np));

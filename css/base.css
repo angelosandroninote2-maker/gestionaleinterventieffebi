@@ -514,7 +514,7 @@ html,body{overflow-x:hidden}
 .scanrow{display:flex;gap:10px;align-items:flex-end;flex-wrap:nowrap}
 .scanfield{flex:1 1 auto;min-width:0;margin:0}.scanfield input{width:100%;min-width:0;font-size:20px;min-height:54px;font-family:'IBM Plex Mono',monospace;letter-spacing:.02em}
 .scanqty{display:flex;gap:10px;align-items:flex-end;flex:0 0 auto}
-.qtyfield{width:96px;flex:0 0 96px;margin:0}.qtyfield input{min-height:54px;font-size:18px;text-align:center}
+.qtyfield{width:124px;flex:0 0 124px;margin:0}.qtyfield>span{white-space:nowrap}.qtyfield input{min-height:54px;font-size:18px;text-align:center}
 @media (max-width:560px){.scanrow{flex-wrap:wrap}.scanfield{flex:1 1 100%}.scanfield input{font-size:18px}.scanqty{flex:1 1 100%}.scanqty .btn{flex:1 1 auto}}
 .abbfly{margin-top:10px;border:2px solid var(--warn);background:var(--warn-tint);border-radius:14px;padding:12px;display:grid;gap:10px}
 .abbfly h3{margin:0;font-size:17px;color:var(--warn-text);line-height:1.3}.abbfly h3 code{font-family:var(--font-mono);background:var(--surface);padding:1px 6px;border-radius:6px;word-break:break-all}

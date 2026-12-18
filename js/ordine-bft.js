@@ -247,18 +247,21 @@ function bftResBasso(box){
   const nAdd = new Set(l.filter(x => x.L && !inOrd.has(x.L.c)).map(x => x.L.c)).size;
   box.innerHTML = `<div class="bft-lowbar"><span>${bftT() === 'ricambi' ? 'Ricambi' : 'Prodotti'} BFT sotto scorta in magazzino</span><button class="bft-b red" data-bact="addall"${nAdd ? '' : ' disabled'}>${ic('plus', 14)}Aggiungi tutti (${nAdd})</button></div>`
     + l.map(({a, L}) => {
-      const lq = `<span class="bft-lq">${stockOf(a)} pz · minimo ${minOf(a)}</span>`;
+      const k = ppcOf(a), lq = `<span class="bft-lq">${esc(pzBu(stockOf(a), k))} · minimo ${minOf(a)} pz${k > 1 ? ' · bustina x' + k : ''}</span>`;
       if (!L) return `<div class="bft-r na" aria-disabled="true"><span class="bft-ck"></span><span class="bft-rt"><b>${esc(a.codice || artNome(a))}</b><small>${esc(artNome(a))}</small>${lq}<span class="bft-why">${a.codice ? 'Il codice ' + esc(a.codice) + ' non è nel listino BFT: non si può ordinare da qui.' : 'Senza codice di listino: non si può ordinare da qui. Mettigli il codice BFT nella scheda articolo.'}</span></span></div>`;
-      const on = inOrd.has(L.c), q = riordinoProp(a);
+      const on = inOrd.has(L.c), q = bftPropConf(a);
       return `<div class="bft-r${on ? ' on' : ''}" role="checkbox" aria-checked="${on}" tabindex="0" data-bact="tog" data-c="${esc(L.c)}" data-q="${q}"><span class="bft-ck">${on ? '✓' : ''}</span><span class="bft-rt"><b>${esc(L.c)}</b><small>${esc(L.d || artNome(a))}</small>${lq}</span>`
-        + `<span class="bft-pq">${on ? '<span class="bft-in">già nell’ordine</span>' : '+' + q + '<small>' + (rioOf(a) ? 'da riordinare' : 'per il minimo') + '</small>'}</span></div>`;
+        + `<span class="bft-pq">${on ? '<span class="bft-in">già nell’ordine</span>' : (k > 1 ? '+' + buTxt(q) + '<small>' + q * k + ' pz · ' : '+' + q + '<small>') + (rioOf(a) ? 'da riordinare' : 'per il minimo') + '</small>'}</span></div>`;
     }).join('');
 }
+/* quantità da ordinare: la scorta è in pezzi, il listino BFT vende la bustina → bustine arrotondate per eccesso */
+const bftPropConf = a => { const k = ppcOf(a), q = riordinoProp(a); return k > 1 ? Math.max(1, Math.ceil(q / k)) : q; };
+const bftBuTxt = r => { const k = ppcCod(r.c), q = Number(r.q) || 0; return k > 1 ? buTxt(q).replace(/^(\d+(?:\.\d+)?)/, m => bftQf(Number(m))) + ' (' + bftQf(round2(q * k)) + ' pz)' : ''; };
 /* «Aggiungi tutti»: quelli mostrati e non ancora nell'ordine, con la quantità proposta */
 function bftAddAll(){
   const inOrd = new Set(bft.righe.map(r => r.c)); let n = 0;
   bftBassiVis().forEach(({a, L}) => { if (!L || inOrd.has(L.c)) return; inOrd.add(L.c); const sc = (bft.cfg.sconti || {})[L.c];
-    bft.righe.push({c: L.c, d: L.d || '', p: L.p, q: riordinoProp(a), sc: sc == null ? '' : String(sc)}); n++; });
+    bft.righe.push({c: L.c, d: L.d || '', p: L.p, q: bftPropConf(a), sc: sc == null ? '' : String(sc)}); n++; });
   if (!n) { toast('Sono già tutti nell’ordine.'); return; }
   bftChanged(true); toast(n === 1 ? 'Aggiunto 1 articolo all’ordine.' : 'Aggiunti ' + n + ' articoli all’ordine.');
 }
@@ -301,7 +304,7 @@ function bftStar(c){
 
 /* ---- righe ordine ---- */
 const bftRowHtml = (r, i) => `<tr data-i="${i}">
-    <td class="bft-art"><b>${esc(r.c)}</b><small>${esc(r.d)}</small></td>
+    <td class="bft-art"><b>${esc(r.c)}</b><small>${esc(r.d)}</small>${ppcCod(r.c) > 1 ? `<small class="bft-bu" data-bu="${i}">${esc(bftBuTxt(r))} · prezzo a bustina</small>` : ''}</td>
     <td data-l="Quantità"><span class="bft-q"><button data-bact="qm" data-i="${i}" aria-label="Meno">−</button><input data-bq="${i}" inputmode="decimal" value="${esc(bftQf(r.q))}" aria-label="Quantità ${esc(r.c)}"><button data-bact="qp" data-i="${i}" aria-label="Più">+</button></span></td>
     <td class="n" data-l="Listino €">${r.p === null || r.p === undefined ? `<input class="bft-pr" data-bp="${i}" inputmode="decimal" placeholder="prezzo" aria-label="Prezzo di listino ${esc(r.c)}">` : esc(fmtNum(r.p))}</td>
     <td data-l="Sconto"><span class="bft-sc"><input data-bs="${i}" inputmode="decimal" value="${esc(String(r.sc || ''))}" placeholder="0" aria-label="Sconto % ${esc(r.c)}"><span class="bft-pc">%</span><button class="bft-dd" data-bact="scdd" data-i="${i}" aria-label="Scegli lo sconto" aria-haspopup="true">▾</button></span></td>
@@ -318,6 +321,7 @@ function bftRowCalc(i){
   const r = bft.righe[i]; if (!r) return;
   const a = document.querySelector(`#bftRows [data-net="${i}"]`), b = document.querySelector(`#bftRows [data-tot="${i}"]`);
   if (a) a.textContent = fmtNum(bftNetto(r)); if (b) b.innerHTML = '<b>' + esc(fmtNum(bftRigaTot(r))) + '</b>';
+  const u = document.querySelector(`#bftRows [data-bu="${i}"]`); if (u) u.textContent = bftBuTxt(r) + ' · prezzo a bustina';
 }
 function bftTot(){
   const t = $('#bftTot'); if (!t) return;

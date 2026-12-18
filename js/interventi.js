@@ -324,7 +324,8 @@ function renderDetail(){
   const pfTitle = {done: 'Già in pre-fattura ' + pfn, in: 'In pre-fatturazione: tocca per toglierlo', ok: 'Manda in pre-fatturazione', no: 'Solo gli interventi «Fatto» vanno in pre-fatturazione'}[pfState];
   const heads = canWrite ? `<div class="sheet-tools">
         <button class="tool-btn green${pfState === 'in' || pfState === 'done' ? ' on' : ''}" data-act="job-prefat" data-id="${esc(j.id)}" title="${esc(pfTitle)}" aria-label="${esc(pfTitle)}"${pfState === 'no' || pfState === 'done' ? ' disabled' : ''}>${ic(pfState === 'in' || pfState === 'done' ? 'check' : 'filetext', 18)}<span>${pfState === 'done' ? 'Pre-fatturato' : pfState === 'in' ? 'In pre-fatture' : 'Pre-fatture'}</span></button>
-        <button class="tool-btn red" data-act="job-pdf" data-id="${esc(j.id)}" title="Genera PDF del lavoro" aria-label="Genera PDF del lavoro">${ic('download', 18)}<span>Genera PDF</span></button></div>` : '';
+        <button class="tool-btn red" data-act="job-pdf" data-id="${esc(j.id)}" title="Genera il rapporto di intervento (PDF)" aria-label="Genera il rapporto di intervento (PDF)">${ic('download', 18)}<span>Genera PDF</span></button>
+        <label class="pdf-prezzi" title="Il rapporto per il cliente è senza prezzi. Spunta solo se ti serve con i prezzi."><input type="checkbox" data-act="pdf-prezzi"${pdfPrezzi ? ' checked' : ''}><span>Includi prezzi</span></label></div>` : '';
   sh.innerHTML = `<div class="sheet-head"><div><p class="eyebrow">${j.data ? esc(fmtShort(j.data)) : 'Da programmare'} · ${esc(fasciaLabel(j))}</p><h2>${esc(j.cliente)}</h2></div>
       <button class="icon-btn" id="sheetClose" data-act="close-detail" aria-label="Chiudi">${ic('x', 20)}</button></div>
     ${heads}
@@ -922,27 +923,11 @@ function cleanWorker(o){
   return {id, nome, telefono: str(o.telefono, 40), attivo: o.attivo !== false, colore: Number.isInteger(col) ? ((col % 8) + 8) % 8 : 0};
 }
 
-/* Anagrafica: paginazione Firestore reale, 50 documenti per richiesta. */
+/* Anagrafica (dal v58): nessuna lettura a pagine. I clienti sono quelli della copia locale (ensureClientiLoaded: una volta per
+   sessione, poi solo i cambiati); l'elenco ne mostra 30 per volta (refreshAnagrafica). */
 function resetAnaPages(){
-  anaPageClientes = []; anaPageCursor = null; anaPageLoading = false; anaPageHasMore = false; anaPageError = ''; anaLim = 50;
-  if (usingDb) {
-    if (clientiLoaded && clientiCompleti) { anaPageClientes = clientiCompleti.slice(); refreshAnagrafica(); }
-    else { anaPageLoading = true; ensureClientiLoaded(); }
-  } else { anaPageClientes = clienti.slice(); }
-}
-function loadAnaPage(){
-  if (!usingDb || anaPageLoading || !anaPageHasMore) return;
-  anaPageLoading = true; anaPageError = '';
-  let constraints = [fb.orderBy('id'), fb.limit(ANA_PAGE_SIZE)];
-  if (anaPageCursor) constraints.splice(1, 0, fb.startAfter(anaPageCursor));
-  fb.getDocs(fb.query(fb.collection(fb.db, 'clienti'), ...constraints)).then(s => {
-    const docs = s.docs || [];
-    anaPageClientes = anaPageClientes.concat(docs.map(d => d.data())); clienti = anaPageClientes.slice();
-    anaPageCursor = docs.length ? docs[docs.length - 1] : anaPageCursor;
-    anaPageHasMore = docs.length === ANA_PAGE_SIZE;
-    anaPageLoading = false;
-    if (view === 'anagrafica') refreshAnagrafica();
-  }).catch(e => { anaPageLoading = false; anaPageError = 'Errore caricamento pagina clienti'; fbSnapErr(e); if (view === 'anagrafica') refreshAnagrafica(); });
+  anaLim = ANA_PASSO; anaDoppiOpen = false; anaUnisci = null; cliTipoDraft = null;
+  if (usingDb && !clientiLoaded) ensureClientiLoaded();
 }
 /* Clienti caricati una sola volta quando altre sezioni ne hanno bisogno. */
 function ensureClientiLoaded(){
@@ -968,7 +953,7 @@ function ensureClientiLoaded(){
     clienti = Array.from(m.values());
     clientiCompleti = clienti.slice(); clientiLoaded = true; clientiLoading = false;
     cliCacheMeta = {ts, full}; cacheSave('clienti', clientiCompleti, ts, full);
-    if (view === 'anagrafica') { anaPageClientes = clientiCompleti.slice(); anaPageLoading = false; anaPageHasMore = false; refreshAnagrafica(); }
+    if (view === 'anagrafica') refreshAnagrafica();
     else render();
   })().catch(e => { clientiLoading = false; fbSnapErr(e); toast('Impossibile caricare l’anagrafica clienti.'); });
 }

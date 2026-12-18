@@ -4,6 +4,7 @@
 document.addEventListener('click', e => {
   if (e.target.id === 'overlay') { detailId = null; renderDetail(); return; }
   if (e.target.id === 'lstOv') { lstClose(); return; }
+  if (e.target.id === 'buOv') { buClose(); return; }
   const t = e.target.closest('[data-act]'); if (!t) return;
   const id = t.dataset.id;
   switch (t.dataset.act) {
@@ -20,15 +21,22 @@ document.addEventListener('click', e => {
     case 'ass-mode': assMode = t.dataset.mode; render(); break;
     case 'set-fascia': { const j = jobs.find(x => x.id === id); if (j && canWrite) { j.fascia = t.dataset.f; j.ora = ''; persist('interventi', j); render(); } break; }
     case 'tipo-add': tipoAdd(); break;
-    case 'ana-tab': anaTab = t.dataset.tab; anaLim = 50; anaOpen = null; cliFormOpen = false; editingClienteId = null; cliPrefill = null; mounted = null; render(); break;
+    case 'ana-tab': anaTab = t.dataset.tab; anaLim = ANA_PASSO; cliTipoDraft = null; anaOpen = null; cliFormOpen = false; editingClienteId = null; cliPrefill = null; mounted = null; render(); break;
     case 'ana-open': anaOpen = anaOpen === id ? null : id; refreshAnagrafica(); break;
-    case 'ana-more': loadAnaPage(); break;
+    case 'ana-piu': anaLim += ANA_PASSO; refreshAnagrafica(); break;
+    case 'ana-tutti': anaLim = 1e9; refreshAnagrafica(); break;
+    case 'ana-meno': anaLim = ANA_PASSO; refreshAnagrafica(); { const l = $('#anaList'); if (l) l.scrollIntoView({block: 'start'}); } break;
+    case 'ana-agg': anaAggiorna(); break;
+    case 'ana-tipo': anaCambiaTipo(t.dataset.tipo); break;
+    case 'ana-doppi': anaDoppiOpen = !anaDoppiOpen; anaUnisci = null; mounted = null; render(); if (anaDoppiOpen) { const d = $('#anaDoppi'); if (d) d.scrollIntoView({block: 'start'}); } break;
+    case 'dop-keep': anaUnisci = {k: t.dataset.k, keep: t.dataset.id, armed: false}; refreshAnagrafica(); break;
+    case 'dop-unisci': if (anaUnisci && anaUnisci.k === t.dataset.k && anaUnisci.armed) cliUnisci(t.dataset.k); else { const g = cliDoppi().find(x => x.k === t.dataset.k); if (g) { anaUnisci = {k: g.k, keep: anaUnisci && anaUnisci.k === g.k ? anaUnisci.keep : g.l.slice().sort((a, b) => cliPeso(b) - cliPeso(a))[0].id, armed: true}; refreshAnagrafica(); } } break;
     case 'imp-add': { const l = $('#impList'); if (l) { l.insertAdjacentHTML('beforeend', impRowHtml({})); const r = l.lastElementChild; const s0 = r && r.querySelector('select'); if (s0) s0.focus(); } break; }
     case 'imp-del': { const r = t.closest('.imp-row'); if (r) r.remove(); break; }
-    case 'amm-filter': anaQ = t.dataset.name || ''; mounted = null; render(); break;
+    case 'amm-filter': anaQ = t.dataset.name || ''; anaLim = ANA_PASSO; mounted = null; render(); break;
     case 'ana-new': anaNewTipo = t.dataset.tipo || (anaTab === 'tutti' ? 'privato' : anaTab); cliFormOpen = true; editingClienteId = null; cliPrefill = null; mounted = null; render(); break;
-    case 'ana-edit': cliFormOpen = true; editingClienteId = id; cliPrefill = null; mounted = null; render(); window.scrollTo(0, 0); break;
-    case 'ana-cancel': cliFormOpen = false; editingClienteId = null; cliPrefill = null; mounted = null; render(); break;
+    case 'ana-edit': cliFormOpen = true; editingClienteId = id; cliPrefill = null; cliTipoDraft = null; mounted = null; render(); window.scrollTo(0, 0); break;
+    case 'ana-cancel': cliFormOpen = false; editingClienteId = null; cliPrefill = null; cliTipoDraft = null; mounted = null; render(); break;
     case 'ana-del':
       if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per eliminare'; } else deleteCliente(id);
       break;
@@ -280,13 +288,22 @@ document.addEventListener('click', e => {
     case 'ean-ok': doImportEan(); break;
     case 'lst-open': lstOpenWin(); break;
     case 'lst-close': lstClose(); break;
+    case 'bu-open': buOpenWin(); break;
+    case 'bu-close': buClose(); break;
+    case 'bu-tutti': buTutti = !!t.checked; buRender(); break;
+    case 'bu-pezzi': buScegli(id, 'pezzi'); break;
+    case 'bu-bustine': buScegli(id, 'bustine'); break;
+    case 'bu-mano': buMano = id; buRender(); setTimeout(() => { const i = $('#buManoQ'); if (i) { i.focus(); i.select(); } }, 0); break;
+    case 'bu-mano-x': buMano = ''; buRender(); break;
     case 'lst-del': lstDelStart(); break;
     case 'lst-del-x': lstDel = null; lstDelRender(); break;
     case 'lst-del-ok': lstDoDel(); break;
     case 'ean-cancel': eanPrev = null; refreshMagazzino(); break;
-    case 'art-open': artId = id; abbQ = ''; { const ov = $('#artOverlay'); if (ov) ov.innerHTML = ''; } renderArt(); break;
-    case 'art-close': artId = null; renderArt(); { const i = $('#scanIn'); if (i) i.focus(); } break;
+    case 'art-open': artId = id; abbQ = ''; artBarOn = false; { const ov = $('#artOverlay'); if (ov) ov.innerHTML = ''; } renderArt(); break;
+    case 'art-close': artId = null; artBarOn = false; renderArt(); { const i = $('#scanIn'); if (i) i.focus(); } break;
     case 'rett-open': openRett(); break;
+    case 'art-bar': artBarOpen(true); break;
+    case 'art-bar-x': artBarOpen(false); break;
     case 'rett-cancel': { const b = $('#rettBox'); if (b) { b.hidden = true; b.innerHTML = ''; } break; }
     case 'rett-ok': doRett(); break;
     case 'art-del': {
@@ -315,6 +332,7 @@ document.addEventListener('click', e => {
     case 'job-prefat': { const j = jobs.find(x => x.id === id); if (j) setPrefat(id, !j.prefat); break; }
     case 'pf-unsend': { const r = rips.find(x => x.id === id); if (r) { if (!r.preFatturaId) { r.prefat = false; ripWrite(r); render(); toast('Tolta dalla Pre-fatturazione.'); } } else setPrefat(id, false); break; }
     case 'job-pdf': jobPdf(id); break;
+    case 'pdf-prezzi': pdfPrezzi = !!t.checked; break;
     case 'mag-flt': magFlt = t.dataset.f; magLim = MAG_PASSO; mounted = null; render(); break;
     case 'mag-piu': magLim += MAG_PASSO; refreshMagazzino(); break;
     case 'mag-tutti': magLim = 100000; refreshMagazzino(); break;
@@ -495,8 +513,8 @@ document.addEventListener('input', e => {
   if (t.dataset && t.dataset.flt) { flt[t.dataset.flt] = t.value; refreshArchivio(); return; }
   if (t.id === 'fCliente') { updateClienteLink(e.inputType === 'insertReplacementText'); return; }
   if (t.id === 'lstDelTxt' && lstDel) { lstDel.txt = t.value; const b = $('#lstDelOk'); if (b) b.disabled = !lstDelPronto(); return; }
-  if (t.id === 'anaQ') { anaQ = t.value; anaLim = 50; anaOpen = null; refreshAnagrafica(); return; }
-  if (t.id === 'anaCity') { anaCity = t.value; anaLim = 50; anaOpen = null; refreshAnagrafica(); return; }
+  if (t.id === 'anaQ') { anaCerca(t.value); return; }
+  if (t.id === 'anaCity') { anaCity = t.value; anaLim = ANA_PASSO; anaOpen = null; refreshAnagrafica(); return; }
   if (t.id === 'magQ') { magQ = t.value; magLim = MAG_PASSO; refreshMagazzino(); return; }
   if (t.id === 'motQ') { motQ = t.value; refreshMagazzino(); return; }
   if (t.dataset && t.dataset.wmatq) { const st = wmS[t.dataset.wmatq]; if (st) { st.q = t.value; const r = document.querySelector('[data-wmatres="' + t.dataset.wmatq + '"]'); if (r) r.innerHTML = wMatResHtml(t.dataset.wmatq); } return; }
@@ -548,6 +566,8 @@ document.addEventListener('submit', e => {
   else if (f.id === 'scaForm') { const i = $('#scaIn'), q = $('#scaQta'); const v = i ? i.value : ''; if (i) i.value = ''; scaCode(v, q ? q.value : 1); if (q) q.value = 1; if (scaFly) scaFocus(); else if (i && !(document.activeElement && document.activeElement.id === 'scaNota')) i.focus(); scanStateUpd(); }
   else if (f.id === 'scanForm') { const i = $('#scanIn'), q = $('#scanQta'); const v = i ? i.value : ''; if (i) i.value = ''; scanCode(v, q ? q.value : 1); if (q) q.value = 1; if (fly) flyFocus(); else if (i) i.focus(); }
   else if (f.id === 'artForm') saveArt(f);
+  else if (f.dataset && f.dataset.bumano) { const i = $('#buManoQ'); buScegli(f.dataset.bumano, 'mano', i ? i.value : ''); }
+  else if (f.id === 'artBarForm') { const i = $('#artBarIn'); const v = i ? i.value : ''; if (i) { i.value = ''; i.focus(); } artBarSave(v); }
   else if (f.id === 'invForm') { const i = $('#invIn'), q = $('#invQta'); const v = i ? i.value : ''; if (i) i.value = ''; invScan(v, q ? q.value : 1); if (q) q.value = 1; if (fly) flyFocus(); else if (i) i.focus(); }
   else if (f.id === 'aziendaForm') saveAzienda(f);
 });
@@ -561,6 +581,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.sco) { e.preventDefault(); scoNext(e.target); return; }
   if (e.key === 'Escape' && stp) { stp = null; stpRender(); return; }
+  if (e.key === 'Escape' && buOpen) { buClose(); return; }
   if (e.key === 'Escape' && lstOpen) { lstClose(); return; }
   if (e.key === 'Escape' && detailId) { detailId = null; renderDetail(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }

@@ -195,7 +195,7 @@ const pdfShot=async(b,nome)=>{ if(!OUT) return; const f=path.join(OUT,nome+'.pdf
  ok('ufficio corregge le ore della prima giornata (3 h → 2 h 30)', j2.giornate[0].ore===2.5 && j2.giornate[0].pers===2 && j2.causale==='ORE=1;PERS=1', JSON.stringify(j2));
  ok('manodopera su tutte le giornate: (2,5×2 + 1×1) = 6 h × 30 € = 180 €', await p.evaluate(()=>{const t=document.getElementById('sheet').textContent; return /Totale 6 h/.test(t)&&/2 giornate/.test(t)&&/180,00/.test(t);}), await p.evaluate(()=>(document.querySelector('.closebox')||{}).textContent));
  await shot(p,'8c-scheda-giornate-corrette','[data-gio="0"]');
- await click(p,'[data-act="job-pdf"][data-id="j2"]'); await w(1500);
+ await click(p,'input[data-act="pdf-prezzi"]'); await click(p,'[data-act="job-pdf"][data-id="j2"]'); await w(1500);   // dal v58 i prezzi solo con «Includi prezzi»
  const pdf2=(await savePdf(p,'^Intervento_.*Carla|^Intervento_.*carla','8e-pdf-giornate')).replace(/\\/g,'');
  ok('PDF: dettaglio per giornata (data, ore, persone), totale ore e manodopera per giornata', new RegExp('Giornata del '+day(2).split('-').reverse().join('/')).test(pdf2) && /Totale ore di lavoro/.test(pdf2) && /6 h/.test(pdf2) && /Manodopera del/.test(pdf2) && /Totale \(IVA esclusa\): 180,00/.test(pdf2), pdf2.length);
  await click(p,'[data-act="job-prefat"][data-id="j2"]'); await w(400);
@@ -205,8 +205,12 @@ const pdfShot=async(b,nome)=>{ if(!OUT) return; const f=path.join(OUT,nome+'.pdf
  ok('icona verde: intervento in pre-fatturazione', await p.evaluate(()=>!!(__mock.docs['fatturazione/j1']||{}).prefat));
  await shot(p,'5a-icona-verde-pre-fatture');
  await click(p,'[data-act="job-pdf"][data-id="j1"]'); await w(1500);
+ { const t=(await savePdf(p,'^Intervento_','5c-pdf-rapporto-senza-prezzi')).replace(/\\/g,'');
+   ok('rapporto di intervento senza prezzi (predefinito): materiale e quantità, nessun €', /MATERIALE USATO/.test(t) && /FOTOCELLULA/.test(t) && !/MATERIALE E MANODOPERA/.test(t) && !/IVA esclusa/.test(t) && !/\d,\d\d \x80/.test(t), t.length); }
+ ok('«Includi prezzi» torna spenta dopo il PDF', await p.evaluate(()=>!document.querySelector('input[data-act="pdf-prezzi"]').checked));
+ await click(p,'input[data-act="pdf-prezzi"]'); await click(p,'[data-act="job-pdf"][data-id="j1"]'); await w(1500);
  const pdf=await savePdf(p,'^Intervento_','5d-pdf-rapporto-intervento');
- ok('«Genera PDF»: materiale e manodopera con i prezzi', /MATERIALE E MANODOPERA/.test(pdf) && /Manodopera: 2 h × 2 persone/.test(pdf.replace(/\\/g,'')) && /FOTOCELLULA/.test(pdf) && /Motore smontato/.test(pdf) && /Totale \(IVA esclusa\): 500,00/.test(pdf.replace(/\\/g,'')), pdf.length);
+ ok('«Genera PDF» con «Includi prezzi»: materiale e manodopera con i prezzi', /MATERIALE E MANODOPERA/.test(pdf) && /Manodopera: 2 h × 2 persone/.test(pdf.replace(/\\/g,'')) && /FOTOCELLULA/.test(pdf) && /Motore smontato/.test(pdf) && /Totale \(IVA esclusa\): 500,00/.test(pdf.replace(/\\/g,'')), pdf.length);
  await act(p,'close-detail'); await goView(p,'prefat'); await w(800);
  await shot(p,'5b-prefatturazione');
  const pf=await p.evaluate(()=>[...document.querySelectorAll('.pfgroup')].map(g=>({t:g.querySelector('h3').textContent, imp:g.querySelector('.pf-total').textContent, txt:g.textContent})));

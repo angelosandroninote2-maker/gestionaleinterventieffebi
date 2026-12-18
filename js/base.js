@@ -137,7 +137,7 @@ let datePicked = false;
 let canWrite = true;
 let usingDb = false, dbh = null;
 let detailId = null;
-let anaTab = 'tutti', anaQ = '', anaCity = '', anaLim = 50, anaOpen = null, anaNewTipo = 'privato', cliFormOpen = false, editingClienteId = null, cliPrefill = null;
+let anaTab = 'tutti', anaQ = '', anaCity = '', anaLim = 30, anaOpen = null, anaNewTipo = 'privato', cliFormOpen = false, editingClienteId = null, cliPrefill = null;
 let anaPageClientes = [], anaPageCursor = null, anaPageLoading = false, anaPageHasMore = true, anaPageError = '';
 const ANA_PAGE_SIZE = 50;
 let clientiLoaded = false, clientiLoading = false, clientiCompleti = null;
