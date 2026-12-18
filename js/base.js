@@ -585,7 +585,9 @@ function renderMenu(){
 var bftHold = false, bftHoldPend = false;   // popup Ordine BFT aperto: la pagina sotto è coperta e si ridisegna alla chiusura
 function render(){
   if (bftHold) { bftHoldPend = true; bftHoldTick(); return; }
+  { const nw = $('#nuovoWrap'); if (nw) nw.hidden = true; }   // «+ Nuovo»: solo titolare e ufficio, a login fatto
   if (gateRender()) return;
+  { const nw = $('#nuovoWrap'); if (nw) nw.hidden = !canWrite; }
   if (!canWrite && (view === 'carica' || view === 'anagrafica' || view === 'prefat' || view === 'magazzino' || view === 'manuali' || view === 'riparazioni' || view === 'centraline' || view === 'muletti')) view = 'panoramica';
   if (view === 'utenti' && role !== 'titolare') view = 'panoramica';
   if (view === 'controllo' && !canWrite) view = 'panoramica';

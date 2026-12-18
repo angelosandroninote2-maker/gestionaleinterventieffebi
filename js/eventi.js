@@ -1,7 +1,23 @@
 /* Eventi: gestione di tocchi, pulsanti, campi e moduli di tutta l'app. */
 'use strict';
 /* ---------- eventi ---------- */
+/* scheda vuota di una riparazione (motore o centralina) */
+const ripVuota = () => ({id: '', num: '', q: '', cliente: '', clienteId: '', telefono: '', free: false, cn: '', tel: '', modello: '', matricola: '', difetto: '', accessori: '', data: ripToday(), stato: 'ricevuto', nota: ''});
+/* tasto rosso «+ Nuovo» nell'intestazione (titolare e ufficio) */
+function nuovoToggle(on){
+  const m = $('#nuovoMenu'), b = $('#nuovoBtn'); if (!m || !b) return;
+  const show = on === undefined ? m.hidden : on;
+  m.hidden = !show; b.setAttribute('aria-expanded', String(show));
+}
+function nuovoDa(k){
+  if (!canWrite) return;
+  if (k === 'lavoro') go('carica');
+  else if (k === 'cliente') { go('anagrafica'); anaNewTipo = 'privato'; cliFormOpen = true; editingClienteId = null; cliPrefill = null; mounted = null; render(); }
+  else if (k === 'motore') { go('riparazioni'); ripDraft = ripVuota(); render(); const i = $('#ripQc'); if (i) i.focus(); }
+  else if (k === 'centralina') { go('centraline'); cenDraft = ripVuota(); render(); const i = $('#cenQc'); if (i) i.focus(); }
+}
 document.addEventListener('click', e => {
+  if (!e.target.closest('#nuovoWrap')) nuovoToggle(false);
   if (e.target.id === 'overlay') { detailId = null; renderDetail(); return; }
   if (e.target.id === 'lstOv') { lstClose(); return; }
   if (e.target.id === 'buOv') { buClose(); return; }
@@ -9,6 +25,13 @@ document.addEventListener('click', e => {
   const id = t.dataset.id;
   switch (t.dataset.act) {
     case 'go': go(t.dataset.view); break;
+    case 'pano-mode': panoSetMode(t.dataset.mode); break;
+    case 'pano-finder': panoFinder(t.dataset.k); break;
+    case 'pano-new': panoNuovo(t.dataset.fascia); break;
+    case 'pano-liberi': panoLiberi = !panoLiberi; render(); break;
+    case 'pano-maps': break;   // link a Google Maps dentro la scheda: si apre il link, non la scheda
+    case 'nuovo-menu': nuovoToggle(); break;
+    case 'nuovo': nuovoToggle(false); nuovoDa(t.dataset.k); break;
     case 'open-riprogr-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_riprogr'; flt.w = ''; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'open-unassigned-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_fare'; flt.w = '_none'; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'prev': setDate(shift(date, -1)); break;
@@ -78,7 +101,7 @@ document.addEventListener('click', e => {
       r.avvisatoIl = new Date().toISOString(); ripWrite(r); render(); break;
     }
     case 'rip-tab': ripTab = t.dataset.tab; render(); break;
-    case 'rip-new': ripDraft = {id: '', num: '', q: '', cliente: '', clienteId: '', telefono: '', free: false, cn: '', tel: '', modello: '', matricola: '', difetto: '', accessori: '', data: ripToday(), stato: 'ricevuto', nota: ''}; render(); { const i = $('#ripQc'); if (i) i.focus(); } break;
+    case 'rip-new': ripDraft = ripVuota(); render(); { const i = $('#ripQc'); if (i) i.focus(); } break;
     case 'rip-cancel': ripDraft = null; render(); break;
     case 'rip-pickc': { const c = clienti.find(x => x.id === t.dataset.cid); if (c && ripDraft) { ripDraft.cliente = nomeCliente(c); ripDraft.clienteId = c.id; ripDraft.telefono = c.telefono || ''; ripDraft.q = ''; render(); } break; }
     case 'rip-nocli': if (ripDraft) { ripDraft.cliente = ''; ripDraft.clienteId = ''; ripDraft.telefono = ''; render(); } break;
@@ -140,7 +163,7 @@ document.addEventListener('click', e => {
       r.avvisatoIl = new Date().toISOString(); ripWrite(r); render(); break;
     }
     case 'cen-tab': cenTab = t.dataset.tab; render(); break;
-    case 'cen-new': cenDraft = {id: '', num: '', q: '', cliente: '', clienteId: '', telefono: '', free: false, cn: '', tel: '', modello: '', matricola: '', difetto: '', accessori: '', data: ripToday(), stato: 'ricevuto', nota: ''}; render(); { const i = $('#cenQc'); if (i) i.focus(); } break;
+    case 'cen-new': cenDraft = ripVuota(); render(); { const i = $('#cenQc'); if (i) i.focus(); } break;
     case 'cen-cancel': cenDraft = null; render(); break;
     case 'cen-pickc': { const c = clienti.find(x => x.id === t.dataset.cid); if (c && cenDraft) { cenDraft.cliente = nomeCliente(c); cenDraft.clienteId = c.id; cenDraft.telefono = c.telefono || ''; cenDraft.q = ''; render(); } break; }
     case 'cen-nocli': if (cenDraft) { cenDraft.cliente = ''; cenDraft.clienteId = ''; cenDraft.telefono = ''; render(); } break;
@@ -572,6 +595,7 @@ document.addEventListener('submit', e => {
   else if (f.id === 'aziendaForm') saveAzienda(f);
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') nuovoToggle(false);
   if (e.target && e.target.id === 'fVia' && acItems.length) {
     if (e.key === 'ArrowDown') { e.preventDefault(); acMove(1); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); acMove(-1); return; }
