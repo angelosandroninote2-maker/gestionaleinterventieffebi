@@ -788,7 +788,7 @@ function viewMuletti(){
 /* ---- riparazioni motori (banco): salvate come documenti 'interventi' con rip:true, fuori dall'agenda ----
    stato: da_fare = Ricevuto · fatto = Riparato e provato · non_fatto = Non riparato · consegnato:true = Consegnato */
 let ripMatId = '';
-let rips = [], ripTab = 'ricevuto', ripQ = '', ripDraft = null, ripChoose = null, ripWOpen = false, ripWId = null, ripWTab = 'da', ripNote = '';
+let rips = [], ripDraft = null, ripWOpen = false, ripWId = null, ripWTab = 'da', ripNote = '';
 const RIP_ST = {ricevuto: 'Ricevuto', riparato: 'Riparato e provato', non_riparato: 'Non riparato', consegnato: 'Consegnato'};
 const ripState = r => r.consegnato ? 'consegnato' : r.stato === 'fatto' ? 'riparato' : r.stato === 'non_fatto' ? 'non_riparato' : 'ricevuto';
 const ripCls = s => s === 'riparato' || s === 'consegnato' ? 'st-fatto' : s === 'non_riparato' ? 'st-non_fatto' : 'st-da_fare';
@@ -806,31 +806,6 @@ function cleanRip(o){
   if (o.consegnato) { r.consegnato = true; r.consegnaIl = str(o.consegnaIl, 30); }
   return r;
 }
-function ripCliRes(){
-  const q = (ripDraft.q || '').trim().toLowerCase();
-  if (q.length < 2) return '<p class="muted" style="margin:0">Scrivi almeno 2 lettere del nome.</p>';
-  const l = clienti.filter(c => (nomeCliente(c) + ' ' + (c.citta || '')).toLowerCase().indexOf(q) >= 0).slice(0, 8);
-  return l.length ? l.map(c => `<button class="abbrow" data-act="rip-pickc" data-cid="${esc(c.id)}"><span><strong>${esc(nomeCliente(c))}</strong><small>${esc([c.citta, c.telefono].filter(Boolean).join(' · '))}</small></span><span class="btn small">Scegli</span></button>`).join('')
-    : '<p class="muted" style="margin:0">Nessun cliente trovato: puoi scrivere il nome a mano.</p>';
-}
-function ripFormHtml(){
-  const d = ripDraft, edit = !!d.id;
-  const cli = d.cliente ? `<div class="matsel"><strong>${esc(d.cliente)}</strong><small>${esc(d.telefono || '')}</small></div><div class="job-actions"><button class="btn small" data-act="rip-nocli">Cambia cliente</button></div>`
-    : d.free ? `<label class="field"><span>Nome del cliente</span><input id="ripCn" maxlength="120" value="${esc(d.cn)}" autocomplete="off"></label>
-        <label class="field"><span>Telefono (facoltativo)</span><input id="ripTel" maxlength="40" value="${esc(d.tel)}" autocomplete="off"></label>
-        <div class="job-actions"><button class="btn small" data-act="rip-search">Cerca in anagrafica</button></div>`
-    : `<label class="field"><span>Cliente</span><input id="ripQc" type="search" value="${esc(d.q)}" placeholder="Cerca per nome" autocomplete="off"></label><div id="ripCres">${ripCliRes()}</div>
-        <div class="job-actions"><button class="btn small" data-act="rip-free">Cliente non in anagrafica: scrivo il nome</button></div>`;
-  return `${cli}
-    <label class="field"><span>Modello del motore</span><input id="ripMod" maxlength="120" value="${esc(d.modello)}" placeholder="Es. BFT Ares 1500" autocomplete="off"></label>
-    <label class="field"><span>Matricola (facoltativa)</span><input id="ripMat" maxlength="60" value="${esc(d.matricola)}" autocomplete="off"></label>
-    <label class="field"><span>Difetto dichiarato</span><textarea id="ripDif" maxlength="500" rows="3">${esc(d.difetto)}</textarea></label>
-    <label class="field"><span>Accessori consegnati (facoltativo)</span><input id="ripAcc" maxlength="200" value="${esc(d.accessori)}" placeholder="Es. scheda, trasformatore, telecomando" autocomplete="off"></label>
-    <label class="field"><span>Data di ingresso</span><input id="ripDat" type="date" value="${esc(d.data)}"></label>
-    ${edit ? `<label class="field"><span>Stato</span><select id="ripSt">${['ricevuto', 'riparato', 'non_riparato'].map(k => `<option value="${k}"${d.stato === k ? ' selected' : ''}>${RIP_ST[k]}</option>`).join('')}</select></label>
-    <label class="field"><span>Nota: cosa è stato fatto</span><textarea id="ripNot" maxlength="500" rows="3">${esc(d.nota)}</textarea></label>` : ''}
-    <div class="job-actions"><button class="btn primary" data-act="rip-save">${ic('check', 16)}Salva</button><button class="btn ghost" data-act="rip-cancel">Annulla</button></div>`;
-}
 /* più numeri nello stesso campo: separati da " / ", ";", "," + spazio, " e " o a capo (il trattino e la barra dentro un numero, come 0736/41670, restano uniti) */
 const telList = s => String(s || '').split(/\s+\/\s+|\s*[;\n]\s*|,\s+|\s+-\s+|\s+e\s+/i).map(x => x.trim()).filter(x => x.replace(/\D/g, '').length >= 6);
 const telKind = n => { let d = String(n).replace(/[^\d+]/g, ''); if (d[0] === '+') d = d.slice(1); else if (d.indexOf('00') === 0) d = d.slice(2); if (d.indexOf('39') === 0 && d.length > 10) d = d.slice(2); return d[0] === '3' ? 'cell.' : d[0] === '0' ? 'fisso' : ''; };
@@ -845,61 +820,30 @@ function ripWaText(r){
   const corpo = s === 'non_riparato' ? `purtroppo il suo motore ${m} (pratica ${r.num}) non è riparabile. La preghiamo di contattarci per le alternative o per il ritiro.` : `il suo motore ${m} (pratica ${r.num}) è stato riparato e provato: può passare a ritirarlo.`;
   return `Buongiorno, ${corpo}${tel}${az ? '\n' + az : ''}`;
 }
-/* foglio A4 da attaccare al motore: numero, data, cliente, telefono, difetto, modello */
+/* foglio A4 da attaccare al motore o alla centralina: numero (anche come codice a barre Code 128, da sparare con la pistola), data, cliente, telefono, difetto, modello */
+const ripLabelHtml = r => `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Riparazione ${esc(r.num)}</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}html{color-scheme:light;background:#fff}body{background:#fff;margin:0;padding:15mm;font-family:Arial,Helvetica,sans-serif;color:#000}.n{display:flex;justify-content:space-between;align-items:flex-start;gap:6mm;font-size:20pt;font-weight:700;border-bottom:3pt solid #000;padding-bottom:4mm;margin-bottom:10mm}.n .nd{display:flex;flex-direction:column;gap:2mm}.n .nd small{font-size:14pt;font-weight:400}.bc{background:#fff;padding:0 5mm;text-align:center;flex:none}.bc svg{display:block;width:60mm;height:18mm}.bc .bt{font:400 11pt/1 'Courier New',monospace;letter-spacing:.12em;margin-top:1.5mm}.l{font-size:12pt;text-transform:uppercase;letter-spacing:.06em;margin:0 0 2mm}.c{font-size:36pt;font-weight:700;line-height:1.1;margin-bottom:10mm;word-break:break-word}.t{font-size:32pt;font-weight:700;margin-bottom:10mm}.d{font-size:22pt;line-height:1.3;white-space:pre-wrap;word-break:break-word;margin-bottom:10mm}.m{font-size:16pt;border-top:1pt solid #000;padding-top:4mm}</style></head><body><div class="n"><span class="nd"><span>${esc(r.num)}</span><small>Entrata ${esc(dmy(r.data))}</small></span>${r.num ? `<div class="bc">${code128Svg(r.num)}<div class="bt">${esc(r.num)}</div></div>` : ''}</div><p class="l">Cliente</p><div class="c">${esc(r.cliente)}</div><p class="l">Telefono</p><div class="t">${r.telefono ? esc(r.telefono) : '—'}</div><p class="l">Difetto</p><div class="d">${esc(r.difetto || '—')}</div><div class="m">${esc(r.modello)}${r.matricola ? ' · matr. ' + esc(r.matricola) : ''}</div></body></html>`;
 function ripLabel(r){
-  const h = `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Riparazione ${esc(r.num)}</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;padding:15mm;font-family:Arial,Helvetica,sans-serif;color:#000}.n{display:flex;justify-content:space-between;font-size:20pt;font-weight:700;border-bottom:3pt solid #000;padding-bottom:4mm;margin-bottom:10mm}.l{font-size:12pt;text-transform:uppercase;letter-spacing:.06em;margin:0 0 2mm}.c{font-size:36pt;font-weight:700;line-height:1.1;margin-bottom:10mm;word-break:break-word}.t{font-size:32pt;font-weight:700;margin-bottom:10mm}.d{font-size:22pt;line-height:1.3;white-space:pre-wrap;word-break:break-word;margin-bottom:10mm}.m{font-size:16pt;border-top:1pt solid #000;padding-top:4mm}</style></head><body><div class="n"><span>${esc(r.num)}</span><span>${esc(dmy(r.data))}</span></div><p class="l">Cliente</p><div class="c">${esc(r.cliente)}</div><p class="l">Telefono</p><div class="t">${r.telefono ? esc(r.telefono) : '—'}</div><p class="l">Difetto</p><div class="d">${esc(r.difetto || '—')}</div><div class="m">${esc(r.modello)}${r.matricola ? ' · matr. ' + esc(r.matricola) : ''}</div></body></html>`;
+  const h = ripLabelHtml(r);
   const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(f);
   const d = f.contentDocument; d.open(); d.write(h); d.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch(e) { toast('Non riesco ad aprire la stampa.'); } }, 250);
   setTimeout(() => f.remove(), 120000);
 }
-function ripCard(r){
-  const s = ripState(r);
-  return `<div class="panel" style="margin-bottom:10px"><div class="row" style="border:0;padding:0"><div class="row-main"><strong>${esc(r.modello)}${r.matricola ? ' · ' + esc(r.matricola) : ''}</strong><small>${esc(r.num)} · ${esc(r.cliente)} · dal ${esc(dmy(r.data))}</small></div><span class="stat ${ripCls(s)}">${RIP_ST[s]}</span></div>
-    ${r.difetto ? `<p class="desc" style="margin:8px 0 0"><b>Difetto:</b> ${esc(r.difetto)}</p>` : ''}
-    ${r.accessori ? `<p class="desc" style="margin:4px 0 0"><b>Accessori:</b> ${esc(r.accessori)}</p>` : ''}
-    ${r.noteLavoratore ? `<p class="desc" style="margin:4px 0 0"><b>Eseguito:</b> ${esc(r.noteLavoratore)}</p>` : ''}
-    ${hoursOf(r) && r.stato === 'fatto' ? `<p class="desc" style="margin:4px 0 0"><b>Ore:</b> ${esc(fmtOre(hoursOf(r).ore))}${matLines(r).length ? ' · <b>Ricambi indicati:</b> ' + esc(plural(matLines(r).length, 'riga', 'righe')) : ''}</p>` : ''}
-    ${r.preFatturaId ? `<p style="margin:6px 0 0"><span class="tag type">Pre-fatturato ${esc(((prefatture.find(p => p.id === r.preFatturaId) || {}).numero) || '')}</span></p>` : r.prefat ? '<p style="margin:6px 0 0"><span class="tag type">In pre-fatturazione</span></p>' : ''}
-    ${r.avvisatoIl ? `<p class="muted" style="margin:6px 0 0">WhatsApp aperto il ${esc(new Date(r.avvisatoIl).toLocaleString('it-IT', {dateStyle: 'short', timeStyle: 'short'}))}</p>` : ''}
-    ${ripMatId === r.id ? ripMatHtml(r) : ''}
-    <div class="job-actions">${telBtns(r.telefono, 'btn small', 14)}
-      <button class="btn small${ripMatId === r.id ? ' primary' : ''}" data-act="rip-mat" data-id="${esc(r.id)}">${ic('box', 14)}Ricambi, ore e pre-fattura</button>
-      ${s === 'riparato' || s === 'non_riparato' ? `<button class="btn small primary" data-act="rip-cons" data-id="${esc(r.id)}">${ic('check', 14)}Segna consegnato</button>` : ''}
-      ${s === 'consegnato' ? `<button class="btn small" data-act="rip-unc" data-id="${esc(r.id)}">Annulla consegna</button>` : ''}
-      <button class="btn small" data-act="rip-label" data-id="${esc(r.id)}">Stampa foglio A4</button>
-      ${(s === 'riparato' || s === 'non_riparato') && r.telefono ? `<button class="btn small" data-act="rip-wa" data-id="${esc(r.id)}">Avvisa su WhatsApp</button>` : ''}
-      <button class="btn small" data-act="rip-edit" data-id="${esc(r.id)}">${ic('edit', 14)}Modifica</button><button class="icon-btn small" data-act="rip-del" data-id="${esc(r.id)}" aria-label="Elimina">${ic('trash', 16)}</button></div></div>`;
+/* totale della riparazione (IVA esclusa): manodopera + ricambi conosciuti su questo dispositivo (quelli della scheda aperta, altrimenti il materiale già caricato) */
+function ripTotale(r){
+  const ml = matD[r.id] || materiali.filter(m => m.jobId === r.id);
+  return baseOf(r) + ml.filter(x => !x.annullato).reduce((a, x) => a + (Number(x.qta) || 0) * (matPrezzo(x) || 0), 0);
 }
-/* ufficio: ricambi, ore, manodopera e invio in pre-fatturazione di una riparazione */
+/* ufficio: ricambi, ore, manodopera e invio in pre-fatturazione di una riparazione (motore o centralina) */
 function ripMatHtml(r){
-  const h = hoursOf(r), lock = !!r.preFatturaId, m = manodOf(r), fatto = r.stato === 'fatto';
-  const tot = baseOf(r) + matOf(r.id).filter(x => !x.annullato).reduce((a, x) => a + (Number(x.qta) || 0) * (matPrezzo(x) || 0), 0);
+  const h = hoursOf(r), lock = !!r.preFatturaId, m = manodOf(r), fatto = r.stato === 'fatto', tot = ripTotale(r);
   return `<div class="fotobox" style="margin-top:10px">
     <label class="field" style="margin:0 0 8px"><span>Ore di lavoro</span><select data-riphrs="1" data-id="${esc(r.id)}"${lock || r.stato === 'non_fatto' ? ' disabled' : ''}>${oreOpts(h && r.stato !== 'non_fatto' ? h.ore : '')}</select></label>
     ${m ? `<p style="margin:0 0 8px"><b>Manodopera:</b> ${esc(manodTxt(m))} = <b>${esc(fmtEur(m.importo))}</b></p>` : h && !costoOra() ? '<p class="muted" style="margin:0 0 8px">Imposta il costo orario in Pre-fatturazione → Dati della tua azienda per calcolare la manodopera.</p>' : ''}
     ${usingDb ? matStripOffice(r) : ''}
     <p style="margin:8px 0"><b>Totale riparazione (IVA esclusa): ${esc(fmtEur(tot))}</b></p>
     <div class="job-actions">${lock ? '<span class="muted">Già in pre-fattura.</span>' : fatto ? `<button class="btn small${r.prefat ? '' : ' primary'}" data-act="rip-prefat" data-id="${esc(r.id)}">${ic(r.prefat ? 'check' : 'filetext', 14)}${r.prefat ? 'In pre-fatturazione: togli' : 'Manda in pre-fatturazione'}</button>` : '<span class="muted">Va in pre-fatturazione quando è «Riparato e provato».</span>'}</div></div>`;
-}
-function ripListHtml(){
-  const q = ripQ.trim().toLowerCase();
-  const l = rips.filter(r => ripState(r) === ripTab && (!q || [r.num, r.cliente, r.modello, r.matricola].join(' ').toLowerCase().indexOf(q) >= 0))
-    .sort((a, b) => ripTab === 'ricevuto' ? String(a.data + a.num).localeCompare(String(b.data + b.num)) : String(b.consegnaIl || b.esitoIl || b.data).localeCompare(String(a.consegnaIl || a.esitoIl || a.data)));
-  return l.length ? l.slice(0, 100).map(ripCard).join('') + (l.length > 100 ? '<p class="muted">Mostro le prime 100: restringi la ricerca.</p>' : '') : '<p class="muted">Nessuna riparazione in questa categoria.</p>';
-}
-function viewRiparazioni(){
-  const cn = {ricevuto: 0, riparato: 0, non_riparato: 0, consegnato: 0}; rips.forEach(r => { cn[ripState(r)]++; });
-  const wk = ripWorker(), act = workers.filter(w => w.attivo !== false), cur = ripChoose === null ? (wk ? wk.id : '') : ripChoose;
-  const tab = (k, l) => `<button class="btn small${ripTab === k ? ' primary' : ''}" data-act="rip-tab" data-tab="${k}">${l} (${cn[k]})</button>`;
-  return `<div class="pagehead"><div><h2>Motori</h2><p class="sub">Motori in laboratorio</p></div><button class="btn primary" data-act="rip-new">${ic('plus', 16)}Nuova riparazione</button></div>
-  ${ripDraft ? `<div class="panel"><h2 class="panel-title">${ripDraft.id ? 'Modifica ' + esc(ripDraft.num) : 'Nuova riparazione'}</h2>${ripFormHtml()}</div>` : ''}
-  <div class="panel"><h2 class="panel-title">Chi ripara i motori</h2>${act.length ? `<label class="field"><span>Lavoratore</span><select id="ripWsel"><option value="">— nessuno —</option>${act.map(w => `<option value="${esc(w.id)}"${cur === w.id ? ' selected' : ''}>${esc(w.nome)}</option>`).join('')}</select></label>
-    <div class="job-actions"><button class="btn" data-act="rip-setw">Salva</button></div>${wk ? '' : '<p class="muted">Finché non scegli chi ripara, nessun lavoratore vede le riparazioni.</p>'}` : '<p class="muted">Prima inserisci i lavoratori.</p>'}</div>
-  <div class="job-actions" style="margin:10px 0">${tab('ricevuto', 'Ricevuti')}${tab('riparato', 'Riparati')}${tab('non_riparato', 'Non riparati')}${tab('consegnato', 'Consegnati')}</div>
-  <label class="field"><span>Cerca</span><input id="ripSearch" type="search" value="${esc(ripQ)}" placeholder="Numero, cliente, modello o matricola" autocomplete="off"></label>
-  <div id="ripList">${ripListHtml()}</div>`;
 }
 /* lato lavoratore: solo chi ha il flag "ripara" vede il pulsante Riparazioni */
 function ripWListHtml(){
@@ -946,70 +890,13 @@ function ripWRender(){
   if (ft) { const n = $('#ripWnote'); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fe); } catch(e){} } }
 }
 /* ---- centraline in riparazione: stesso modulo dei motori, dati separati (rip:true + cat:'c'), flag lavoratore riparaC ---- */
-let cens = [], cenTab = 'ricevuto', cenQ = '', cenDraft = null, cenChoose = null, cenWOpen = false, cenWId = null, cenWTab = 'da', cenNote = '';
+let cens = [], cenDraft = null, cenWOpen = false, cenWId = null, cenWTab = 'da', cenNote = '';
 const cenWorker = () => workers.find(w => w.riparaC) || null;
 function cenNum(){ const y = new Date().getFullYear(); let m = 0; cens.forEach(r => { const x = /^C-(\d{4})-(\d+)$/.exec(r.num || ''); if (x && Number(x[1]) === y) m = Math.max(m, Number(x[2])); }); return 'C-' + y + '-' + String(m + 1).padStart(3, '0'); }
-function cenCliRes(){
-  const q = (cenDraft.q || '').trim().toLowerCase();
-  if (q.length < 2) return '<p class="muted" style="margin:0">Scrivi almeno 2 lettere del nome.</p>';
-  const l = clienti.filter(c => (nomeCliente(c) + ' ' + (c.citta || '')).toLowerCase().indexOf(q) >= 0).slice(0, 8);
-  return l.length ? l.map(c => `<button class="abbrow" data-act="cen-pickc" data-cid="${esc(c.id)}"><span><strong>${esc(nomeCliente(c))}</strong><small>${esc([c.citta, c.telefono].filter(Boolean).join(' · '))}</small></span><span class="btn small">Scegli</span></button>`).join('')
-    : '<p class="muted" style="margin:0">Nessun cliente trovato: puoi scrivere il nome a mano.</p>';
-}
-function cenFormHtml(){
-  const d = cenDraft, edit = !!d.id;
-  const cli = d.cliente ? `<div class="matsel"><strong>${esc(d.cliente)}</strong><small>${esc(d.telefono || '')}</small></div><div class="job-actions"><button class="btn small" data-act="cen-nocli">Cambia cliente</button></div>`
-    : d.free ? `<label class="field"><span>Nome del cliente</span><input id="cenCn" maxlength="120" value="${esc(d.cn)}" autocomplete="off"></label>
-        <label class="field"><span>Telefono (facoltativo)</span><input id="cenTel" maxlength="40" value="${esc(d.tel)}" autocomplete="off"></label>
-        <div class="job-actions"><button class="btn small" data-act="cen-search">Cerca in anagrafica</button></div>`
-    : `<label class="field"><span>Cliente</span><input id="cenQc" type="search" value="${esc(d.q)}" placeholder="Cerca per nome" autocomplete="off"></label><div id="cenCres">${cenCliRes()}</div>
-        <div class="job-actions"><button class="btn small" data-act="cen-free">Cliente non in anagrafica: scrivo il nome</button></div>`;
-  return `${cli}
-    <label class="field"><span>Modello della centralina</span><input id="cenMod" maxlength="120" value="${esc(d.modello)}" placeholder="Es. BFT Thalia" autocomplete="off"></label>
-    <label class="field"><span>Matricola (facoltativa)</span><input id="cenMat" maxlength="60" value="${esc(d.matricola)}" autocomplete="off"></label>
-    <label class="field"><span>Difetto dichiarato</span><textarea id="cenDif" maxlength="500" rows="3">${esc(d.difetto)}</textarea></label>
-    <label class="field"><span>Accessori consegnati (facoltativo)</span><input id="cenAcc" maxlength="200" value="${esc(d.accessori)}" placeholder="Es. scheda, trasformatore, telecomando" autocomplete="off"></label>
-    <label class="field"><span>Data di ingresso</span><input id="cenDat" type="date" value="${esc(d.data)}"></label>
-    ${edit ? `<label class="field"><span>Stato</span><select id="cenSt">${['ricevuto', 'riparato', 'non_riparato'].map(k => `<option value="${k}"${d.stato === k ? ' selected' : ''}>${RIP_ST[k]}</option>`).join('')}</select></label>
-    <label class="field"><span>Nota: cosa è stato fatto</span><textarea id="cenNot" maxlength="500" rows="3">${esc(d.nota)}</textarea></label>` : ''}
-    <div class="job-actions"><button class="btn primary" data-act="cen-save">${ic('check', 16)}Salva</button><button class="btn ghost" data-act="cen-cancel">Annulla</button></div>`;
-}
 function cenWaText(r){
   const s = ripState(r), m = r.modello + (r.matricola ? ' (matr. ' + r.matricola + ')' : ''), az = 'EFFEBI S.R.L.', tel = azienda && azienda.telefono ? ' Per informazioni: ' + azienda.telefono + '.' : '';
   const corpo = s === 'non_riparato' ? `purtroppo la sua centralina ${m} (pratica ${r.num}) non è riparabile. La preghiamo di contattarci per le alternative o per il ritiro.` : `la sua centralina ${m} (pratica ${r.num}) è stata riparata e provata: può passare a ritirarla.`;
   return `Buongiorno, ${corpo}${tel}${az ? '\n' + az : ''}`;
-}
-function cenCard(r){
-  const s = ripState(r);
-  return `<div class="panel" style="margin-bottom:10px"><div class="row" style="border:0;padding:0"><div class="row-main"><strong>${esc(r.modello)}${r.matricola ? ' · ' + esc(r.matricola) : ''}</strong><small>${esc(r.num)} · ${esc(r.cliente)} · dal ${esc(dmy(r.data))}</small></div><span class="stat ${ripCls(s)}">${RIP_ST[s]}</span></div>
-    ${r.difetto ? `<p class="desc" style="margin:8px 0 0"><b>Difetto:</b> ${esc(r.difetto)}</p>` : ''}
-    ${r.accessori ? `<p class="desc" style="margin:4px 0 0"><b>Accessori:</b> ${esc(r.accessori)}</p>` : ''}
-    ${r.noteLavoratore ? `<p class="desc" style="margin:4px 0 0"><b>Eseguito:</b> ${esc(r.noteLavoratore)}</p>` : ''}
-    ${r.avvisatoIl ? `<p class="muted" style="margin:6px 0 0">WhatsApp aperto il ${esc(new Date(r.avvisatoIl).toLocaleString('it-IT', {dateStyle: 'short', timeStyle: 'short'}))}</p>` : ''}
-    <div class="job-actions">${telBtns(r.telefono, 'btn small', 14)}
-      ${s === 'riparato' || s === 'non_riparato' ? `<button class="btn small primary" data-act="cen-cons" data-id="${esc(r.id)}">${ic('check', 14)}Segna consegnato</button>` : ''}
-      ${s === 'consegnato' ? `<button class="btn small" data-act="cen-unc" data-id="${esc(r.id)}">Annulla consegna</button>` : ''}
-      <button class="btn small" data-act="cen-label" data-id="${esc(r.id)}">Stampa foglio A4</button>
-      ${(s === 'riparato' || s === 'non_riparato') && r.telefono ? `<button class="btn small" data-act="cen-wa" data-id="${esc(r.id)}">Avvisa su WhatsApp</button>` : ''}
-      <button class="btn small" data-act="cen-edit" data-id="${esc(r.id)}">${ic('edit', 14)}Modifica</button><button class="icon-btn small" data-act="cen-del" data-id="${esc(r.id)}" aria-label="Elimina">${ic('trash', 16)}</button></div></div>`;
-}
-function cenListHtml(){
-  const q = cenQ.trim().toLowerCase();
-  const l = cens.filter(r => ripState(r) === cenTab && (!q || [r.num, r.cliente, r.modello, r.matricola].join(' ').toLowerCase().indexOf(q) >= 0))
-    .sort((a, b) => cenTab === 'ricevuto' ? String(a.data + a.num).localeCompare(String(b.data + b.num)) : String(b.consegnaIl || b.esitoIl || b.data).localeCompare(String(a.consegnaIl || a.esitoIl || a.data)));
-  return l.length ? l.slice(0, 100).map(cenCard).join('') + (l.length > 100 ? '<p class="muted">Mostro le prime 100: restringi la ricerca.</p>' : '') : '<p class="muted">Nessuna riparazione in questa categoria.</p>';
-}
-function viewCentraline(){
-  const cn = {ricevuto: 0, riparato: 0, non_riparato: 0, consegnato: 0}; cens.forEach(r => { cn[ripState(r)]++; });
-  const wk = cenWorker(), act = workers.filter(w => w.attivo !== false), cur = cenChoose === null ? (wk ? wk.id : '') : cenChoose;
-  const tab = (k, l) => `<button class="btn small${cenTab === k ? ' primary' : ''}" data-act="cen-tab" data-tab="${k}">${l} (${cn[k]})</button>`;
-  return `<div class="pagehead"><div><h2>Centraline</h2><p class="sub">Centraline in laboratorio</p></div><button class="btn primary" data-act="cen-new">${ic('plus', 16)}Nuova riparazione</button></div>
-  ${cenDraft ? `<div class="panel"><h2 class="panel-title">${cenDraft.id ? 'Modifica ' + esc(cenDraft.num) : 'Nuova riparazione'}</h2>${cenFormHtml()}</div>` : ''}
-  <div class="panel"><h2 class="panel-title">Chi ripara le centraline</h2>${act.length ? `<label class="field"><span>Lavoratore</span><select id="cenWsel"><option value="">— nessuno —</option>${act.map(w => `<option value="${esc(w.id)}"${cur === w.id ? ' selected' : ''}>${esc(w.nome)}</option>`).join('')}</select></label>
-    <div class="job-actions"><button class="btn" data-act="cen-setw">Salva</button></div>${wk ? '' : '<p class="muted">Finché non scegli chi ripara, nessun lavoratore vede le riparazioni.</p>'}` : '<p class="muted">Prima inserisci i lavoratori.</p>'}</div>
-  <div class="job-actions" style="margin:10px 0">${tab('ricevuto', 'Ricevuti')}${tab('riparato', 'Riparati')}${tab('non_riparato', 'Non riparati')}${tab('consegnato', 'Consegnati')}</div>
-  <label class="field"><span>Cerca</span><input id="cenSearch" type="search" value="${esc(cenQ)}" placeholder="Numero, cliente, modello o matricola" autocomplete="off"></label>
-  <div id="cenList">${cenListHtml()}</div>`;
 }
 function cenWListHtml(){
   const mine = cens.filter(r => !r.consegnato), by = (a, b) => String(a.data + a.num).localeCompare(String(b.data + b.num));

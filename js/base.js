@@ -505,6 +505,27 @@ function waHref(w, list){
   return 'https://wa.me/' + n + '?text=' + encodeURIComponent(out.join('\n').trim());
 }
 
+/* ---------- codice a barre ---------- */
+/* Code 128 (set B), senza librerie: per il numero pratica sul foglio A4 di motori e centraline (R-2026-014, C-2026-003).
+   Ogni simbolo = 6 larghezze (barra, spazio, barra…) per 11 moduli; lo stop ne ha 7 (13 moduli). */
+const C128 = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 ' +
+  '221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 ' +
+  '231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 ' +
+  '314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 ' +
+  '111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 ' +
+  '114131 311141 411131 211412 211214 211232 2331112').split(' ');
+/* valori dei simboli: start B (104), i caratteri (codice − 32), il controllo (modulo 103), lo stop (106) */
+function code128Val(t){
+  const v = [104]; String(t).split('').forEach(c => { const n = c.charCodeAt(0); v.push(n >= 32 && n <= 126 ? n - 32 : 31); });
+  let s = 104; for (let i = 1; i < v.length; i++) s += i * v[i];
+  v.push(s % 103, 106); return v;
+}
+/* <svg> di rettangoli neri pieni; quiet = margine bianco in moduli (il resto del margine lo dà il foglio) */
+function code128Svg(t, opt){
+  const o = Object.assign({w: '60mm', h: '18mm', quiet: 0}, opt || {}), bars = []; let x = o.quiet;
+  code128Val(t).forEach(n => C128[n].split('').forEach((d, i) => { const w = Number(d); if (i % 2 === 0) bars.push(`<rect x="${x}" y="0" width="${w}" height="100" fill="#000"/>`); x += w; }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="c128" width="${o.w}" height="${o.h}" viewBox="0 0 ${x + o.quiet} 100" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Codice a barre ${esc(t)}"><rect width="${x + o.quiet}" height="100" fill="#fff"/>${bars.join('')}</svg>`;
+}
 /* ---------- componenti ---------- */
 function dateBar(){
   return `<div class="datebar">
@@ -558,6 +579,8 @@ function jobRow(j, ctx, withDate){
 }
 
 /* ---------- menu ---------- */
+/* badge di Motori e Centraline: clienti «Da chiamare» (quello che deve fare l'ufficio) */
+function labBadge(k){ if (!canWrite) return ''; const n = labGruppi(k, '').c.length; return n ? `<span class="pill warn" title="Clienti da avvisare">${n}</span>` : ''; }
 function renderMenu(){
   const wById = workerMap();
   const day = dayJobs(date);
@@ -573,8 +596,8 @@ function renderMenu(){
     ['prefat', 'Pre-fatturazione', 'receipt', nb ? `<span class="pill warn" title="Interventi da pre-fatturare">${nb}</span>` : '', true],
     ['utenti', 'Utenti', 'shielduser', (role === 'titolare' && pendingUsers()) ? `<span class="pill warn" title="In attesa di abilitazione">${pendingUsers()}</span>` : '', true],
     ['muletti', 'Muletti', 'forklift', '', true],
-    ['riparazioni', 'Motori', 'engine', rips.filter(r => ripState(r) === 'ricevuto').length ? `<span class="pill warn" title="Motori da riparare">${rips.filter(r => ripState(r) === 'ricevuto').length}</span>` : '', true],
-    ['centraline', 'Centraline', 'chip', cens.filter(r => ripState(r) === 'ricevuto').length ? `<span class="pill warn" title="Centraline da riparare">${cens.filter(r => ripState(r) === 'ricevuto').length}</span>` : '', true],
+    ['riparazioni', 'Motori', 'engine', labBadge('rip'), true],
+    ['centraline', 'Centraline', 'chip', labBadge('cen'), true],
     ['manuali', 'Manuali', 'bookopen', '', true],
     ['archivio', 'Finder', 'search', ''],
     ['controllo', 'Controllo', 'shieldcheck', (letOggi() || 0) >= LET_LIMITE * .6 ? `<span class="pill warn" title="Letture di oggi">${Math.round(letOggi() / LET_LIMITE * 100)}%</span>` : '', true]
@@ -601,9 +624,13 @@ function render(){
   else if (view === 'utenti') { mounted = null; $('#app').innerHTML = viewUtenti(); }
   else if (view === 'controllo') { mounted = null; $('#app').innerHTML = viewControllo(); }
   else if (view === 'muletti') { mounted = null; const a = document.activeElement, fid = a && a.id && /^mul[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid && a.type !== 'date' && a.type !== 'number' ? a.selectionStart : null; $('#app').innerHTML = viewMuletti(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { if (fs !== null) n.setSelectionRange(fs, fs); } catch(e){} } } }
-  else if (view === 'riparazioni') { mounted = null; const a = document.activeElement, fid = a && a.id && /^rip[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0, mq = a && a.dataset && a.dataset.matq ? {id: a.dataset.matq, s: a.selectionStart} : null; $('#app').innerHTML = viewRiparazioni(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } }
+  else if (view === 'riparazioni' || view === 'centraline') {   // Motori e Centraline (js/laboratorio.js): fuoco, cursore e scorrimento della scheda restano dove erano
+    mounted = null; const a = document.activeElement, fid = a && a.id && /^(rip|cen)[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid && /^(text|search|tel|)$/.test(a.type || '') || (a && a.tagName === 'TEXTAREA') ? a.selectionStart : null,
+      mq = a && a.dataset && a.dataset.matq ? {id: a.dataset.matq, s: a.selectionStart} : null, op = $('#labPan .lab-pan'), sc = op ? op.scrollTop : 0;
+    $('#app').innerHTML = view === 'riparazioni' ? viewRiparazioni() : viewCentraline();
+    const np = $('#labPan .lab-pan'); if (np && op) np.scrollTop = sc;
+    if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { if (fs !== null) n.setSelectionRange(fs, fs); } catch(e){} } }
     if (mq) { const n = document.querySelector('input[data-matq="' + mq.id + '"]'); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(mq.s, mq.s); } catch(e){} } } }
-  else if (view === 'centraline') { mounted = null; const a = document.activeElement, fid = a && a.id && /^cen[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0; $('#app').innerHTML = viewCentraline(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } } }
   else if (view === 'manuali') { mounted = null; const a = document.activeElement, fid = a && a.id && /^man[TUCB]$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0; $('#app').innerHTML = viewManuali(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } } }
   else if (view === 'archivio') { if (mounted !== 'archivio') { mountArchivio(); mounted = 'archivio'; } refreshArchivio(); }
   else if (view === 'da_programmare') { mounted = null; $('#app').innerHTML = viewDaProgrammare(); }
@@ -645,7 +672,9 @@ function go(v){
   if (v === 'controllo') ctlOpenView();
   if (v === 'magazzino') { magTab = 'carico'; artId = null; scoMode = false; }
   if (v === 'anagrafica') { cliFormOpen = false; editingClienteId = null; cliPrefill = null; }
+  labReset();
   render(); window.scrollTo(0, 0);
+  labDopoGo(v);
 }
 function setDate(s){
   if (!s) return;

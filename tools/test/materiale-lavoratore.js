@@ -142,13 +142,13 @@ const pdfShot=async(b,nome)=>{ if(!OUT) return; const f=path.join(OUT,nome+'.pdf
  await shot(p,'3d-movimenti-fotocellula');
  await p.evaluate(()=>{const x=document.querySelector('#artOverlay [data-act="art-close"],#artOverlay [aria-label="Chiudi"]'); if(x) x.click();}); await w(300);
  // ---------- 4) ufficio: Ricambi, ore e pre-fattura sul motore ----------
- await goView(p,'riparazioni'); await w(400); await click(p,'[data-act="rip-tab"][data-tab="riparato"]'); await w(300);
- ok('motore: pulsante «Ricambi, ore e pre-fattura»', await click(p,'[data-act="rip-mat"][data-id="r1"]')); await w(1500);
- ok('pannello motore: ore 1,5 × 30 € = 45 €, scheda 80 €, totale 125 €', await p.evaluate(()=>{const t=document.getElementById('app').textContent; return /1 h 30 min × 30,00/.test(t)&&/45,00/.test(t)&&/SP SCHEDA LINX/.test(t)&&/80,00/.test(t)&&/125,00/.test(t);}), await p.evaluate(()=>document.getElementById('app').textContent.slice(0,1200)));
- await shot(p,'4a-motore-ricambi-ore-prefattura','[data-act="rip-mat"][data-id="r1"]');
+ await goView(p,'riparazioni'); await w(400);
+ ok('motore: la riga apre la scheda con «Ricambi, ore e pre-fattura»', await click(p,'[data-act="lab-open"][data-id="r1"]')); await w(1500);
+ ok('pannello motore: ore 1,5 × 30 € = 45 €, scheda 80 €, totale 125 €', await p.evaluate(()=>{const t=document.getElementById('app').textContent; return /Ricambi, ore e pre-fattura/i.test(t)&&/1 h 30 min × 30,00/.test(t)&&/45,00/.test(t)&&/SP SCHEDA LINX/.test(t)&&/80,00/.test(t)&&/125,00/.test(t);}), await p.evaluate(()=>document.getElementById('app').textContent.slice(0,1200)));
+ await shot(p,'4a-motore-ricambi-ore-prefattura');
  await click(p,'[data-act="rip-prefat"][data-id="r1"]'); await w(800);
  ok('motore mandato in pre-fatturazione', await p.evaluate(()=>!!(__mock.docs['fatturazione/r1']||{}).prefat));
- await shot(p,'4b-motore-in-prefatturazione','[data-act="rip-mat"][data-id="r1"]');
+ await shot(p,'4b-motore-in-prefatturazione');
  // ---------- 6) motori smontati ----------
  await goView(p,'magazzino'); await w(300);
  ok('Magazzino: scheda «Motori smontati»', await click(p,'[data-act="mag-tab"][data-tab="motori"]')); await w(500);

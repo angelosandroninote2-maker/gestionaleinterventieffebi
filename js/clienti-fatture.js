@@ -40,7 +40,7 @@ function indirizzoCliente(c){
   const loc = [c.cap, c.citta].filter(Boolean).join(' ') + (c.prov ? ' (' + c.prov + ')' : '');
   return [c.via, loc].filter(x => x && String(x).trim()).join(', ');
 }
-const billable = () => jobs.filter(j => stOf(j) === 'fatto' && !j.preFatturaId && j.prefat === true).concat(rips.filter(r => r.stato === 'fatto' && !r.preFatturaId && r.prefat === true));
+const billable = () => jobs.filter(j => stOf(j) === 'fatto' && !j.preFatturaId && j.prefat === true).concat(rips.concat(cens).filter(r => r.stato === 'fatto' && !r.preFatturaId && r.prefat === true));
 const fattiDaMandare = () => jobs.filter(j => stOf(j) === 'fatto' && !j.preFatturaId && j.prefat !== true);
 function setPrefat(id, on){
   const j = jobs.find(x => x.id === id); if (!j || !canWrite) return;

@@ -381,7 +381,7 @@ function viewAssegna(){
 function renderDetail(){
   const ov = $('#overlay'), sh = $('#sheet');
   const j = detailId ? jobs.find(x => x.id === detailId) : null;
-  fotoSubDetail(j ? j.id : ''); matSubDetail(j ? j.id : (view === 'riparazioni' && ripMatId && rips.some(r => r.id === ripMatId) ? ripMatId : ''));
+  fotoSubDetail(j ? j.id : ''); matSubDetail(j ? j.id : (ripMatId && ((view === 'riparazioni' && rips.some(r => r.id === ripMatId)) || (view === 'centraline' && cens.some(r => r.id === ripMatId))) ? ripMatId : ''));
   if (j && j.firmaIl && firmaCache[j.id] === undefined) firmaGet(j.id).then(() => { if (detailId === j.id) renderDetail(); });
   if (!j) { detailId = null; ov.hidden = true; sh.innerHTML = ''; return; }
   const wById = workerMap();

@@ -1,8 +1,6 @@
 /* Eventi: gestione di tocchi, pulsanti, campi e moduli di tutta l'app. */
 'use strict';
 /* ---------- eventi ---------- */
-/* scheda vuota di una riparazione (motore o centralina) */
-const ripVuota = () => ({id: '', num: '', q: '', cliente: '', clienteId: '', telefono: '', free: false, cn: '', tel: '', modello: '', matricola: '', difetto: '', accessori: '', data: ripToday(), stato: 'ricevuto', nota: ''});
 /* tasto rosso «+ Nuovo» nell'intestazione (titolare e ufficio) */
 function nuovoToggle(on){
   const m = $('#nuovoMenu'), b = $('#nuovoBtn'); if (!m || !b) return;
@@ -13,15 +11,17 @@ function nuovoDa(k){
   if (!canWrite) return;
   if (k === 'lavoro') go('carica');
   else if (k === 'cliente') { go('anagrafica'); anaNewTipo = 'privato'; cliFormOpen = true; editingClienteId = null; cliPrefill = null; mounted = null; render(); }
-  else if (k === 'motore') { go('riparazioni'); ripDraft = ripVuota(); render(); const i = $('#ripQc'); if (i) i.focus(); }
-  else if (k === 'centralina') { go('centraline'); cenDraft = ripVuota(); render(); const i = $('#cenQc'); if (i) i.focus(); }
+  else if (k === 'motore') { go('riparazioni'); labNuova('rip'); }
+  else if (k === 'centralina') { go('centraline'); labNuova('cen'); }
 }
 document.addEventListener('click', e => {
   if (!e.target.closest('#nuovoWrap')) nuovoToggle(false);
   if (e.target.id === 'overlay') { detailId = null; renderDetail(); return; }
   if (e.target.id === 'lstOv') { lstClose(); return; }
   if (e.target.id === 'buOv') { buClose(); return; }
+  if (e.target.id === 'labPan') { const k = labK(); if (k) labChiudi(k); return; }
   const t = e.target.closest('[data-act]'); if (!t) return;
+  if (t.dataset.act.indexOf('lab-') === 0) { labClick(t); return; }   // Motori e Centraline (js/laboratorio.js)
   const id = t.dataset.id;
   switch (t.dataset.act) {
     case 'go': go(t.dataset.view); break;
@@ -89,51 +89,8 @@ document.addEventListener('click', e => {
       d.noteLavoratore = String(mulWTxt).replace(/\s+$/, '').slice(0, 2000); d.esitoIl = new Date().toISOString(); d.esitoDa = 'lavoratore';
       mulWDirty = false; mulWrite(d); render(); toast('Lista salvata.'); break;
     }
-    case 'rip-label': { const r = rips.find(x => x.id === t.dataset.id); if (r) ripLabel(r); break; }
-    case 'rip-mat': { ripMatId = ripMatId === id ? '' : id; if (ripMatId) ensureMagData(); render(); break; }
-    case 'rip-prefat': { const r = rips.find(x => x.id === id); if (!r || r.preFatturaId) break; if (r.stato !== 'fatto') { toast('Va in pre-fatturazione solo una riparazione «Riparato e provato».'); break; }
+    case 'rip-prefat': { const r = rips.find(x => x.id === id) || cens.find(x => x.id === id); if (!r || r.preFatturaId) break; if (r.stato !== 'fatto') { toast('Va in pre-fatturazione solo una riparazione «Riparato e provato».'); break; }
       r.prefat = !r.prefat; ripWrite(r); render(); toast(r.prefat ? 'Mandata in Pre-fatturazione.' : 'Tolta dalla Pre-fatturazione.', r.prefat ? 'Apri' : '', r.prefat ? () => go('prefat') : null); break; }
-    case 'rip-wa': {
-      const r = rips.find(x => x.id === t.dataset.id); if (!r) break;
-      const n = waNum(r.telefono); if (!n) { toast('Questo numero non sembra un cellulare: WhatsApp non funziona. Chiama il cliente.'); break; }
-      const url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(ripWaText(r));
-      const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url;
-      r.avvisatoIl = new Date().toISOString(); ripWrite(r); render(); break;
-    }
-    case 'rip-tab': ripTab = t.dataset.tab; render(); break;
-    case 'rip-new': ripDraft = ripVuota(); render(); { const i = $('#ripQc'); if (i) i.focus(); } break;
-    case 'rip-cancel': ripDraft = null; render(); break;
-    case 'rip-pickc': { const c = clienti.find(x => x.id === t.dataset.cid); if (c && ripDraft) { ripDraft.cliente = nomeCliente(c); ripDraft.clienteId = c.id; ripDraft.telefono = c.telefono || ''; ripDraft.q = ''; render(); } break; }
-    case 'rip-nocli': if (ripDraft) { ripDraft.cliente = ''; ripDraft.clienteId = ''; ripDraft.telefono = ''; render(); } break;
-    case 'rip-free': if (ripDraft) { ripDraft.free = true; render(); } break;
-    case 'rip-search': if (ripDraft) { ripDraft.free = false; render(); } break;
-    case 'rip-edit': { const r = rips.find(x => x.id === t.dataset.id); if (!r) break; ripDraft = {id: r.id, num: r.num, q: '', cliente: r.cliente, clienteId: r.clienteId || '', telefono: r.telefono || '', free: false, cn: '', tel: '', modello: r.modello, matricola: r.matricola || '', difetto: r.difetto || '', accessori: r.accessori || '', data: r.data, stato: r.stato === 'fatto' ? 'riparato' : r.stato === 'non_fatto' ? 'non_riparato' : 'ricevuto', nota: r.noteLavoratore || ''}; render(); window.scrollTo(0, 0); break; }
-    case 'rip-save': {
-      const d = ripDraft; if (!d) break;
-      const cli = (d.cliente || d.cn || '').trim();
-      if (!cli) { toast('Scegli il cliente o scrivi il nome.'); break; }
-      if (!String(d.modello).trim()) { toast('Scrivi il modello del motore.'); break; }
-      if (d.stato === 'non_riparato' && String(d.nota || '').trim().length < 3) { toast('Scrivi perché non è stato riparato.'); break; }
-      const now = new Date().toISOString(); let r = d.id ? rips.find(x => x.id === d.id) : null;
-      if (!r) { r = {id: newId('r'), rip: true, num: ripNum(), ingressoIl: now, workerId: (ripWorker() || {}).id || '', stato: 'da_fare'}; rawJobs.push(r); }
-      Object.assign(r, {data: /^\d{4}-\d{2}-\d{2}$/.test(d.data) ? d.data : ripToday(), cliente: cli.slice(0, 120), clienteId: d.cliente ? d.clienteId : (r.clienteId || ''), telefono: String(d.cliente ? d.telefono : d.tel).trim().slice(0, 40),
-        modello: String(d.modello).trim().slice(0, 120), matricola: String(d.matricola).trim().slice(0, 60), difetto: String(d.difetto).trim().slice(0, 500), accessori: String(d.accessori).trim().slice(0, 200)});
-      if (d.id) {
-        const ns = {ricevuto: 'da_fare', riparato: 'fatto', non_riparato: 'non_fatto'}[d.stato] || 'da_fare';
-        if (ns !== r.stato) { r.stato = ns; if (ns !== 'da_fare') { r.esitoIl = now; r.esitoDa = 'ufficio'; } }
-        r.noteLavoratore = String(d.nota || '').trim().slice(0, 500); if (ns === 'non_fatto') r.causale = r.noteLavoratore.slice(0, 300);
-      }
-      ripDraft = null; rebuildJobs(); ripWrite(r); render(); if (d.id) toast('Riparazione salvata: ' + r.num); else toast('Riparazione salvata: ' + r.num, 'Stampa foglio A4', () => ripLabel(r)); break;
-    }
-    case 'rip-cons': case 'rip-unc': { const r = rips.find(x => x.id === t.dataset.id); if (!r) break; if (t.dataset.act === 'rip-cons') { r.consegnato = true; r.consegnaIl = new Date().toISOString(); } else { r.consegnato = false; } ripWrite(r); render(); break; }
-    case 'rip-del': { const r = rips.find(x => x.id === t.dataset.id); if (r) toast('Eliminare ' + r.num + ' (' + r.modello + ')?', 'Elimina', () => { rawJobs = rawJobs.filter(x => x.id !== r.id); rebuildJobs(); render(); fbRemove('interventi', r.id).catch(() => toast('Non sono riuscito a eliminare la riparazione.')); }); break; }
-    case 'rip-setw': {
-      const val = ripChoose === null ? (ripWorker() ? ripWorker().id : '') : ripChoose;
-      workers.forEach(w => { const want = !!val && w.id === val; if (!!w.ripara !== want) { w.ripara = want; persist('lavoratori', w); } });
-      if (val) rips.filter(r => !r.consegnato && r.workerId !== val).forEach(r => { r.workerId = val; ripWrite(r); });
-      { const md = mulDoc(); if (md && (md.workerId || '') !== (val || '')) { md.workerId = val || ''; mulWrite(md); } }
-      ripChoose = null; render(); toast(val ? 'Salvato: ora le riparazioni le vede quel lavoratore.' : 'Nessun lavoratore addetto alle riparazioni.'); break;
-    }
     case 'rip-open': ripWOpen = true; ripWId = null; ripWTab = 'da'; render(); break;
     case 'rip-wclose': ripWOpen = false; ripWId = null; render(); break;
     case 'rip-wtab': ripWTab = t.dataset.tab; render(); break;
@@ -154,47 +111,6 @@ document.addEventListener('click', e => {
       toast(a === 'rip-wok' ? 'Segnato: riparato e provato.' : a === 'rip-wno' ? 'Segnato: non riparato.' : a === 'rip-wre' ? 'Rimesso da riparare.' : 'Nota salvata.'); break;
     }
     case 'dist-run': distRun(); break;
-    case 'cen-label': { const r = cens.find(x => x.id === t.dataset.id); if (r) ripLabel(r); break; }
-    case 'cen-wa': {
-      const r = cens.find(x => x.id === t.dataset.id); if (!r) break;
-      const n = waNum(r.telefono); if (!n) { toast('Questo numero non sembra un cellulare: WhatsApp non funziona. Chiama il cliente.'); break; }
-      const url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(cenWaText(r));
-      const w = window.open(url, '_blank', 'noopener'); if (!w) location.href = url;
-      r.avvisatoIl = new Date().toISOString(); ripWrite(r); render(); break;
-    }
-    case 'cen-tab': cenTab = t.dataset.tab; render(); break;
-    case 'cen-new': cenDraft = ripVuota(); render(); { const i = $('#cenQc'); if (i) i.focus(); } break;
-    case 'cen-cancel': cenDraft = null; render(); break;
-    case 'cen-pickc': { const c = clienti.find(x => x.id === t.dataset.cid); if (c && cenDraft) { cenDraft.cliente = nomeCliente(c); cenDraft.clienteId = c.id; cenDraft.telefono = c.telefono || ''; cenDraft.q = ''; render(); } break; }
-    case 'cen-nocli': if (cenDraft) { cenDraft.cliente = ''; cenDraft.clienteId = ''; cenDraft.telefono = ''; render(); } break;
-    case 'cen-free': if (cenDraft) { cenDraft.free = true; render(); } break;
-    case 'cen-search': if (cenDraft) { cenDraft.free = false; render(); } break;
-    case 'cen-edit': { const r = cens.find(x => x.id === t.dataset.id); if (!r) break; cenDraft = {id: r.id, num: r.num, q: '', cliente: r.cliente, clienteId: r.clienteId || '', telefono: r.telefono || '', free: false, cn: '', tel: '', modello: r.modello, matricola: r.matricola || '', difetto: r.difetto || '', accessori: r.accessori || '', data: r.data, stato: r.stato === 'fatto' ? 'riparato' : r.stato === 'non_fatto' ? 'non_riparato' : 'ricevuto', nota: r.noteLavoratore || ''}; render(); window.scrollTo(0, 0); break; }
-    case 'cen-save': {
-      const d = cenDraft; if (!d) break;
-      const cli = (d.cliente || d.cn || '').trim();
-      if (!cli) { toast('Scegli il cliente o scrivi il nome.'); break; }
-      if (!String(d.modello).trim()) { toast('Scrivi il modello della centralina.'); break; }
-      if (d.stato === 'non_riparato' && String(d.nota || '').trim().length < 3) { toast('Scrivi perché non è stato riparato.'); break; }
-      const now = new Date().toISOString(); let r = d.id ? cens.find(x => x.id === d.id) : null;
-      if (!r) { r = {id: newId('c'), rip: true, cat: 'c', num: cenNum(), ingressoIl: now, workerId: (cenWorker() || {}).id || '', stato: 'da_fare'}; rawJobs.push(r); }
-      Object.assign(r, {data: /^\d{4}-\d{2}-\d{2}$/.test(d.data) ? d.data : ripToday(), cliente: cli.slice(0, 120), clienteId: d.cliente ? d.clienteId : (r.clienteId || ''), telefono: String(d.cliente ? d.telefono : d.tel).trim().slice(0, 40),
-        modello: String(d.modello).trim().slice(0, 120), matricola: String(d.matricola).trim().slice(0, 60), difetto: String(d.difetto).trim().slice(0, 500), accessori: String(d.accessori).trim().slice(0, 200)});
-      if (d.id) {
-        const ns = {ricevuto: 'da_fare', riparato: 'fatto', non_riparato: 'non_fatto'}[d.stato] || 'da_fare';
-        if (ns !== r.stato) { r.stato = ns; if (ns !== 'da_fare') { r.esitoIl = now; r.esitoDa = 'ufficio'; } }
-        r.noteLavoratore = String(d.nota || '').trim().slice(0, 500); if (ns === 'non_fatto') r.causale = r.noteLavoratore.slice(0, 300);
-      }
-      cenDraft = null; rebuildJobs(); ripWrite(r); render(); if (d.id) toast('Riparazione salvata: ' + r.num); else toast('Riparazione salvata: ' + r.num, 'Stampa foglio A4', () => ripLabel(r)); break;
-    }
-    case 'cen-cons': case 'cen-unc': { const r = cens.find(x => x.id === t.dataset.id); if (!r) break; if (t.dataset.act === 'cen-cons') { r.consegnato = true; r.consegnaIl = new Date().toISOString(); } else { r.consegnato = false; } ripWrite(r); render(); break; }
-    case 'cen-del': { const r = cens.find(x => x.id === t.dataset.id); if (r) toast('Eliminare ' + r.num + ' (' + r.modello + ')?', 'Elimina', () => { rawJobs = rawJobs.filter(x => x.id !== r.id); rebuildJobs(); render(); fbRemove('interventi', r.id).catch(() => toast('Non sono riuscito a eliminare la riparazione.')); }); break; }
-    case 'cen-setw': {
-      const val = cenChoose === null ? (cenWorker() ? cenWorker().id : '') : cenChoose;
-      workers.forEach(w => { const want = !!val && w.id === val; if (!!w.riparaC !== want) { w.riparaC = want; persist('lavoratori', w); } });
-      if (val) cens.filter(r => !r.consegnato && r.workerId !== val).forEach(r => { r.workerId = val; ripWrite(r); });
-      cenChoose = null; render(); toast(val ? 'Salvato: ora le riparazioni le vede quel lavoratore.' : 'Nessun lavoratore addetto alle riparazioni.'); break;
-    }
     case 'cen-open': cenWOpen = true; cenWId = null; cenWTab = 'da'; render(); break;
     case 'cen-wclose': cenWOpen = false; cenWId = null; render(); break;
     case 'cen-wtab': cenWTab = t.dataset.tab; render(); break;
@@ -349,11 +265,11 @@ document.addEventListener('click', e => {
     case 'mat-q': { const st = wMat[id]; if (st) { st.qta = Math.max(1, Math.min(999, st.qta + Number(t.dataset.d))); render(); renderDetail(); } break; }
     case 'mat-ok': { const st = wMat[id], j = anyJob(id); if (st && st.pick && j) { matAdd(j, st.pick, st.qta, st.ser); delete wMat[id]; render(); renderDetail(); } break; }
     case 'mat-del': { const m = matOf(t.dataset.job).find(x => x.id === t.dataset.mid); if (m) toast('Togliere «' + (m.descrizione || m.codice) + '»?', 'Togli', () => { matRemove(m); renderDetail(); }); break; }
-    case 'pf-mat': if ((anyJob(id) || {}).rip) { ensureMagData(); ripMatId = id; ripTab = ripState(anyJob(id)); view = 'riparazioni'; mounted = null; render(); window.scrollTo(0, 0); break; }
+    case 'pf-mat': if ((anyJob(id) || {}).rip) { const k = anyJob(id).cat === 'c' ? 'cen' : 'rip'; go(LAB[k].view); labApri(k, id); break; }
       ensureMagData(); detailId = id; wMat[id] = wMat[id] || {q: '', pick: null, qta: 1, ser: ''}; renderDetail();
       setTimeout(() => { const b = $('#matBox'); if (b) b.scrollIntoView({block: 'center'}); const i = document.querySelector('input[data-matq="' + id + '"]'); if (i) i.focus(); }, 60); break;
     case 'job-prefat': { const j = jobs.find(x => x.id === id); if (j) setPrefat(id, !j.prefat); break; }
-    case 'pf-unsend': { const r = rips.find(x => x.id === id); if (r) { if (!r.preFatturaId) { r.prefat = false; ripWrite(r); render(); toast('Tolta dalla Pre-fatturazione.'); } } else setPrefat(id, false); break; }
+    case 'pf-unsend': { const r = rips.find(x => x.id === id) || cens.find(x => x.id === id); if (r) { if (!r.preFatturaId) { r.prefat = false; ripWrite(r); render(); toast('Tolta dalla Pre-fatturazione.'); } } else setPrefat(id, false); break; }
     case 'job-pdf': jobPdf(id); break;
     case 'pdf-prezzi': pdfPrezzi = !!t.checked; break;
     case 'mag-flt': magFlt = t.dataset.f; magLim = MAG_PASSO; mounted = null; render(); break;
@@ -545,20 +461,9 @@ document.addEventListener('input', e => {
   if (t.dataset && t.dataset.matser) { const st = wMat[t.dataset.matser]; if (st) st.ser = t.value; return; }
   if (t.id === 'mulTesto') { mulTxt = t.value; mulDirty = true; return; }
   if (t.id === 'mulWtesto') { mulWTxt = t.value; mulWDirty = true; return; }
-  if (t.id && /^rip[A-Za-z]+$/.test(t.id)) {
-    const mp = {ripQc: 'q', ripCn: 'cn', ripTel: 'tel', ripMod: 'modello', ripMat: 'matricola', ripDif: 'difetto', ripAcc: 'accessori', ripDat: 'data', ripSt: 'stato', ripNot: 'nota'};
-    if (mp[t.id] && ripDraft) { ripDraft[mp[t.id]] = t.value; if (t.id === 'ripQc') { const r = $('#ripCres'); if (r) r.innerHTML = ripCliRes(); } return; }
-    if (t.id === 'ripSearch') { ripQ = t.value; const l = $('#ripList'); if (l) l.innerHTML = ripListHtml(); return; }
-    if (t.id === 'ripWsel') { ripChoose = t.value; return; }
-    if (t.id === 'ripWnote') { ripNote = t.value; return; }
-  }
-  if (t.id && /^cen[A-Za-z]+$/.test(t.id)) {
-    const mp = {cenQc: 'q', cenCn: 'cn', cenTel: 'tel', cenMod: 'modello', cenMat: 'matricola', cenDif: 'difetto', cenAcc: 'accessori', cenDat: 'data', cenSt: 'stato', cenNot: 'nota'};
-    if (mp[t.id] && cenDraft) { cenDraft[mp[t.id]] = t.value; if (t.id === 'cenQc') { const r = $('#cenCres'); if (r) r.innerHTML = cenCliRes(); } return; }
-    if (t.id === 'cenSearch') { cenQ = t.value; const l = $('#cenList'); if (l) l.innerHTML = cenListHtml(); return; }
-    if (t.id === 'cenWsel') { cenChoose = t.value; return; }
-    if (t.id === 'cenWnote') { cenNote = t.value; return; }
-  }
+  if (labInput(t)) return;   // Motori e Centraline: ricerca, modulo, chi ripara (js/laboratorio.js)
+  if (t.id === 'ripWnote') { ripNote = t.value; return; }
+  if (t.id === 'cenWnote') { cenNote = t.value; return; }
   if (t.id && /^man[TUCB]$/.test(t.id)) { manDraft[{manT: 't', manU: 'u', manC: 'c', manB: 'b'}[t.id]] = t.value; return; }
   if (t.id === 'manQ') { manQ = t.value; const r = $('#manRes'); if (r) r.innerHTML = manResHtml(); return; }
   if (stoAdd && t.id && /^sto(Q|Desc|Cod|Ser|Note|Data)$/.test(t.id)) { stoAdd[{stoQ: 'q', stoDesc: 'desc', stoCod: 'cod', stoSer: 'ser', stoNote: 'nota', stoData: 'data'}[t.id]] = t.value; if (t.id === 'stoQ') { const r = $('#stoRes'); if (r) r.innerHTML = stoResHtml(); } return; }
