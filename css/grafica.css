@@ -716,3 +716,82 @@ body.lab-lock{overflow:hidden}
 }
 @media (max-width:420px){.lab-row{flex-wrap:wrap}.lab-rm{flex:1 1 100%}.lab-row .btn.small{flex:1}.lab-pfr{width:100%}.lab-pfr .btn{flex:1}}
 @media (max-width:899px){.lab-ov.lab-fov{background:rgba(10,16,24,.55)}}
+
+/* ---------- Panoramica: ritocchi di testi e spazi (v65, stessa disposizione) ---------- */
+/* più larghezza utile sugli schermi grandi: la tabella non va più a capo parola per parola */
+@media (min-width:1300px){#app:has(.kpis){max-width:1480px}}
+#app:has(.kpis) .pagehead{margin-bottom:24px}
+#app:has(.kpis) .pagehead .sub{font-size:14.5px;font-weight:500}
+/* riquadri in alto */
+#app:has(.kpis) .kpis{gap:16px;margin-bottom:24px}
+#app:has(.kpis) .kpi{min-height:108px;padding:18px 18px 16px 70px}
+#app:has(.kpis) .kpi .kic{left:18px;top:19px}
+#app:has(.kpis) .kpi .l{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:0}
+#app:has(.kpis) .kpi .n{font-size:34px;margin-top:4px;line-height:1.1}
+#app:has(.kpis) .kpi .s{font-size:12.5px;font-weight:500;margin-top:5px}
+#app:has(.kpis) .kpi.alert .s{font-weight:600}
+/* pannelli */
+#app:has(.kpis) .dash{gap:20px}
+@media (min-width:1000px){#app:has(.kpis) .dash{grid-template-columns:minmax(0,2.15fr) minmax(320px,1fr)}}
+#app:has(.kpis) .dash .stack{gap:20px}
+#app:has(.kpis) .dash .panel{padding:22px 22px 20px}
+#app:has(.kpis) .dash .panel-title{font-size:17px;margin-bottom:16px}
+#app:has(.kpis) .dash .split .panel-title{margin:0}
+#app:has(.kpis) .dash .split{margin-bottom:18px}
+#app:has(.kpis) .dash .split .muted{font-size:13px;font-weight:500}
+#app:has(.kpis) .dash .split .muted:last-child{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+#app:has(.kpis) .dash .progress{height:7px}
+/* tabella del programma */
+#app:has(.kpis) .dash .tbl-wrap{margin-top:20px}
+#app:has(.kpis) .dash .tbl thead th{font-size:11px;padding:12px 11px;letter-spacing:.06em}
+#app:has(.kpis) .dash .tbl tbody td{padding:14px 11px;vertical-align:middle;line-height:1.4}
+#app:has(.kpis) .dash .tbl td:nth-child(1){white-space:nowrap;font-size:12.5px;font-weight:600;color:var(--ink);width:1%}
+#app:has(.kpis) .dash table.tbl{min-width:0}
+#app:has(.kpis) .dash .tbl td:nth-child(2){min-width:130px}
+#app:has(.kpis) .dash .tbl td:nth-child(2) .linkbtn{display:block;font-size:14px;font-weight:700;letter-spacing:.01em;text-decoration:none;line-height:1.3}
+#app:has(.kpis) .dash .tbl td:nth-child(2) .linkbtn:hover{color:var(--brand-text);text-decoration:underline;text-underline-offset:3px}
+#app:has(.kpis) .dash .tbl td:nth-child(2) .tag{margin:6px 0 0;white-space:nowrap;font-size:11px;padding:2px 8px 2px 6px}
+#app:has(.kpis) .dash .tbl td:nth-child(3)>span:first-child{display:block;font-weight:600;font-size:13.5px}
+#app:has(.kpis) .dash .tbl td:nth-child(3) .durtag{margin-top:4px;font-size:11px}
+#app:has(.kpis) .dash .tbl td:nth-child(4){font-size:12.5px;color:var(--muted);max-width:260px;line-height:1.45}
+#app:has(.kpis) .dash .tbl td:nth-child(5),#app:has(.kpis) .dash .tbl td:nth-child(6){white-space:nowrap;width:1%}
+#app:has(.kpis) .dash .tbl td:nth-child(5){font-size:13.5px;font-weight:500}
+#app:has(.kpis) .dash .tbl tbody tr.st-fatto td{opacity:1}
+#app:has(.kpis) .dash .tbl tbody tr.st-fatto td:nth-child(-n+5){color:var(--muted)}
+#app:has(.kpis) .dash .tbl tbody tr.st-fatto .linkbtn{color:var(--muted)}
+/* avvisi */
+#app:has(.kpis) .dash .alerts{gap:10px}
+#app:has(.kpis) .dash .alert{padding:12px 12px 12px 14px;gap:14px}
+#app:has(.kpis) .dash .alert .ico{width:34px;height:34px}
+#app:has(.kpis) .dash .alert .msg{font-size:13.5px;line-height:1.4}
+#app:has(.kpis) .dash .alert .btn{min-height:34px;font-size:12.5px;font-weight:600;padding:0 12px;white-space:nowrap}
+/* carico dei lavoratori */
+#app:has(.kpis) .dash .lines{gap:0}
+#app:has(.kpis) .dash .wl{gap:3px 14px;padding:14px 0}
+#app:has(.kpis) .dash .wl:first-child{padding-top:2px}
+#app:has(.kpis) .dash .wl:last-child{padding-bottom:2px}
+#app:has(.kpis) .dash .wl strong{font-size:14.5px;font-weight:700}
+#app:has(.kpis) .dash .wl .muted{font-size:13px}
+#app:has(.kpis) .dash .wl .loadline{font-size:12.5px;margin:4px 0 6px}
+#app:has(.kpis) .dash .wl .loadline em{font-size:12.5px}
+#app:has(.kpis) .dash .wl .av{width:40px;height:40px;font-size:13.5px}
+@media (max-width:700px){
+  #app:has(.kpis) .kpis{gap:10px;margin-bottom:18px}
+  #app:has(.kpis) .kpi{min-height:100px;padding:13px}
+  #app:has(.kpis) .kpi .n{font-size:26px;margin-top:2px}
+  #app:has(.kpis) .kpi .l{font-size:12px}
+  #app:has(.kpis) .kpi .s{font-size:11.5px}
+  #app:has(.kpis) .dash{gap:14px}
+  #app:has(.kpis) .dash .stack{gap:14px}
+  #app:has(.kpis) .dash .panel{padding:16px}
+  #app:has(.kpis) .dash .panel-title{font-size:16px;margin-bottom:12px}
+  #app:has(.kpis) .dash .split{margin-bottom:14px}
+}
+@media (max-width:1499px){
+  #app:has(.kpis) .dash .tbl td:nth-child(5){white-space:normal;width:auto}
+  #app:has(.kpis) .dash .tbl td:nth-child(5) .wtag{white-space:normal;align-items:baseline}
+  #app:has(.kpis) .dash .tbl td:nth-child(5) .dotw{flex:none;transform:translateY(-1px)}
+  #app:has(.kpis) .dash .tbl td:nth-child(4){max-width:200px}
+}
+@media (min-width:1000px) and (max-width:1449px){#app:has(.kpis) .dash{grid-template-columns:minmax(0,2.3fr) minmax(290px,1fr)}}
+#app:has(.kpis) .jcard .tag{justify-self:start;width:max-content;margin-top:2px}
