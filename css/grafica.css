@@ -853,3 +853,10 @@ body.lab-lock{overflow:hidden}
 .fur-ask h3{margin:0 0 8px;font-size:22px}
 .fur-ask p{margin:0 0 20px;color:var(--muted);font-size:16px;line-height:1.45}
 @media (max-width:380px){.fur-tit{font-size:20px;gap:6px}.fur-tit svg{width:20px;height:20px}.fur-clear{padding:0 9px;font-size:13.5px}}
+
+/* ---------- Finder: interventi in ritardo (v67) ---------- */
+.tag.late{background:var(--bad,#C81E1E);color:#fff;font-weight:700}
+.row-tags{display:flex;flex-wrap:wrap;gap:4px 0;align-items:center}
+.row-tags .tag{width:max-content}
+.row.late::before{background:var(--bad,#C81E1E)}
+select[data-flt="stato"]:has(option[value="ritardo"]:checked){border-color:var(--bad,#C81E1E);background-color:var(--bad-tint,#FDECEC);color:var(--bad-text,#8A1414);font-weight:600}

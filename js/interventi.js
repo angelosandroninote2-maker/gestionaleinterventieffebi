@@ -709,18 +709,18 @@ function filtered(){
   const q = flt.q.trim().toLowerCase();
   return jobs.filter(j =>
     (!flt.da || j.data >= flt.da) && (!flt.a || j.data <= flt.a) &&
-    (!flt.stato || stOf(j) === flt.stato || (flt.stato === 'da_riprogr' && daRiprogr(stOf(j))) || (flt.stato === 'da_inviare' && stOf(j) === 'fatto' && !j.preFatturaId && j.prefat !== true)) &&
+    (!flt.stato || stOf(j) === flt.stato || (flt.stato === 'ritardo' && ritardoGiorni(j) > 0) || (flt.stato === 'da_riprogr' && daRiprogr(stOf(j))) || (flt.stato === 'da_inviare' && stOf(j) === 'fatto' && !j.preFatturaId && j.prefat !== true)) &&
     (!flt.w || (flt.w === '_none' ? !wById[j.workerId] : j.workerId === flt.w)) &&
     (!flt.automazione || (() => { const a = impiantiOf(j).join(' ').toLowerCase(), t = String(j.tipo || '').toLowerCase(), d = String(j.descrizione || '').toLowerCase(); const v = flt.automazione; if (v === 'ante') return a.includes('ante'); if (v === 'scorrevole') return a.includes('scorrevol'); if (v === 'serranda') return a.includes('serranda') || a.includes('portone o serranda'); if (v === 'sbarra') return a.includes('sbarr'); if (v === 'porta') return a.includes('porta automatica'); if (v === 'rapida') return a.includes('porta rapida'); if (v === 'tapparella') return a.includes('tapparell'); if (v === 'portone') return a.includes('portone') || a.includes('portone o serranda'); if (v === 'cancello') return a.includes('cancello') || a.includes('scorrevol'); if (v === 'allarme') return a.includes('allarme') || t.includes('allarme') || d.includes('allarme'); if (v === 'tvcc') return a.includes('tv.cc') || t.includes('tv.cc') || t.includes('tvcc') || d.includes('tv.cc') || d.includes('tvcc'); return true; })()) &&
     (!flt.urgenza || (flt.urgenza === 'normale' ? prioRank(j) === 0 : flt.urgenza === 'urg' ? prioRank(j) > 0 : j.priorita === flt.urgenza)) &&
     (!q || [j.cliente, j.via, j.telefono, j.descrizione, j.tipo, j.automazione, j.automazione2].join(' ').toLowerCase().includes(q))
-  ).sort((a, b) => b.data.localeCompare(a.data) || byOra(a, b));
+  ).sort(flt.stato === 'ritardo' ? (a, b) => ritardoGiorni(b) - ritardoGiorni(a) || String(a.creato).localeCompare(String(b.creato)) : (a, b) => b.data.localeCompare(a.data) || byOra(a, b));
 }
 function mountArchivio(){
   $('#app').innerHTML = `<section class="panel"><h2 class="page-title">Finder interventi</h2>
     <div class="fgrid cols3">
       <label class="field span2"><span>Cerca (cliente, via, telefono, lavoro)</span><input type="search" data-flt="q" value="${esc(flt.q)}"></label>
-      <label class="field"><span>Stato</span><select data-flt="stato">${opts([['', 'Tutti'], ['da_fare', 'Da fare'], ['in_corso', 'In corso'], ['fatto', 'Fatto'], ['da_completare', 'Da completare'], ['non_fatto', 'Non fatto'], ['da_riprogr', 'Da riprogrammare (da completare + non fatti)'], ['da_inviare', 'Fatti da mandare in pre-fatturazione']], flt.stato)}</select></label>
+      <label class="field"><span>Stato</span><select data-flt="stato">${opts([['', 'Tutti'], ['da_fare', 'Da fare'], ['ritardo', `⏱ In ritardo (oltre ${GIORNI_RITARDO} gg)`], ['in_corso', 'In corso'], ['fatto', 'Fatto'], ['da_completare', 'Da completare'], ['non_fatto', 'Non fatto'], ['da_riprogr', 'Da riprogrammare (da completare + non fatti)'], ['da_inviare', 'Fatti da mandare in pre-fatturazione']], flt.stato)}</select></label>
       <label class="field"><span>Dal</span><input type="date" data-flt="da" value="${esc(flt.da)}"></label>
       <label class="field"><span>Al</span><input type="date" data-flt="a" value="${esc(flt.a)}"></label>
       <label class="field"><span>Lavoratore</span><select data-flt="w" id="fltW"></select></label>

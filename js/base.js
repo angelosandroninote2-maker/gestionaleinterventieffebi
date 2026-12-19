@@ -562,14 +562,29 @@ function tagsOf(j){
   return j.priorita === 'urgentissimo' ? `<span class="tag urgent xx">${ic('zap', 12)}Molto urgente</span>` : j.priorita === 'urgente' ? `<span class="tag urgent">${ic('zap', 12)}Urgente</span>` : '';
 }
 const subline = j => [tipoText(j), j.via].filter(Boolean).map(esc).join(' · ');
+/* «In ritardo»: creato da più di GIORNI_RITARDO giorni e ancora da gestire
+   (da fare, senza lavoratore, senza data). Restituisce i giorni di ritardo, 0 = non in ritardo.
+   Solo titolare/ufficio; nessuna lettura in più. */
+const GIORNI_RITARDO = 3;
+function ritardoGiorni(j){
+  if (!canWrite || !j || !j.creato || j.rip || j.mul) return 0;
+  if (stOf(j) !== 'da_fare' || j.workerId || j.data) return 0;
+  const c = new Date(j.creato);
+  if (isNaN(c)) return 0;
+  const oggi = new Date(), a = new Date(c.getFullYear(), c.getMonth(), c.getDate()), b = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate());
+  const g = Math.round((b - a) / 86400000);
+  return g > GIORNI_RITARDO ? g : 0;
+}
+const ritardoTag = g => g ? `<span class="tag late">⏱ In ritardo da ${g} gg</span>` : '';
 
 /* riga compatta per Carica lavori e Archivio */
 function jobRow(j, ctx, withDate){
   const w = ctx.wById[j.workerId];
   const stato = stOf(j);
-  return `<div class="row ${cls(w)} st-${stato}">
+  const rit = ritardoGiorni(j);
+  return `<div class="row ${cls(w)} st-${stato}${rit ? ' late' : ''}">
     <div class="row-time">${esc(fasciaLabel(j))}</div>
-    <button class="row-main row-open" data-act="open-job" data-id="${esc(j.id)}" aria-label="Apri ${esc(j.cliente)}"><strong>${esc(j.cliente)}</strong> ${tagsOf(j)}
+    <button class="row-main row-open" data-act="open-job" data-id="${esc(j.id)}" aria-label="Apri ${esc(j.cliente)}"><strong>${esc(j.cliente)}</strong> ${rit ? `<span class="row-tags">${ritardoTag(rit)}${tagsOf(j)}</span>` : tagsOf(j)}
       <small>${subline(j)}</small>
       <small>${withDate ? esc(fmtShort(j.data)) + ' · ' : ''}<i class="dotw"></i>${w ? esc(w.nome) : 'Da assegnare'} · ${STATI[stato]}</small>${j.creato ? `<small>Creato il ${esc(fmtCreated(j.creato))}</small>` : ''}</button>
     ${canWrite ? `<div class="acts">
