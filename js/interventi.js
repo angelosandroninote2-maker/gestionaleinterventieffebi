@@ -32,143 +32,60 @@ function viewDaProgrammare(){
   h += `<section class=\"panel\"><div class=\"split\"><div><h2 class=\"panel-title\" style=\"margin:0\">Interventi senza data</h2><p class=\"muted\">Gli interventi appena creati restano qui finché non scegli il giorno di esecuzione.</p></div>${canWrite ? `<button class=\"btn small primary\" data-act=\"go\" data-view=\"carica\">${ic('plus',16)}Nuovo intervento</button>` : ''}</div>${list.length ? `<div class=\"rows\">${list.map(j => jobRow(j, ctx, false)).join('')}</div>` : `<div class=\"empty\"><h3>Nessun intervento da programmare</h3><p>Gli interventi creati senza data compariranno qui.</p>${canWrite ? `<button class=\"btn primary\" data-act=\"go\" data-view=\"carica\">${ic('plus',16)}Carica un intervento</button>` : ''}</div>`}</section>`;
   return h;
 }
-/* Panoramica (v59): intestazione con saluto, 4 riquadri, programma a fasce o in elenco, «Da fare adesso», carico dei lavoratori.
-   Usa solo i dati già in memoria (jobs, workers, articoli se già caricati): nessuna lettura in più. */
-const PANO_KEY = 'effebi-pano-mode';
-let panoMode = (() => { try { return localStorage.getItem(PANO_KEY) === 'elenco' ? 'elenco' : 'fasce'; } catch(e){ return 'fasce'; } })();
-let panoLiberi = false;
-function panoSetMode(m){ panoMode = m === 'elenco' ? 'elenco' : 'fasce'; try { localStorage.setItem(PANO_KEY, panoMode); } catch(e){} render(); }
-/* ultimi 5 giorni lavorativi (lunedì–venerdì) fino alla data scelta compresa */
-function panoGiorni(d){
-  const out = [d]; let x = d;
-  while (out.length < 5) { x = shift(x, -1); const g = parseISO(x).getDay(); if (g !== 0 && g !== 6) out.unshift(x); }
-  return out;
-}
-/* ordine nelle colonne: urgenti aperti, da fare, chiusi */
-const panoRank = j => isClosed(stOf(j)) ? 3 : isUrg(j) ? 1 : 2;
-const panoSort = (a, b) => panoRank(a) - panoRank(b) || prioRank(b) - prioRank(a) || (a.cliente || '').localeCompare(b.cliente || '');
-function panoCard(j, wById){
-  const w = wById[j.workerId], st = stOf(j), mp = mapsHref(j);
-  const right = st !== 'da_fare' ? `<span class="pc-st s-${st}">${STATI[st]}</span>`
-    : j.priorita === 'urgentissimo' ? `<span class="pc-st s-xx">${ic('zap', 12)}Molto urgente</span>`
-    : j.priorita === 'urgente' ? `<span class="pc-st s-u">${ic('zap', 12)}Urgente</span>` : `<span class="pc-st s-da_fare">Da fare</span>`;
-  const via = j.via ? (mp ? `<a class="pc-via" href="${esc(mp)}" target="_blank" rel="noopener" data-act="pano-maps" title="Apri in Google Maps">${ic('pin', 14)}<span>${esc(j.via)}</span></a>` : `<span class="pc-via">${ic('pin', 14)}<span>${esc(j.via)}</span></span>`) : '';
-  const tipo = [j.tipo || 'Intervento', j.durata ? fmtDur(j.durata) : ''].filter(Boolean).join(' · ');
-  return `<div class="pcard p-${j.priorita === 'urgentissimo' ? 'xx' : j.priorita === 'urgente' ? 'u' : 'n'} st-${st}" role="button" tabindex="0" data-act="open-job" data-id="${esc(j.id)}" aria-label="Apri ${esc(j.cliente)}">
-    <div class="pc-top"><strong>${esc(j.cliente)}</strong>${right}</div>${via}
-    <div class="pc-foot"><span class="pc-chip">${esc(tipo)}</span>${w ? `<span class="pc-w ${cls(w)}"><i></i>${esc(w.nome)}</span>` : '<span class="pc-w c-none un"><i></i>Da assegnare</span>'}</div></div>`;
-}
-function panoFasce(day, wById){
-  const cols = [['mattina', 'Mattina'], ['pomeriggio', 'Pomeriggio'], ['', 'Senza fascia']];
-  return `<div class="pfasce">` + cols.map(([f, lab]) => {
-    const l = day.filter(j => fasciaOf(j) === f).sort(panoSort);
-    return `<div class="pcol"><div class="pcol-h"><span>${lab}</span><em>${l.length}</em></div>
-      ${l.length ? l.map(j => panoCard(j, wById)).join('') : (canWrite ? `<button type="button" class="pc-add" data-act="pano-new" data-fascia="${f}">${ic('plus', 16)}Carica lavoro</button>` : '<p class="pc-none">Nessun intervento</p>')}</div>`;
-  }).join('') + `</div>`;
-}
-/* riga di «Da fare adesso»: numero grande + testo + un tasto */
-function panoRow(tone, n, txt, btn, attrs){
-  return `<div class="dfa t-${tone}"><div class="dfa-tx"><b class="dn">${n}</b> <span>${txt}</span></div><button type="button" class="btn small" ${attrs}>${btn}</button></div>`;
-}
-function panoDaFare(day, wById){
-  const r = [];
-  const urg = day.filter(j => isUrg(j) && !isClosed(stOf(j)));
-  if (urg.length) r.push(panoRow('bad', urg.length, urg.length === 1 ? 'intervento urgente aperto' : 'interventi urgenti aperti', 'Apri',
-    urg.length === 1 ? `data-act="open-job" data-id="${esc(urg[0].id)}"` : `data-act="pano-finder" data-k="urg"`));
-  if (canWrite) { const dc = jobs.filter(j => daRiprogr(stOf(j)) && j.data <= todayISO()).length;
-    if (dc) r.push(panoRow('warn', dc, dc === 1 ? 'intervento da completare o non fatto da riprogrammare' : 'interventi da completare o non fatti da riprogrammare', 'Vedi', 'data-act="open-riprogr-finder"')); }
-  if (canWrite) { const fm = fattiDaMandare().length;
-    if (fm) r.push(panoRow('warn', fm, fm === 1 ? 'intervento fatto non ancora mandato in pre-fatturazione' : 'interventi fatti non ancora mandati in pre-fatturazione', 'Invia', 'data-act="pano-finder" data-k="inviare"')); }
-  if (canWrite && artLoaded) { const ns = sottoScortaList().length;   // solo dati già in memoria
-    if (ns) r.push(panoRow('bad', ns, `<button type="button" class="linkbtn" data-act="mag-basso">${ns === 1 ? 'articolo sotto scorta' : 'articoli sotto scorta'} in magazzino</button>`, 'Ordina', 'data-act="bft-basso"')); }
-  const nfd = day.filter(j => stOf(j) === 'non_fatto').length;
-  if (nfd) r.push(panoRow('bad', nfd, nfd === 1 ? 'intervento non fatto in questa giornata' : 'interventi non fatti in questa giornata', 'Vedi', 'data-act="pano-finder" data-k="nonfatti"'));
-  if (canWrite) { const rv = rimEvento(); if (rv) { const m = /^(\d+) (.*)$/.exec(rv.title) || [0, '', rv.title]; r.push(panoRow('warn', m[1], esc(m[2]), 'Rimanda', 'data-act="rim-apri"')); } }
-  if (canWrite) { const nb = billable(); if (nb.length) r.push(panoRow('warn', nb.length, `${nb.length === 1 ? 'intervento fatto da pre-fatturare' : 'interventi fatti da pre-fatturare'} (${fmtEur(nb.reduce((a, j) => a + importoOf(j), 0))})`, 'Pre-fattura', 'data-act="go" data-view="prefat"')); }
-  if (canWrite) { const mm = clienti.filter(c => c.tipo === 'condominio').map(c => manutStato(c)).filter(m => m && (m.scaduta || m.vicina));
-    if (mm.length) r.push(panoRow(mm.some(m => m.scaduta) ? 'bad' : 'warn', mm.length, `${mm.length === 1 ? 'manutenzione condominio' : 'manutenzioni condominio'} scadute o entro 30 giorni`, 'Anagrafica', 'data-act="go" data-view="anagrafica"')); }
-  workers.filter(isActive).forEach(w => { const m = loadOf(w, day); if (m > capOf(w)) r.push(panoRow('warn', esc(fmtDur(m)), `in programma per ${esc(w.nome)}, oltre le 8 ore`, 'Riequilibra', 'data-act="go" data-view="assegna"')); });
-  if (role === 'titolare' && pendingUsers() > 0) r.push(panoRow('warn', pendingUsers(), pendingUsers() === 1 ? 'persona in attesa di abilitazione' : 'persone in attesa di abilitazione', 'Utenti', 'data-act="go" data-view="utenti"'));
-  return r.length ? `<div class="dfas">${r.join('')}</div>` : `<div class="dfa-ok">${ic('check', 18)}Niente di urgente: tutto in ordine.</div>`;
-}
-function panoCarico(day){
-  const row = w => { const m = loadOf(w, day), cap = capOf(w), pct = Math.round(m / cap * 100), n = day.filter(j => j.workerId === w.id).length;
-    return `<div class="pl ${cls(w)}${m > cap ? ' over' : ''}"><span class="av sm" aria-hidden="true">${esc(initials(w.nome))}</span>
-      <div class="pl-b"><div class="pl-t"><b>${esc(w.nome)}</b>${isActive(w) ? '' : '<span class="tag paused">In pausa</span>'}<span>${esc(fmtDur(m) || '0 h')} / ${esc(fmtDur(cap))}</span></div>
-      <div class="pl-bar" role="img" aria-label="${plural(n, 'intervento', 'interventi')}, carico ${pct}%"><i style="width:${Math.min(100, pct)}%"></i></div></div></div>`; };
-  const busy = sortedWorkers().filter(w => day.some(j => j.workerId === w.id)).sort((a, b) => loadOf(b, day) - loadOf(a, day));
-  const free = sortedWorkers().filter(w => isActive(w) && !day.some(j => j.workerId === w.id));
-  if (!busy.length && !free.length) return '<p class="muted">Nessun lavoratore inserito.</p>';
-  return (busy.length ? busy.map(row).join('') : '<p class="muted" style="margin:0 0 8px">Nessun lavoratore impegnato in questa giornata.</p>')
-    + (free.length ? `<button type="button" class="pl-more" data-act="pano-liberi" aria-expanded="${panoLiberi}">+ ${free.length} ${free.length === 1 ? 'libero' : 'liberi'} ${panoLiberi ? '▴' : '▾'}</button>${panoLiberi ? `<div class="pl-free">${free.map(row).join('')}</div>` : ''}` : '');
-}
 function viewPanoramica(){
   const wById = workerMap();
   const day = dayJobs(date);
+  // Il contatore 'Da assegnare' comprende tutte le assistenze aperte senza lavoratore,
+  // indipendentemente dalla data programmata; le assistenze senza data non entrano nel calendario.
+  const un = jobs.filter(j => !wById[j.workerId] && stOf(j) === 'da_fare');
+  const ctx = {wById, day};
   const n = day.length;
   const f = day.filter(j => stOf(j) === 'fatto').length;
-  const run = day.filter(j => stOf(j) === 'in_corso');
-  const unDay = day.filter(j => !wById[j.workerId] && stOf(j) === 'da_fare');
-  const arr = jobs.filter(j => j.data && j.data < date && !wById[j.workerId] && stOf(j) === 'da_fare').length;
-  const urgN = day.filter(j => isUrg(j) && !isClosed(stOf(j))).length;
-  const impegnati = new Set(day.filter(j => wById[j.workerId]).map(j => j.workerId)).size;
-  const fc = k => day.filter(j => fasciaOf(j) === k).length;
-  const ora = new Date().getHours();
-  const saluto = ora < 14 ? 'Buongiorno' : 'Buonasera';
-  const gg = parseISO(date).toLocaleDateString('it-IT', {weekday: 'long', day: 'numeric', month: 'long'});
-  let h = `<div class="pagehead phead"><div><h2>${saluto}, ${date === todayISO() ? 'oggi ' + esc(gg) : 'programma di ' + esc(gg)}</h2>
-    <p class="sub">${plural(n, 'intervento', 'interventi')} · ${plural(impegnati, 'lavoratore impegnato', 'lavoratori impegnati')} · <span class="${urgN ? 'u' : ''}">${plural(urgN, 'urgente aperto', 'urgenti aperti')}</span></p></div>${dateBar()}</div>`;
-  // 4 riquadri
-  const gl = panoGiorni(date), cnt = gl.map(d => d === date ? n : dayJobs(d).length), mx = Math.max(1, ...cnt);
-  const bars = `<div class="pk-bars" role="img" aria-label="Interventi degli ultimi 5 giorni lavorativi: ${cnt.join(', ')}">${gl.map((d, i) => `<i class="${d === date ? 'on' : ''}" style="height:${Math.max(8, Math.round(cnt[i] / mx * 100))}%" title="${esc(fmtShort(d))}: ${cnt[i]}"></i>`).join('')}</div>`;
-  const lastUpd = day.map(j => [j.esitoIl, j.inizioIl]).flat().filter(Boolean).sort().pop();
-  const pct = n ? Math.round(f / n * 100) : 0;
-  h += `<div class="pkpis">
-    <div class="pk" role="button" tabindex="0" data-act="pano-finder" data-k="giorno"><div class="pk-l">${ic('calendar', 16)}Interventi</div><div class="pk-row"><div><div class="pk-n">${n}</div><div class="pk-s">${fc('mattina')} mattina · ${fc('pomeriggio')} pomeriggio · ${fc('')} senza fascia</div></div>${bars}</div></div>
-    <div class="pk${unDay.length ? ' red' : ''}" role="button" tabindex="0" data-act="pano-finder" data-k="daass"><div class="pk-l">${ic('userplus', 16)}Da assegnare</div><div class="pk-n">${unDay.length}</div>
-      <div class="pk-s">${unDay.length ? 'in questa giornata' : 'Tutti assegnati'}${arr ? ` · <button type="button" class="linkbtn" data-act="pano-finder" data-k="arretrati">+ ${arr} ${arr === 1 ? 'arretrato' : 'arretrati'} · vedi</button>` : ''}</div></div>
-    <div class="pk" role="button" tabindex="0" data-act="pano-finder" data-k="incorso"><div class="pk-l">${ic('clock', 16)}In corso</div><div class="pk-n run">${run.length}</div><div class="pk-s">${lastUpd ? 'Ultimo aggiornamento alle ' + esc(hhmm(lastUpd)) : 'Nessun aggiornamento'}</div></div>
-    <div class="pk" role="button" tabindex="0" data-act="pano-finder" data-k="fatti"><div class="pk-l">${ic('check', 16)}Completati</div><div class="pk-row"><div><div class="pk-n">${f} <small>su ${n}</small></div><div class="pk-s">${n ? pct + '% della giornata' : 'Nessun intervento'}</div></div>
-      <div class="pk-ring" style="--p:${pct}" role="img" aria-label="${pct}% completati"><span>${pct}%</span></div></div></div></div>`;
+  const c = day.filter(j => stOf(j) === 'in_corso').length;
+  let h = pageHead('Panoramica');
+  h += `<div class="kpis">${kpi('Interventi del giorno', n, '', false, 'calendar', 'all')}${kpi('Da assegnare', un.length, un.length ? 'Richiede attenzione' : 'Tutti assegnati', un.length > 0, 'userplus', un.length ? 'warn' : 'ok')}${kpi('In corso', c, '', false, 'clock', 'run')}${kpi('Completati', f, n ? Math.round(f / n * 100) + '% della giornata' : '', false, 'check', 'ok')}</div>`;
   const lm = localMig();
   if (lm) h += `<div class="notice"><span>Ho trovato dati salvati solo su questo dispositivo (${plural((lm.jobs || []).length, 'intervento', 'interventi')}, ${plural((lm.workers || []).length, 'lavoratore', 'lavoratori')}). Vuoi importarli nell’archivio online?</span><div class="zone-actions"><button class="btn small primary" data-act="migra-locale">Importa nell’archivio online</button><button class="btn small ghost" data-act="migra-ignora">Non ora</button></div></div>`;
   if (canWrite && !workers.length) {
     h += `<div class="notice"><span>Non ci sono ancora lavoratori inseriti.</span><button class="btn small" data-act="go" data-view="lavoratori">${ic('plus', 16)}Aggiungi lavoratore</button></div>`;
   }
-  const ctx = {wById, day};
-  h += `<div class="dash pdash">
-    <section class="panel"><div class="split pprog-h"><div class="pprog-t"><h2 class="panel-title" style="margin:0">Programma della giornata</h2>
-      ${canWrite ? `<button class="btn small primary" data-act="go" data-view="assegna" title="Apri Assegna su questa giornata">${ic('userplus', 16)}Assegna ora${unDay.length ? `<span class="pill ass-n" aria-label="${plural(unDay.length, 'lavoro da assegnare', 'lavori da assegnare')}">${unDay.length}</span>` : ''}</button>` : ''}</div>
-      <div class="zone-actions"><div class="seg" role="group" aria-label="Vista del programma">
-        <button data-act="pano-mode" data-mode="fasce" aria-pressed="${panoMode === 'fasce'}">${ic('grid', 16)}Fasce</button>
-        <button data-act="pano-mode" data-mode="elenco" aria-pressed="${panoMode === 'elenco'}">${ic('list', 16)}Elenco</button></div>
-      ${canWrite ? `<button class="btn small" data-act="go" data-view="carica">${ic('plus', 16)}Carica lavori</button>` : ''}</div></div>
-      ${n ? `<div style="margin-bottom:14px"><div class="split" style="margin-bottom:6px"><span class="muted">Avanzamento</span><span class="muted">${f} di ${n} completati</span></div>${progress(f, run.length, n)}</div>` : ''}
-      ${panoMode === 'elenco' ? jobTable(day, ctx) : panoFasce(day, wById)}</section>
+  const al = [];
+  if (un.length) al.push(['warn', 'users', `${plural(un.length, 'intervento da assegnare', 'interventi da assegnare')}`, 'Assegna']);
+  const urg = day.filter(j => isUrg(j) && !isClosed(stOf(j))).length;
+  const nfd = day.filter(j => stOf(j) === 'non_fatto').length;
+  if (canWrite) { const mm = clienti.filter(c => c.tipo === 'condominio').map(c => manutStato(c)).filter(m => m && (m.scaduta || m.vicina));
+    if (mm.length) al.push([mm.some(m => m.scaduta) ? 'bad' : 'warn', 'condo', `${plural(mm.length, 'manutenzione condominio', 'manutenzioni condominio')} scadute o entro 30 giorni`, 'Anagrafica', 'anagrafica']); }
+  if (canWrite) { const dc = jobs.filter(j => daRiprogr(stOf(j)) && j.data <= todayISO()).length; if (dc) al.push(['warn', 'calendar', `${plural(dc, 'intervento da completare o non fatto', 'interventi da completare o non fatti')} da riprogrammare`, 'Vedi', 'archivio', 'open-riprogr-finder']);
+    const rv = rimEvento(); if (rv) al.push(['warn', 'calendar', rv.title, 'Rimanda', 'archivio', 'rim-apri']); }
+  if (nfd) al.push(['bad', 'alert', `${plural(nfd, 'intervento non fatto', 'interventi non fatti')} in questa giornata`, 'Vedi', 'archivio']);
+  if (urg) al.push(['bad', 'zap', `${plural(urg, 'intervento urgente aperto', 'interventi urgenti aperti')}`, 'Vedi']);
+  workers.filter(isActive).forEach(w => { const m = loadOf(w, day); if (m > capOf(w)) al.push(['warn', 'alert', `${esc(w.nome)}: ${esc(fmtDur(m))} in programma, oltre le 8 ore`, 'Riequilibra']); });
+  if (canWrite) { const fm = fattiDaMandare(); if (fm.length) al.push(['warn', 'check', `${plural(fm.length, 'intervento fatto non ancora mandato', 'interventi fatti non ancora mandati')} in pre-fatturazione`, 'Finder', 'archivio']); }
+  if (canWrite) { const nb = billable(); if (nb.length) al.push(['warn', 'check', `${plural(nb.length, 'intervento fatto da pre-fatturare', 'interventi fatti da pre-fatturare')} (${fmtEur(nb.reduce((a, j) => a + importoOf(j), 0))})`, 'Pre-fatturazione', 'prefat']); }
+  if (canWrite && artLoaded) { const ns = sottoScortaList().length; if (ns) al.push(['bad', 'box', `${plural(ns, 'articolo sotto scorta', 'articoli sotto scorta')} in magazzino`, 'Vedi', 'magazzino', 'mag-basso']); }   // solo dati già in memoria
+  if (role === 'titolare' && pendingUsers() > 0) al.push(['warn', 'users', `${plural(pendingUsers(), 'persona in attesa', 'persone in attesa')} di abilitazione`, 'Utenti', 'utenti']);
+  const alertsHtml = al.length
+    ? `<div class="alerts">` + al.map(a => `<div class="alert ${a[0]}"><div class="ico">${ic(a[1], 18)}</div><div class="msg">${a[2]}</div><button class="btn small" data-act="${a[5] || 'go'}" data-view="${a[4] || 'assegna'}">${a[3]}</button></div>`).join('') + `</div>`
+    : `<div class="alert ok"><div class="ico">${ic('check', 18)}</div><div class="msg">Nessuna anomalia rilevata.</div></div>`;
+  const rel = sortedWorkers().filter(w => isActive(w) || day.some(j => j.workerId === w.id));
+  const loadHtml = rel.length
+    ? `<div class="lines">` + rel.map(w => {
+        const l = day.filter(j => j.workerId === w.id);
+        return `<div class="wl ${cls(w)}"><div class="av">${esc(initials(w.nome))}</div>
+          <div><strong>${esc(w.nome)}</strong>${isActive(w) ? '' : '<span class="tag paused">In pausa</span>'} <span class="muted">· ${plural(l.length, 'intervento', 'interventi')}</span></div>
+          <div>${loadBlock(w, day)}</div></div>`;
+      }).join('') + `</div>`
+    : '<p class="muted">Nessun lavoratore inserito.</p>';
+  h += `<div class="dash">
+    <section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Programma della giornata</h2>
+      ${canWrite ? `<button class="btn small" data-act="go" data-view="carica">${ic('plus', 16)}Carica lavori</button>` : ''}</div>
+      ${n ? `<div style="margin-bottom:14px"><div class="split" style="margin-bottom:6px"><span class="muted">Avanzamento</span><span class="muted">${f} di ${n} completati</span></div>${progress(f, c, n)}</div>` : ''}
+      ${jobTable(day, ctx)}</section>
     <div class="stack">
-      <section class="panel"><h2 class="panel-title">Da fare adesso</h2>${panoDaFare(day, wById)}</section>
-      <section class="panel"><h2 class="panel-title">Carico dei lavoratori</h2>${panoCarico(day)}</section>
+      <section class="panel"><h2 class="panel-title">Avvisi</h2>${alertsHtml}</section>
+      <section class="panel"><h2 class="panel-title">Carico dei lavoratori</h2>${loadHtml}</section>
     </div></div>`;
   return h;
-}
-/* filtri del Finder aperti dai riquadri e da «Da fare adesso» */
-function panoFinder(k){
-  Object.assign(flt, {q: '', da: '', a: '', stato: '', w: '', automazione: '', urgenza: ''});
-  if (k === 'giorno' || k === 'daass' || k === 'incorso' || k === 'fatti' || k === 'urg' || k === 'nonfatti') { flt.da = date; flt.a = date; }
-  if (k === 'daass') { flt.stato = 'da_fare'; flt.w = '_none'; }
-  if (k === 'arretrati') { flt.stato = 'da_fare'; flt.w = '_none'; flt.da = '2000-01-01'; flt.a = shift(date, -1); }
-  if (k === 'incorso') flt.stato = 'in_corso';
-  if (k === 'fatti') flt.stato = 'fatto';
-  if (k === 'nonfatti') flt.stato = 'non_fatto';
-  if (k === 'urg') flt.urgenza = 'urg';
-  if (k === 'inviare') flt.stato = 'da_inviare';
-  go('archivio');
-}
-/* «+ Carica lavoro» nelle colonne vuote: giorno e fascia già scelti */
-function panoNuovo(fascia){
-  go('carica');
-  draftJob = {id: '', data: date, fascia: fascia || '', stato: 'da_fare'};
-  mounted = null; render();
 }
 
 /* ---------- Assegna ---------- */

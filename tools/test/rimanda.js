@@ -51,7 +51,7 @@ const shot=(p,n)=>process.env.OUT&&p.screenshot({path:path.join(process.env.OUT,
  ok('nessun errore JavaScript (lavoratore)', !p.errs.length, JSON.stringify(p.errs));
  // PC: avviso in Panoramica
  p=await open(b,{email:'x@esempio.it',ruolo:'titolare'},'2026-12-04T19:00:00',{width:1366,height:860});
- ok('Panoramica: riga «… ancora da fare» con «Rimanda»', await p.evaluate(()=>[...document.querySelectorAll('.dfa')].some(a=>/ancora da fare/.test(a.textContent)&&a.querySelector('[data-act="rim-apri"]'))));
+ ok('Panoramica: riga «… ancora da fare» con «Rimanda»', await p.evaluate(()=>[...document.querySelectorAll('.alert')].some(a=>/ancora da fare/.test(a.textContent)&&a.querySelector('[data-act="rim-apri"]'))));
  await p.evaluate(()=>document.querySelector('[data-act="rim-apri"]').click()); await w(400);
  await shot(p,'rim-pc.png');
  await b.close(); process.exit(0);})().catch(e=>{console.error(e);process.exit(1);});

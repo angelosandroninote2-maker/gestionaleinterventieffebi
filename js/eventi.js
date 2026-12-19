@@ -11,11 +11,6 @@ document.addEventListener('click', e => {
   const id = t.dataset.id;
   switch (t.dataset.act) {
     case 'go': go(t.dataset.view); break;
-    case 'pano-mode': panoSetMode(t.dataset.mode); break;
-    case 'pano-finder': panoFinder(t.dataset.k); break;
-    case 'pano-new': panoNuovo(t.dataset.fascia); break;
-    case 'pano-liberi': panoLiberi = !panoLiberi; render(); break;
-    case 'pano-maps': break;   // link a Google Maps dentro la scheda: si apre il link, non la scheda
     case 'open-riprogr-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_riprogr'; flt.w = ''; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'open-unassigned-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_fare'; flt.w = '_none'; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'prev': setDate(shift(date, -1)); break;
