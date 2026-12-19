@@ -20,7 +20,7 @@ function dati(){
     'clienti/c1':{id:'c1',tipo:'privato',nome:'Anna',cognome:'Ricci',telefono:'347 1112223',citta:'Ascoli'},
     'clienti/c2':{id:'c2',tipo:'privato',nome:'Bruno',cognome:'Verdi',telefono:'0736 222333'}};
   let n=0; const add=(id,o,cat)=>{ n++; const pre=cat?'C':'R'; D['interventi/'+id]=Object.assign({id,rip:true,num:pre+'-'+Y+'-'+pad(cat?n-60:n,3),data:dayAgo(20),cliente:'Cliente '+id,telefono:CELL,modello:'BFT Ares',difetto:'Non parte',workerId:cat?'w2':'w1',stato:'da_fare'},cat?{cat:'c'}:{},o); };
-  for(let i=1;i<=12;i++) add('c'+pad(i),{stato:i===5?'non_fatto':'fatto',esitoIl:isoAgo(30-i),causale:i===1?'ORE=2;PERS=1':'',telefono:i===3||i===10?FISSO:i===7?'':CELL,modello:i===2?'Somfy Ixengo':'BFT Ares',cliente:i===4?'Ferretti Gino':'Cliente c'+pad(i)});
+  for(let i=1;i<=12;i++) add('c'+pad(i),{stato:i===5?'non_fatto':'fatto',esitoIl:isoAgo(30-i),causale:i===1?'ORE=2;PERS=1':i===2?'ORE=1.5;PERS=1':'',telefono:i===3||i===10?FISSO:i===7?'':CELL,modello:i===2?'Somfy Ixengo':'BFT Ares',cliente:i===4?'Ferretti Gino':'Cliente c'+pad(i)});
   [12,10,9,7,6,5,3,2,1,0].forEach((g,i)=>add('r'+pad(i+1),{stato:'fatto',esitoIl:isoAgo(g+2),avvisatoIl:isoAgo(g)}));
   const tg=[30,20,12,10,9,7,6,3,0]; for(let i=1;i<=28;i++) add('t'+pad(i),{data:dayAgo(i<=9?tg[i-1]:(i%6)),modello:i%3===0?'Somfy Ixengo L':i%3===1?'BFT Deimos':'Came BX',cliente:i===11?'Ferretti Gino':'Cliente t'+pad(i),difetto:i===1?'Il motore fa un rumore forte quando apre e poi si ferma a metà corsa senza motivo apparente':'Non parte'});
   for(let i=1;i<=10;i++) add('s'+pad(i),{stato:'fatto',esitoIl:isoAgo(40),avvisatoIl:isoAgo(35),consegnato:true,consegnaIl:isoAgo(i),cliente:i===3?'Ferretti Gino':'Cliente s'+pad(i)});
@@ -77,8 +77,8 @@ const BITS={104:'11010010000',106:'1100011101011',0:'11011001100',33:'1010001100
  let c=await ids(p,'#lab-g-c .lab-rm');
  ok('Da chiamare: 5 righe, esitoIl dal più vecchio', JSON.stringify(c)==='["c01","c02","c03","c04","c05"]', JSON.stringify(c));
  ok('Da chiamare: «Mostra altri 7»', /Mostra altri 7/.test(await txt(p,'#lab-g-c .lab-piu')));
- const rc=await p.evaluate(()=>{const r=n=>document.querySelector('#lab-g-c .lab-rm[data-id="'+n+'"]').closest('.lab-row'); return {c1:r('c01').innerText, c3:r('c03').innerHTML, c5:r('c05').innerText, c1b:r('c01').querySelector('[data-act="lab-wa"]')?1:0, dots:r('c01').querySelector('.lab-dots').getAttribute('aria-label')};});
- ok('riga Da chiamare: «Modello · Cliente», numero, «Riparato · totale €» (ore 60 € + ricambio 80 €), un solo tasto WhatsApp e «⋯»', /BFT Ares · Cliente c01/.test(rc.c1)&&new RegExp('R-'+Y+'-001').test(rc.c1)&&/Riparato · 140,00 €/.test(rc.c1)&&rc.c1b===1&&rc.dots==='Altre azioni', JSON.stringify(rc));
+ const rc=await p.evaluate(()=>{const r=n=>document.querySelector('#lab-g-c .lab-rm[data-id="'+n+'"]').closest('.lab-row'); return {all:document.getElementById('lab-g-c').innerText, c2:r('c02').innerText, c1:r('c01').querySelector('.lab-rm').innerText, c3:r('c03').innerHTML, c5:r('c05').innerText, c1b:r('c01').querySelector('[data-act="lab-wa"]')?1:0, dots:r('c01').querySelector('.lab-dots').getAttribute('aria-label')};});
+ ok('riga Da chiamare: «Modello · Cliente», numero, «Riparato · 2h» / «1h 30» (solo le ore, nessun €), un solo tasto WhatsApp e «⋯»', /BFT Ares · Cliente c01/.test(rc.c1)&&new RegExp('R-'+Y+'-001').test(rc.c1)&&/Riparato · 2h$/m.test(rc.c1)&&/Riparato · 1h 30/.test(rc.c2)&&!/€/.test(rc.all)&&rc.c1b===1&&rc.dots==='Altre azioni', JSON.stringify(rc));
  ok('numero fisso → «Chiama» (tel:); non riparabile in rosso', /href="tel:073641670"/.test(rc.c3)&&/Chiama/.test(rc.c3)&&/Non riparabile/.test(rc.c5));
  await click(p,'#lab-g-c .lab-piu'); await w(200);
  ok('«Mostra altri» → 12 righe; senza telefono → «Segna avvisato»', (await ids(p,'#lab-g-c .lab-rm')).length===12&&await p.evaluate(()=>!!document.querySelector('#lab-g-c .lab-rm[data-id="c07"]').closest('.lab-row').querySelector('[data-act="lab-avv"]')));

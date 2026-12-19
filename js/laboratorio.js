@@ -85,7 +85,9 @@ function labRiga(r, stato, azione){
   return `<div class="lab-row"><button type="button" class="lab-rm" data-act="lab-open" data-id="${esc(r.id)}"><strong>${esc(r.modello)} · ${esc(r.cliente)}</strong><small>${labNum(r)} · ${stato}</small></button>
     ${azione}<button type="button" class="icon-btn lab-dots" data-act="lab-open" data-id="${esc(r.id)}" aria-label="Altre azioni">${ic('more', 18)}</button></div>`;
 }
-function labStatoC(r){ if (r.stato === 'non_fatto') return '<span class="lab-t bad">Non riparabile</span>'; const t = ripTotale(r); return `<span class="lab-t ok">Riparato${t ? ' · ' + esc(fmtEur(t)) : ''}</span>`; }
+/* riga «Da chiamare»: solo le ore (niente totale: nella lista sarebbe parziale, quello completo è nella scheda) */
+const labOre = v => { v = Number(v) || 0; if (!v) return ''; const h = Math.floor(v), m = Math.round((v - h) * 60); return h ? h + 'h' + (m ? ' ' + m : '') : m + ' min'; };
+function labStatoC(r){ if (r.stato === 'non_fatto') return '<span class="lab-t bad">Non riparabile</span>'; const o = labOre((hoursOf(r) || {}).ore); return `<span class="lab-t ok">Riparato${o ? ' · ' + o : ''}</span>`; }
 function labAzioneC(r){
   if (waNum(r.telefono)) return `<button type="button" class="btn small lab-wa" data-act="lab-wa" data-id="${esc(r.id)}">${ic('chat', 15)}WhatsApp</button>`;
   const t = telList(r.telefono)[0];
