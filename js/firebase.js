@@ -357,6 +357,7 @@ function startSubs(){
     sub(fb.doc(fb.db, 'lavoratori', myWorkerId), s => { workers = s.exists() ? [s.data()] : []; render(); });
     avvisiW = []; unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'avvisi', myWorkerId), s => { avvisiW = s.exists() ? (s.data().lista || []) : []; setTimeout(notifyCheck, 0); updateBell(); },
       e => logErr('Avvisi del lavoratore: ' + ((e && (e.code || e.message)) || e), 'letture')));
+    furSub();   // Il mio furgone (js/furgone.js): un documento, furgoni/{myWorkerId}
   }
   nlRemote = null; nlOff = false;
   unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'notifLette', me.uid), s => { nlRemote = s.exists() ? s.data() : null; updateBell(); }, () => { nlOff = true; updateBell(); }));
@@ -1119,16 +1120,17 @@ function viewOggi(){
   return h;
 }
 function renderWorkerApp(){
-  $('#menu').innerHTML = `<button role="tab" aria-selected="true" data-act="go" data-view="oggi">${ic('wrench', 18)}I miei interventi</button><button role="tab" aria-selected="false" data-act="man-open">${ic('bookopen', 18)}Manuali</button>${workers[0] && workers[0].ripara ? `<button role="tab" aria-selected="false" data-act="rip-open">${ic('engine', 18)}Motori${rips.filter(r => !r.consegnato && ripState(r) === 'ricevuto').length ? ' (' + rips.filter(r => !r.consegnato && ripState(r) === 'ricevuto').length + ')' : ''}</button>` : ''}${workers[0] && workers[0].riparaC ? `<button role="tab" aria-selected="false" data-act="cen-open">${ic('zap', 18)}Centraline${cens.filter(r => !r.consegnato && ripState(r) === 'ricevuto').length ? ' (' + cens.filter(r => !r.consegnato && ripState(r) === 'ricevuto').length + ')' : ''}</button>` : ''}${workers[0] && workers[0].ripara ? `<button role="tab" aria-selected="false" data-act="mul-wopen">${ic('forklift', 18)}Muletti</button>` : ''}`;
+  $('#menu').innerHTML = `<button role="tab" data-act="go" data-view="oggi" aria-selected="${!furOn}">${ic('wrench', 18)}I miei interventi</button><button role="tab" aria-selected="${furOn}" data-act="fur-open">${ic('van', 18)}Furgone${furCount() ? `<span class="pill fur-n" title="Righe da ricaricare">${furCount()}</span>` : ''}</button><button role="tab" aria-selected="false" data-act="man-open">${ic('bookopen', 18)}Manuali</button>${workers[0] && workers[0].ripara ? `<button role="tab" aria-selected="false" data-act="rip-open">${ic('engine', 18)}Motori${rips.filter(r => !r.consegnato && ripState(r) === 'ricevuto').length ? ' (' + rips.filter(r => !r.consegnato && ripState(r) === 'ricevuto').length + ')' : ''}</button>` : ''}${workers[0] && workers[0].riparaC ? `<button role="tab" aria-selected="false" data-act="cen-open">${ic('zap', 18)}Centraline${cens.filter(r => !r.consegnato && ripState(r) === 'ricevuto').length ? ' (' + cens.filter(r => !r.consegnato && ripState(r) === 'ricevuto').length + ')' : ''}</button>` : ''}${workers[0] && workers[0].ripara ? `<button role="tab" aria-selected="false" data-act="mul-wopen">${ic('forklift', 18)}Muletti</button>` : ''}`;
   $('#overlay').hidden = true;
   fotoSubWorker();
   const a = document.activeElement, kAttr = a && a.dataset ? (a.dataset.wnote ? 'wnote' : a.dataset.causale ? 'causale' : a.dataset.matq ? 'matq' : a.dataset.matser ? 'matser' : '') : '';
   const keep = kAttr ? {id: a.dataset.id, v: a.value, s: a.selectionStart, e: a.selectionEnd} : null;
   const cz = {}; document.querySelectorAll('textarea[data-causale]').forEach(n => { cz[n.dataset.id] = n.value; });
-  $('#app').innerHTML = viewOggi();
+  $('#app').innerHTML = furOn ? furPageHtml() : viewOggi();
   wSheetRender();
   cpSync();
   manRender();
+  furRender();
   ripWRender();
   cenWRender();
   mulWRender();

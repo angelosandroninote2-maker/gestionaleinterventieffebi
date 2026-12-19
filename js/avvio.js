@@ -3,12 +3,12 @@
 /* ---------- menu laterale (computer) e barra in basso (telefono) ---------- */
 /* Il menu originale #menu resta la fonte: qui lo si ricopia in due forme. */
 const SHELL_GROUPS = [
-  ['Giornata', ['oggi', 'panoramica', 'carica', 'assegna']],
+  ['Giornata', ['oggi', 'fur-open', 'panoramica', 'carica', 'assegna']],
   ['Officina', ['riparazioni', 'rip-open', 'centraline', 'muletti']],
   ['Ufficio', ['anagrafica', 'prefat', 'magazzino']],
   ['Gestione', ['lavoratori', 'utenti', 'manuali', 'man-open', 'controllo']]
 ];
-const TAB_LABEL = {panoramica: 'Oggi', carica: 'Carica', assegna: 'Assegna', archivio: 'Cerca', oggi: 'Interventi', 'man-open': 'Manuali', 'rip-open': 'Motori'};
+const TAB_LABEL = {panoramica: 'Oggi', carica: 'Carica', assegna: 'Assegna', archivio: 'Cerca', oggi: 'Interventi', 'man-open': 'Manuali', 'rip-open': 'Motori', 'fur-open': 'Furgone'};
 const shellKey = b => b.dataset.view || b.dataset.act;
 let moreOpen = false;
 function shellIni(){

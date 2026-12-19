@@ -795,3 +795,61 @@ body.lab-lock{overflow:hidden}
 }
 @media (min-width:1000px) and (max-width:1449px){#app:has(.kpis) .dash{grid-template-columns:minmax(0,2.3fr) minmax(290px,1fr)}}
 #app:has(.kpis) .jcard .tag{justify-self:start;width:max-content;margin-top:2px}
+
+/* ---------- Furgone del lavoratore (v66) ---------- */
+.fur-page{max-width:640px;margin:0 auto;padding-bottom:12px}
+.fur-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:6px;margin:2px 0 14px}
+.fur-back{all:unset;box-sizing:border-box;flex:none;width:44px;height:44px;margin-left:-8px;border-radius:12px;display:grid;place-items:center;color:var(--ink);cursor:pointer}
+.fur-back:active{background:var(--surface2)}
+.fur-tit{display:flex;align-items:center;gap:8px;min-width:0;margin:0;font-size:23px;line-height:1.2;color:var(--ink);white-space:nowrap}
+.fur-tit svg{flex:none;color:var(--muted)}
+.fur-sub{grid-column:2/4;margin:2px 0 0;color:var(--muted);font-size:15.5px}
+.fur-clear{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1.5px solid var(--bad);border-radius:12px;background:var(--bad-tint);color:var(--bad-text);font-weight:700;font-size:14.5px;cursor:pointer;white-space:nowrap}
+.fur-add{all:unset;box-sizing:border-box;width:100%;min-height:58px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;background:var(--brand);color:var(--brand-ink);font-size:18px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(200,16,46,.22)}
+.fur-add:disabled{opacity:.5;cursor:default}
+.fur-add:active{filter:brightness(.93)}
+.fur-sec{display:flex;justify-content:space-between;gap:8px;margin:22px 4px 8px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.fur-list{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.fur-row{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 12px;min-height:70px}
+.fur-row+.fur-row{border-top:1px solid var(--line)}
+.fur-qta{flex:none;min-width:54px;height:46px;padding:0 6px;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;background:var(--surface2);display:flex;align-items:baseline;justify-content:center;gap:3px;line-height:46px}
+.fur-qta b{font-size:21px;color:var(--ink)}
+.fur-qta small{font-size:12px;color:var(--muted);font-weight:600}
+.fur-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.fur-txt strong{font-size:17px;line-height:1.25;color:var(--ink);overflow-wrap:anywhere}
+.fur-txt small{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.fur-mano{align-self:flex-start;font-style:normal;font-size:12.5px;font-weight:700;padding:1px 9px;border-radius:999px;background:var(--warn-tint);color:var(--warn-text)}
+.fur-del{all:unset;box-sizing:border-box;flex:none;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;background:var(--bad-tint);border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);color:var(--bad-text);cursor:pointer}
+.fur-del:active{filter:brightness(.92)}
+.fur-vuoto{margin:26px 0;padding:28px 20px;text-align:center;background:var(--surface);border:1px dashed var(--line);border-radius:14px;color:var(--muted)}
+.fur-vuoto svg{color:var(--ok)}
+.fur-vuoto p{margin:10px 0 0;font-size:17px;line-height:1.45;color:var(--ink)}
+#tabbar button[data-act="fur-open"] .tb-n{background:var(--brand);border-color:var(--brand);color:#fff}
+/* finestre: Aggiungi a mano (dal basso) e Svuota tutto (al centro) */
+.fur-ov{position:fixed;inset:0;z-index:45;background:rgba(10,16,24,.55);display:flex;align-items:flex-end;justify-content:center}
+.fur-ov:has(.fur-ask){align-items:center;padding:16px}
+.fur-sheet{box-sizing:border-box;width:100%;max-width:560px;max-height:92dvh;overflow:auto;background:var(--surface);color:var(--ink);border-radius:20px 20px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+.fur-grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
+.fur-sheet h3{margin:0 0 4px;font-size:22px}
+.fur-hint{margin:0 0 16px;color:var(--muted);font-size:15px}
+.fur-field{display:block}
+.fur-field span,.fur-lbl{display:block;font-weight:700;font-size:15px;margin:0 0 6px}
+.fur-field input{box-sizing:border-box;width:100%;min-height:54px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;font-size:18px}
+.fur-field input:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-tint)}
+.fur-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+.fur-chip{all:unset;box-sizing:border-box;min-height:44px;padding:0 14px;display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--surface2);font-weight:700;font-size:15.5px;color:var(--ink);cursor:pointer}
+.fur-chip[aria-pressed="true"]{background:var(--brand-tint);border-color:var(--brand);color:var(--brand-text)}
+.fur-step{display:flex;align-items:center;gap:18px;margin:0 0 20px}
+.fur-step button{all:unset;box-sizing:border-box;width:56px;height:56px;border:1.5px solid var(--line);border-radius:12px;display:grid;place-items:center;font-size:26px;font-weight:600;color:var(--ink);cursor:pointer;background:var(--surface)}
+.fur-step button:active{background:var(--surface2)}
+.fur-step b{min-width:48px;text-align:center;font-size:26px}
+.fur-btns{display:flex;gap:10px}
+.fur-btns button{all:unset;box-sizing:border-box;flex:1;min-height:56px;border-radius:12px;display:grid;place-items:center;font-size:18px;font-weight:700;cursor:pointer;text-align:center}
+.fur-btns .fur-no{border:1.5px solid var(--line);background:var(--surface);color:var(--ink)}
+.fur-btns .fur-ok{background:var(--brand);color:var(--brand-ink)}
+.fur-btns .fur-ok:disabled{opacity:.45;cursor:default}
+.fur-ask{box-sizing:border-box;width:100%;max-width:400px;background:var(--surface);color:var(--ink);border-radius:18px;padding:22px 18px 18px;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.25)}
+.fur-askic{width:58px;height:58px;margin:0 auto 12px;border-radius:50%;background:var(--bad-tint);color:var(--bad-text);display:grid;place-items:center}
+.fur-ask h3{margin:0 0 8px;font-size:22px}
+.fur-ask p{margin:0 0 20px;color:var(--muted);font-size:16px;line-height:1.45}
+@media (max-width:380px){.fur-tit{font-size:20px;gap:6px}.fur-tit svg{width:20px;height:20px}.fur-clear{padding:0 9px;font-size:13.5px}}

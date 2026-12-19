@@ -209,6 +209,7 @@ function cpConfirm(){
   const note = cp.note.trim().slice(0, 500); if (note && !j.noteLavoratore) j.noteLavoratore = note;
   const righe = cp.mat === false ? cp.righe.filter(x => cpLocked(x.k)) : cp.righe;
   if (!sameVal(righe, matLines(j)) && (righe.length || matLines(j).length)) j.matUsato = righe.map(x => Object.assign({}, x));
+  furAddJob(j, righe);   // Il mio furgone (js/furgone.js): il materiale usato va nella lista da ricaricare, una volta sola
   if (cp.sig && usingDb) {
     const now = new Date().toISOString(), nome = cp.sigNome.trim().slice(0, 80), ruolo = cp.sigRuolo.trim().slice(0, 60);
     const fdoc = {id, jobId: id, workerId: j.workerId || '', giorno: j.data, nome, ruolo, quando: now, da: 'lavoratore', w: 600, h: 260, data: cp.sig};

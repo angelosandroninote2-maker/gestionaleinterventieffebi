@@ -183,6 +183,13 @@ service cloud.firestore {
       allow read: if isOffice() || (isWorker() && myWorker() == wid);
       allow write: if isOffice();
     }
+    // Il mio furgone (v66): lista da ricaricare, SOLO il lavoratore e solo il suo (ufficio e titolare no, voluto).
+    match /furgoni/{wid} {
+      allow read: if isWorker() && myWorker() == wid;
+      allow create, update: if isWorker() && myWorker() == wid
+        && request.resource.data.righe is list && request.resource.data.righe.size() <= 80
+        && request.resource.data.get('fatti', []) is list && request.resource.data.get('fatti', []).size() <= 200;
+    }
 
     // Tutto il resto è vietato.
     match /{document=**} { allow read, write: if false; }

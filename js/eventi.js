@@ -5,6 +5,7 @@ document.addEventListener('click', e => {
   if (e.target.id === 'overlay') { detailId = null; renderDetail(); return; }
   if (e.target.id === 'lstOv') { lstClose(); return; }
   if (e.target.id === 'buOv') { buClose(); return; }
+  if (e.target.id === 'furOv') { furSheetClose(); return; }
   if (e.target.id === 'labPan') { const k = labK(); if (k) labChiudi(k); return; }
   const t = e.target.closest('[data-act]'); if (!t) return;
   if (t.dataset.act.indexOf('lab-') === 0) { labClick(t); return; }   // Motori e Centraline (js/laboratorio.js)
@@ -106,6 +107,17 @@ document.addEventListener('click', e => {
       ripWrite(r); if (a !== 'cen-wsave') cenWId = null; render();
       toast(a === 'cen-wok' ? 'Segnato: riparato e provato.' : a === 'cen-wno' ? 'Segnato: non riparato.' : a === 'cen-wre' ? 'Rimesso da riparare.' : 'Nota salvata.'); break;
     }
+    case 'fur-open': furOpen(); break;
+    case 'fur-close': furClose(); break;
+    case 'fur-add': furAddOpen(); break;
+    case 'fur-add-no': furSheetClose(); break;
+    case 'fur-add-ok': furAddOk(); break;
+    case 'fur-chip': furChip(t.dataset.t); break;
+    case 'fur-qty': furQty(Number(t.dataset.d) || 0); break;
+    case 'fur-del': furDel(t.dataset.id); break;
+    case 'fur-clear': furClearAsk(); break;
+    case 'fur-clear-no': furSheetClose(); break;
+    case 'fur-clear-ok': furClearOk(); break;
     case 'man-open': manOpen = true; manQ = ''; manRender(); break;
     case 'man-close': manOpen = false; manRender(); break;
     case 'man-add': {
@@ -431,6 +443,7 @@ document.addEventListener('input', e => {
   if (t.dataset && t.dataset.flt) { flt[t.dataset.flt] = t.value; refreshArchivio(); return; }
   if (t.id === 'fCliente') { updateClienteLink(e.inputType === 'insertReplacementText'); return; }
   if (t.id === 'lstDelTxt' && lstDel) { lstDel.txt = t.value; const b = $('#lstDelOk'); if (b) b.disabled = !lstDelPronto(); return; }
+  if (t.id === 'furCosa') { furCosaInput(t.value); return; }
   if (t.id === 'anaQ') { anaCerca(t.value); return; }
   if (t.id === 'anaCity') { anaCity = t.value; anaLim = ANA_PASSO; anaOpen = null; refreshAnagrafica(); return; }
   if (t.id === 'magQ') { magQ = t.value; magLim = MAG_PASSO; refreshMagazzino(); return; }
@@ -487,6 +500,8 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Tab') acClose();
   }
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.sco) { e.preventDefault(); scoNext(e.target); return; }
+  if (e.target && e.target.id === 'furCosa' && e.key === 'Enter') { e.preventDefault(); furAddOk(); return; }
+  if (e.key === 'Escape' && furSheet) { furSheetClose(); return; }
   if (e.key === 'Escape' && stp) { stp = null; stpRender(); return; }
   if (e.key === 'Escape' && buOpen) { buClose(); return; }
   if (e.key === 'Escape' && lstOpen) { lstClose(); return; }
