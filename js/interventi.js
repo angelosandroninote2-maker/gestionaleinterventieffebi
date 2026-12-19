@@ -137,7 +137,8 @@ function viewPanoramica(){
   }
   const ctx = {wById, day};
   h += `<div class="dash pdash">
-    <section class="panel"><div class="split pprog-h"><h2 class="panel-title" style="margin:0">Programma della giornata</h2>
+    <section class="panel"><div class="split pprog-h"><div class="pprog-t"><h2 class="panel-title" style="margin:0">Programma della giornata</h2>
+      ${canWrite ? `<button class="btn small primary" data-act="go" data-view="assegna" title="Apri Assegna su questa giornata">${ic('userplus', 16)}Assegna ora${unDay.length ? `<span class="pill ass-n" aria-label="${plural(unDay.length, 'lavoro da assegnare', 'lavori da assegnare')}">${unDay.length}</span>` : ''}</button>` : ''}</div>
       <div class="zone-actions"><div class="seg" role="group" aria-label="Vista del programma">
         <button data-act="pano-mode" data-mode="fasce" aria-pressed="${panoMode === 'fasce'}">${ic('grid', 16)}Fasce</button>
         <button data-act="pano-mode" data-mode="elenco" aria-pressed="${panoMode === 'elenco'}">${ic('list', 16)}Elenco</button></div>

@@ -1,21 +1,7 @@
 /* Eventi: gestione di tocchi, pulsanti, campi e moduli di tutta l'app. */
 'use strict';
 /* ---------- eventi ---------- */
-/* tasto rosso «+ Nuovo» nell'intestazione (titolare e ufficio) */
-function nuovoToggle(on){
-  const m = $('#nuovoMenu'), b = $('#nuovoBtn'); if (!m || !b) return;
-  const show = on === undefined ? m.hidden : on;
-  m.hidden = !show; b.setAttribute('aria-expanded', String(show));
-}
-function nuovoDa(k){
-  if (!canWrite) return;
-  if (k === 'lavoro') go('carica');
-  else if (k === 'cliente') { go('anagrafica'); anaNewTipo = 'privato'; cliFormOpen = true; editingClienteId = null; cliPrefill = null; mounted = null; render(); }
-  else if (k === 'motore') { go('riparazioni'); labNuova('rip'); }
-  else if (k === 'centralina') { go('centraline'); labNuova('cen'); }
-}
 document.addEventListener('click', e => {
-  if (!e.target.closest('#nuovoWrap')) nuovoToggle(false);
   if (e.target.id === 'overlay') { detailId = null; renderDetail(); return; }
   if (e.target.id === 'lstOv') { lstClose(); return; }
   if (e.target.id === 'buOv') { buClose(); return; }
@@ -30,8 +16,6 @@ document.addEventListener('click', e => {
     case 'pano-new': panoNuovo(t.dataset.fascia); break;
     case 'pano-liberi': panoLiberi = !panoLiberi; render(); break;
     case 'pano-maps': break;   // link a Google Maps dentro la scheda: si apre il link, non la scheda
-    case 'nuovo-menu': nuovoToggle(); break;
-    case 'nuovo': nuovoToggle(false); nuovoDa(t.dataset.k); break;
     case 'open-riprogr-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_riprogr'; flt.w = ''; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'open-unassigned-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_fare'; flt.w = '_none'; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'prev': setDate(shift(date, -1)); break;
@@ -500,7 +484,6 @@ document.addEventListener('submit', e => {
   else if (f.id === 'aziendaForm') saveAzienda(f);
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') nuovoToggle(false);
   if (e.target && e.target.id === 'fVia' && acItems.length) {
     if (e.key === 'ArrowDown') { e.preventDefault(); acMove(1); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); acMove(-1); return; }
