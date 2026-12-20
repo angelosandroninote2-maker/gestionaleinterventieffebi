@@ -913,3 +913,11 @@ select[data-flt="stato"]:has(option[value="ritardo"]:checked){border-color:var(-
 .btn.imp-targa{margin-top:10px;min-height:52px;font-size:17px;width:100%;justify-content:center}
 @media (max-width:640px){.imp-tbl th:nth-child(4),.imp-tbl td:nth-child(4),.imp-tbl th:nth-child(5),.imp-tbl td:nth-child(5){display:none}}
 .imp-ov .lab-li a{color:var(--brand-text);font-weight:600}
+/* v69: riquadro impianto del lavoratore con centralina ed etichette degli accessori */
+.imp-wacc{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.imp-wtag{display:inline-block;background:#2f3d4d;border:1px solid #4a5b6e;color:#fff;border-radius:999px;padding:2px 10px;font-size:16px;font-weight:600;line-height:1.4}
+/* v69: Carica lavori, cliente nuovo da aggiungere anche in Anagrafica */
+.cli-nuovo{margin-top:8px;padding:10px 12px;border:1px dashed var(--line,#cfd6de);border-radius:12px;background:var(--surface-2,rgba(0,0,0,.02));display:grid;gap:8px}
+.cli-nuovo .cli-add{font-weight:600}
+.cli-nuovo .cli-tipi{display:flex;flex-wrap:wrap;gap:6px}
+.cli-nuovo .cli-simile{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px}

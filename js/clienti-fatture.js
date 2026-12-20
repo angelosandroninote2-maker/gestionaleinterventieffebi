@@ -86,7 +86,7 @@ function updateClienteLink(autofill){
   if (!inp || !hint) return;
   impJobSel();   // tendine «Impianto del cliente» (js/impianti.js)
   { const aw = $('#ammWrap'); if (aw) aw.style.display = (/condomin/i.test(inp.value) || (clienteByName(inp.value) || {}).tipo === 'condominio') ? '' : 'none'; }
-  if (!inp.value.trim()) { hint.textContent = ''; return; }
+  if (!inp.value.trim()) { hint.textContent = ''; cliNuovoRender(); return; }
   const c = clienteByName(inp.value);
   if (c) {
     hint.textContent = tipoLabel(c) + ' in anagrafica' + (c.piva ? ' · P.IVA ' + c.piva : (c.cf ? ' · C.F. ' + c.cf : '')) + (c.tipo === 'condominio' && c.ammNome ? ' · Amm. ' + c.ammNome : '');
@@ -100,7 +100,90 @@ function updateClienteLink(autofill){
       const via = $('#fVia'), ind = indirizzoCliente(c);
       if (via && !via.value.trim() && ind) { via.value = ind; scheduleMaps(true); }
     }
-  } else hint.textContent = 'Non è in anagrafica: potrai inserirlo dal menu Anagrafica.';
+  } else hint.textContent = cliNuovoOk() ? 'Non è in anagrafica.' : 'Non è in anagrafica: potrai inserirlo dal menu Anagrafica.';
+  cliNuovoRender();
+}
+/* ---------- Carica lavori (v69): il cliente nuovo finisce anche in Anagrafica ---------- */
+const CLI_PAROLE_AZ = ['SRL', 'SPA', 'SNC', 'SAS', 'SRLS', 'SOC', 'COOP', 'DITTA', 'SOCIETA'];
+/* tipo proposto dal nome: {tipo, perche} (testo maiuscolo, senza accenti e senza punti: «S.r.l.» = SRL) */
+function cliTipoProposto(nome){
+  const u = ' ' + norm(nome).toUpperCase().replace(/\./g, '').replace(/[^A-Z0-9]+/g, ' ').trim() + ' ';
+  if (u.includes('CONDOMINIO') || u.includes('CONDOM') || u.includes(' COND ')) return {tipo: 'condominio', perche: 'nel nome c’è «' + (u.includes('CONDOMINIO') ? 'CONDOMINIO' : u.includes('CONDOM') ? 'CONDOM' : 'COND') + '»'};
+  const w = CLI_PAROLE_AZ.find(x => u.includes(' ' + x + ' '));
+  if (w) return {tipo: 'azienda', perche: 'nel nome c’è «' + w + '»'};
+  return {tipo: 'privato', perche: 'nel nome non c’è SRL, SPA, CONDOMINIO…'};
+}
+/* cliente già in anagrafica con un nome simile (al massimo 1, il più simile; solo con almeno 3 caratteri) */
+function cliSimile(nome){
+  const q = nomeNorm(nome); if (q.length < 3) return null;
+  const qw = q.split(' ').filter(x => x.length >= 3);
+  let best = null, bs = 0;
+  clienti.forEach(c => {
+    const n = nomeNorm(nomeCliente(c)); if (!n || n === q) return;
+    let s = 0;
+    if (n.length >= 3 && (n.includes(q) || q.includes(n))) s = 0.6 + 0.4 * Math.min(n.length, q.length) / Math.max(n.length, q.length);
+    else if (qw.length) { const nw = n.split(' ').filter(x => x.length >= 3), com = qw.filter(x => nw.includes(x)).length; s = com ? com / Math.max(qw.length, nw.length) : 0; }
+    if (s > bs) { bs = s; best = c; }
+  });
+  return bs >= 0.5 ? best : null;
+}
+/* il riquadro si mostra solo a titolare/ufficio, con l'anagrafica caricata (altrimenti si creerebbero doppioni) e un nome che non c'è */
+function cliNuovoOk(){
+  const inp = $('#fCliente');
+  return !!inp && canWrite && (!usingDb || clientiLoaded) && !!inp.value.trim() && !clienteByName(inp.value);
+}
+function cliNuovoRender(){
+  const box = $('#cliNuovo'), inp = $('#fCliente'); if (!box || !inp) return;
+  if (!cliNuovoOk()) { box.hidden = true; box.innerHTML = ''; return; }
+  const was = box.querySelector('input[name="cliAdd"]'), add = was ? was.checked : true, man = box.dataset.man === '1';
+  const pr = cliTipoProposto(inp.value), tipo = man ? (box.querySelector('input[name="cliTipo"]') || {}).value || pr.tipo : pr.tipo;
+  const sim = cliSimile(inp.value);
+  box.innerHTML = `<label class="check cli-add"><input type="checkbox" name="cliAdd"${add ? ' checked' : ''}><span>Aggiungi anche in Anagrafica</span></label>
+    <div class="cli-tipi" role="group" aria-label="Tipo di cliente">${['privato', 'azienda', 'condominio'].map(t => `<button type="button" class="lab-pill" data-act="cli-nuovo-tipo" data-t="${t}" aria-pressed="${t === tipo}">${TIPO_LABEL[t]}</button>`).join('')}</div>
+    <input type="hidden" name="cliTipo" value="${tipo}">
+    <small class="muted">${man ? 'Tipo scelto da te.' : 'Proposto in automatico: ' + esc(TIPO_LABEL[pr.tipo]) + ' (' + esc(pr.perche) + ').'}</small>
+    ${sim ? `<p class="cli-simile">Forse è: <b>${esc(nomeCliente(sim))}</b> (già in anagrafica) <button type="button" class="btn small" data-act="cli-usa-simile" data-nome="${esc(nomeCliente(sim))}">Usa questo</button></p>` : ''}`;
+  box.hidden = false;
+}
+function cliNuovoTipo(t){
+  const box = $('#cliNuovo'); if (!box || !TIPO_LABEL[t]) return;
+  box.dataset.man = '1'; const h = box.querySelector('input[name="cliTipo"]'); if (h) h.value = t;
+  cliNuovoRender();
+}
+function cliUsaSimile(nome){
+  const inp = $('#fCliente'); if (!inp || !nome) return;
+  inp.value = nome; updateClienteLink(true);
+}
+/* «Via Roma 12, 63100 Ascoli Piceno (AP)» → via, cap, citta, prov; altrimenti tutto in via */
+function cliDividiVia(v){
+  v = String(v || '').trim();
+  const m = /^(.*?),\s*(\d{5})\s+([^,()]+?)\s*(?:\(([A-Za-z]{2})\))?\s*$/.exec(v);
+  return m && m[1].trim() ? {via: m[1].trim(), cap: m[2], citta: m[3].trim(), prov: (m[4] || '').toUpperCase()} : {via: v, cap: '', citta: '', prov: ''};
+}
+/* crea il cliente scritto in Carica lavori (o ritrova quello che c'è già). Scrittura come saveCliente (fbWrite mette agg), memoria e copia
+   locale aggiornate subito; se la scrittura non riesce il cliente sparisce e gli interventi tornano senza clienteId. */
+function cliCreaDaLavoro(o){
+  o = o || {};
+  const nome = String(o.nome || '').trim().replace(/\s+/g, ' ');
+  if (!nome || !canWrite) return null;
+  const gia = clienteByName(nome); if (gia) return gia;
+  if (usingDb && !clientiLoaded) { toast('Anagrafica non ancora caricata: cliente non aggiunto.'); return null; }
+  const tipo = TIPO_LABEL[o.tipo] ? o.tipo : cliTipoProposto(nome).tipo, ind = cliDividiVia(o.via), tel = String(o.telefono || '').trim();
+  const base = {id: uid(), tipo, telefono: tel, via: ind.via, cap: ind.cap, citta: ind.citta, prov: ind.prov};
+  if (tipo === 'privato') Object.assign(base, {nome, cognome: ''});   // nome intero in un solo campo (nomeCliente unisce nome e cognome)
+  else Object.assign(base, {ragione: nome});
+  if (tipo === 'condominio') base.refTel = tel;
+  const c = cleanCliente(base); if (!c) return null;
+  clienti.unshift(c);
+  if (clientiCompleti && clientiCompleti !== clienti) clientiCompleti.unshift(c);
+  clientiCacheSave();
+  if (usingDb && fb) fbWrite('clienti', c).catch(e => {
+    clienti = clienti.filter(x => x.id !== c.id); if (clientiCompleti) clientiCompleti = clientiCompleti.filter(x => x.id !== c.id); clientiCacheSave();
+    jobs.forEach(j => { if (j.clienteId === c.id) { j.clienteId = ''; delete j.impiantoId; delete j.imp; delete j.impiantoId2; delete j.imp2; persist('interventi', j); } });
+    logErr('Cliente da Carica lavori non salvato: ' + ((e && (e.code || e.message)) || e), 'clienti');
+    render(); toast('Cliente non salvato in Anagrafica, l’intervento sì.');
+  });
+  return c;
 }
 
 /* ---------- PDF della pre-fattura (generatore integrato, nessuna libreria esterna) ---------- */

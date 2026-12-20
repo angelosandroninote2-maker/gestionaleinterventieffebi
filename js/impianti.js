@@ -14,7 +14,17 @@ const IMP_VECCHI = {scorrevole: 'CANCELLO SCORREVOLE', battente: 'CANCELLO AD AN
 /* riconoscimento di motore e centrale nel materiale usato (parole nella descrizione, maiuscole e senza accenti) */
 const IMP_PAROLE_MOTORE = ['MOTORE', 'MOTORIDUTTORE', 'ATTUATORE', 'KIT', 'DEIMOS', 'ARES', 'ICARO', 'PHOBOS', 'IXENGO', 'ELIXO'];
 const IMP_PAROLE_CENTRALE = ['CENTRALE', 'CENTRALINA', 'QUADRO', 'SCHEDA', 'THALIA', 'ALCOR'];
-const IMP_PAROLE_NO = ['FOTOCELL', 'LAMPEGG', 'TELECOMAND', 'BATTERI', 'RICEVENTE', 'SELETTORE', 'CREMAGLIERA', 'STAFFA'];   // accessori: mai motore/centrale
+/* accessori riconosciuti nel materiale (v69): si aggiungono da soli all'impianto, mai tolti. Il telecomando NON è un accessorio dell'impianto. */
+const IMP_ACC_PAROLE = {
+  fot: ['FOTOCELLUL', 'FOTOCELL', 'COPPIA FOTO'],
+  lam: ['LAMPEGG'],
+  cos: ['COSTA', 'COSTE', 'BORDO SENSIB'],
+  ric: ['RICEVENTE', 'RICEVITORE'],
+  sel: ['SELETTORE', 'TASTIERA', 'CHIAVE']
+};
+const IMP_ACC_NO = ['TELECOMAND'];
+/* mai motore/centrale: tutti gli accessori (così «KIT FOTOCELLULE» resta un accessorio) + telecomandi e minuteria */
+const IMP_PAROLE_NO = [].concat(...Object.values(IMP_ACC_PAROLE), IMP_ACC_NO, ['BATTERI', 'CREMAGLIERA', 'STAFFA']);
 const IMP_CHIP = [['', 'Tutti i tipi'], ['scor', 'Scorrevoli'], ['batt', 'Battenti'], ['sbar', 'Sbarre'], ['serr', 'Serrande/Portoni'], ['altri', 'Altri']];
 const impChipOk = (k, tipo) => { const t = String(tipo || '');
   const m = {scor: /SCORREVOL/, batt: /ANTE|BATTENT/, sbar: /SBARR/, serr: /SERRANDA|PORTONE|BASCULANT|PORTA RAPIDA/};
@@ -80,9 +90,30 @@ function impBadge(){ if (!canWrite) return ''; const n = impManutList().filter(r
 function impRiass(imp){
   if (!imp) return null;
   const r = {c: imp.codice || '', n: impNome(imp), m: impMotore(imp), i: impMeseAnno(imp.installato), s: imp.seriale || '', t: String(imp.note || '').slice(0, 200),
+    ce: String(imp.centralina || '').slice(0, 80), a: impAccTesto(imp).slice(0, 120),
     u: (imp.ultimi || []).slice(0, 3).map(u => ({d: u.data || '', t: u.tipo || '', n: u.nota || ''}))};
   Object.keys(r).forEach(k => { if (r[k] === '' || (Array.isArray(r[k]) && !r[k].length)) delete r[k]; });
   return r;
+}
+/* accessori in parole, nell'ordine Fotocellule, Lampeggiante, Coste, Ricevente, Selettore, poi «altro» */
+const impAccTesto = imp => IMP_ACC.filter(([k]) => (imp.acc || []).includes(k)).map(x => x[1]).concat(String(imp.accAltro || '').trim() ? [String(imp.accAltro).trim()] : []).join(', ');
+/* confronto dei riassunti senza badare all'ordine dei campi (Firestore non lo conserva) */
+const impSig = o => JSON.stringify(o == null ? null : o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((a, x) => { a[x] = v[x]; return a; }, {}) : v);
+/* allineamento (v69, all'avvio dell'ufficio con impSyncChiusi): riassunti degli interventi APERTI ricalcolati dalla copia locale,
+   scritti solo se cambiano. Nessuna lettura in più. */
+function impAllineaAperti(){
+  if (!canWrite) return 0;
+  let n = 0;
+  jobs.forEach(j => {
+    if (!j || j.rip || j.mul || isClosed(stOf(j))) return;
+    let ch = false;
+    [['impiantoId', 'imp'], ['impiantoId2', 'imp2']].forEach(([k, s]) => {
+      if (!j[k]) return; const r = impById(j[k]); if (!r) return;
+      const x = impRiass(r.imp); if (impSig(j[s]) !== impSig(x)) { j[s] = x; ch = true; }
+    });
+    if (ch) { persist('interventi', j); n++; }
+  });
+  return n;
 }
 /* riassunti di un intervento ricalcolati dalla copia locale (se l'impianto non si trova, resta quello di prima) */
 function impRiassAgg(j){
@@ -95,12 +126,12 @@ function impRiassAgg(j){
 /* impianto modificato: aggiorna il riassunto degli interventi APERTI collegati (solo quelli in memoria) */
 function impAggiornaJobs(id){
   const r = impById(id); if (!r) return;
-  const s = impRiass(r.imp), js = JSON.stringify(s);
+  const s = impRiass(r.imp), js = impSig(s);
   jobs.forEach(j => {
     if (isClosed(stOf(j))) return;
     let ch = false;
-    if (j.impiantoId === id && JSON.stringify(j.imp || null) !== js) { j.imp = s; ch = true; }
-    if (j.impiantoId2 === id && JSON.stringify(j.imp2 || null) !== js) { j.imp2 = s; ch = true; }
+    if (j.impiantoId === id && impSig(j.imp) !== js) { j.imp = s; ch = true; }
+    if (j.impiantoId2 === id && impSig(j.imp2) !== js) { j.imp2 = s; ch = true; }
     if (ch) persist('interventi', j);
   });
 }
@@ -146,9 +177,11 @@ function impUltimiCon(l, j){
 }
 const impChiusoOk = j => !!j && !j.rip && !j.mul && isClosed(stOf(j)) && stOf(j) !== 'non_fatto';
 const impManutJob = j => /manutenzion/i.test(j.tipo || '') && stOf(j) === 'fatto' && impDataOk(j.data);
-/* interventi chiusi con impianto → «ultimi» e manutenzione (Fase 3-4). Una sola scrittura per cliente, e solo se qualcosa cambia davvero. */
+/* interventi chiusi con impianto → «ultimi», manutenzione e (v69) componenti dal materiale. Una sola scrittura per cliente, e solo se
+   qualcosa cambia davvero. Il materiale di un lavoro si guarda una volta sola: quando il lavoro entra negli «ultimi» dell'impianto. */
 function impSyncChiusi(){
   if (!canWrite || (usingDb && !clientiLoaded)) return;
+  impAllineaAperti();
   const perC = new Map();
   jobs.forEach(j => {
     if (!impChiusoOk(j)) return;
@@ -156,7 +189,7 @@ function impSyncChiusi(){
       const r = impById(id); if (!r) return;
       let e = perC.get(r.c.id); if (!e) { e = {c: r.c, imp: {}}; perC.set(r.c.id, e); }
       const cur = e.imp[id] || (e.imp[id] = Object.assign({}, r.imp));
-      if (!(cur.ultimi || []).some(u => u.jobId === j.id)) cur.ultimi = impUltimiCon(cur.ultimi, j);
+      if (!(cur.ultimi || []).some(u => u.jobId === j.id)) { cur.ultimi = impUltimiCon(cur.ultimi, j); if (id === j.impiantoId) impMatApplica(cur, j); }
       if (impManutJob(j) && (cur.ultima || '') < j.data) { cur.ultima = j.data; const n = IMP_MESI[cur.manut]; cur.prossima = n ? impAddMesi(j.data, n) : ''; }
     });
   });
@@ -164,7 +197,7 @@ function impSyncChiusi(){
     const c = e.c, prev = Array.isArray(c.impianti) ? c.impianti : [];
     let ch = false;
     const list = prev.map(x => { const p = impPulito(x), n = p && e.imp[p.id]; if (!n) return x;
-      if (JSON.stringify(n.ultimi || []) === JSON.stringify(p.ultimi || []) && (n.ultima || '') === (p.ultima || '') && (n.prossima || '') === (p.prossima || '')) return x;
+      if (impSig(n) === impSig(p)) return x;
       ch = true; return n; });
     if (!ch) return;
     c.impianti = list; clientiCacheSave();
@@ -194,6 +227,23 @@ function impMatTrova(j){
   return out;
 }
 const impTxtMat = x => [x.d, x.c ? '(' + x.c + ')' : ''].filter(Boolean).join(' ');
+/* accessori nel materiale dell'intervento (chiavi di IMP_ACC), telecomandi esclusi */
+function impAccTrova(j){
+  const righe = matLines(j).map(x => x.d || '').concat(matOf(j.id).filter(m => !m.annullato && !m.motoreId).map(m => m.descrizione || ''));
+  const out = new Set();
+  righe.forEach(d => { const u = norm(d).toUpperCase(); if (!u || IMP_ACC_NO.some(p => u.includes(p))) return;
+    Object.keys(IMP_ACC_PAROLE).forEach(k => { if (IMP_ACC_PAROLE[k].some(p => u.includes(p))) out.add(k); }); });
+  return IMP_ACC.map(x => x[0]).filter(k => out.has(k));
+}
+/* materiale di un lavoro chiuso → impianto (v69): accessori aggiunti (mai tolti); motore e centralina solo se il campo è vuoto
+   (se è pieno e diverso resta la proposta «Aggiorna impianto?» da confermare in ufficio) */
+function impMatApplica(cur, j){
+  const acc = impAccTrova(j);
+  if (acc.some(k => !(cur.acc || []).includes(k))) cur.acc = IMP_ACC.map(x => x[0]).filter(k => (cur.acc || []).includes(k) || acc.includes(k));
+  const t = impMatTrova(j);
+  if (t.motore && !cur.motC && !cur.motD && !cur.marca) { cur.motC = t.motore.c || ''; cur.motD = t.motore.d || t.motore.c || ''; }
+  if (t.centrale && !String(cur.centralina || '').trim()) cur.centralina = impTxtMat(t.centrale).slice(0, 120);
+}
 /* differenze tra il materiale del lavoro e l'impianto registrato */
 function impCambi(j, imp){
   const t = impMatTrova(j), out = [], fatto = k => (imp.comp || []).some(x => x.jobId === j.id && x.cosa === k);
@@ -514,7 +564,7 @@ function impPropHtml(j){
 function impDaJob(j, slot){
   const t = impMatTrova(j), c = clienteById(j.clienteId), via = String(j.via || '').trim();
   return {tipo: impTipoNorm(slot === 2 ? j.automazione2 : j.automazione), via: c && norm(via) === norm(indirizzoCliente(c)) ? '' : via, maps: c && norm(via) === norm(indirizzoCliente(c)) ? '' : (j.maps || ''),
-    installato: impDataOk(j.data), daNoi: true, stato: 'attivo', motC: slot === 2 ? '' : (t.motore ? t.motore.c : ''), motD: slot === 2 ? '' : (t.motore ? t.motore.d : ''), centralina: slot === 2 ? '' : (t.centrale ? impTxtMat(t.centrale) : '')};
+    installato: impDataOk(j.data), daNoi: true, stato: 'attivo', motC: slot === 2 ? '' : (t.motore ? t.motore.c : ''), motD: slot === 2 ? '' : (t.motore ? t.motore.d : ''), centralina: slot === 2 ? '' : (t.centrale ? impTxtMat(t.centrale) : ''), acc: slot === 2 ? [] : impAccTrova(j)};
 }
 async function impAggDaJob(j){
   const r = impById(j.impiantoId); if (!r) return;
@@ -541,6 +591,11 @@ function impJobSel(){
   [['fImp', 'impWrap'], ['fImp2', 'impWrap2']].forEach(([sid, wid]) => {
     const s = document.getElementById(sid), w = document.getElementById(wid); if (!s || !w) return;
     const cur = s.dataset.done ? s.value : (s.dataset.cur || '');
+    if (!c && cliNuovoOk()) {   // v69: cliente non ancora in anagrafica → solo «Nuovo impianto» (crea prima il cliente) e «Nessuno»
+      const html = opts([['__new', '➕ Nuovo impianto'], ['', 'Nessuno']], '');
+      if (s.dataset.sig !== html) { s.innerHTML = html; s.dataset.sig = html; s.value = ''; }
+      s.dataset.done = '1'; s.dataset.prev = ''; w.hidden = false; return;
+    }
     if (!c) { w.hidden = true; if (s.dataset.done) { s.innerHTML = '<option value="">Nessuno</option>'; s.dataset.sig = ''; } return; }
     const l = impDelCliente(c.id).filter(i => i.stato === 'attivo' || i.id === cur);
     const html = opts(l.map(i => [i.id, impEtichetta(i) + (i.stato !== 'attivo' ? ' (' + IMP_STATI[i.stato] + ')' : '')]).concat([['__new', '➕ Nuovo impianto'], ['', 'Nessuno']]), l.some(i => i.id === cur) ? cur : '');
@@ -552,7 +607,13 @@ function impJobPick(s){
   const slot = s.id === 'fImp2' ? 2 : 1, f = $('#jobForm');
   if (s.value === '__new') {
     s.value = s.dataset.prev || '';
-    const c = clienteByName(($('#fCliente') || {}).value || ''); if (!c || !f) return;
+    let c = clienteByName(($('#fCliente') || {}).value || '');
+    if (!c && f && cliNuovoOk()) {   // v69: prima il cliente in anagrafica, poi il modulo dell'impianto
+      const fd = new FormData(f);
+      c = cliCreaDaLavoro({nome: String(fd.get('cliente') || ''), tipo: String(fd.get('cliTipo') || ''), telefono: String(fd.get('telefono') || '').trim(), via: String(fd.get('via') || '').trim()});
+      if (c) { const dl = $('#clientiList'); if (dl) dl.innerHTML = clientiOptions(); updateClienteLink(false); toast('Cliente aggiunto in Anagrafica.'); }
+    }
+    if (!c || !f) return;
     const via = slot === 1 ? String(($('#fVia') || {}).value || '').trim() : '', mp = slot === 1 ? String(($('#fMaps') || {}).value || '').trim() : '';
     const same = norm(via) === norm(indirizzoCliente(c));
     impOvOpen({mode: 'form', dal: 'carica', slot, cid: c.id, imp: {tipo: autoNorm(f.elements[slot === 2 ? 'automazione2' : 'automazione'].value), via: same ? '' : via, maps: same ? '' : mp, stato: 'attivo'}});
@@ -619,7 +680,8 @@ function impBoxW(s, titolo){
   if (!s || typeof s !== 'object') return '';
   const r1 = [s.m ? 'Motore ' + s.m : '', s.i ? 'installato ' + s.i : ''].filter(Boolean).join(' – ');
   return `<div class="imp-wbox"><p class="imp-wt">${titolo}${s.c ? ` <span>${esc(s.c)}</span>` : ''}</p><p class="imp-wn">${esc(s.n || '')}</p>
-    ${r1 ? `<p>${esc(r1)}</p>` : ''}${s.s ? `<p>Matricola ${esc(s.s)}</p>` : ''}${s.t ? `<p class="imp-wnote">${esc(s.t)}</p>` : ''}
+    ${r1 ? `<p>${esc(r1)}</p>` : ''}${s.ce ? `<p>Centralina ${esc(s.ce)}</p>` : ''}
+    ${s.a ? `<p class="imp-wacc">Accessori: ${String(s.a).split(/\s*,\s*/).filter(Boolean).map(x => `<span class="imp-wtag">${esc(x)}</span>`).join('')}</p>` : ''}${s.s ? `<p>Matricola ${esc(s.s)}</p>` : ''}${s.t ? `<p class="imp-wnote">${esc(s.t)}</p>` : ''}
     ${Array.isArray(s.u) && s.u.length ? `<p class="imp-wt imp-wu">Ultimi interventi</p><ul>${s.u.map(u => `<li>${esc([u.d ? dmy(u.d) : '', u.t, u.n].filter(Boolean).join(' · '))}</li>`).join('')}</ul>` : ''}</div>`;
 }
 function impWorkerHtml(j){

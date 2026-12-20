@@ -498,7 +498,7 @@ function jobFormHtml(v, editing){
       <label class="field"><span>Urgenza</span><select name="priorita">${opts(Object.entries(PRIO), v.priorita || 'normale')}</select></label>
       <div class="field"><label class="lbl" for="fCliente">Cliente</label>
         <input id="fCliente" name="cliente" list="clientiList" required autocomplete="off" placeholder="Nome o ragione sociale" value="${esc(v.cliente || '')}">
-        <datalist id="clientiList">${clientiOptions()}</datalist><small id="cliHint"></small></div>
+        <datalist id="clientiList">${clientiOptions()}</datalist><small id="cliHint"></small><div id="cliNuovo" class="cli-nuovo" hidden></div></div>
       <label class="field" id="impWrap" hidden><span>Impianto del cliente</span><select name="impiantoId" id="fImp" data-cur="${esc(v.impiantoId || '')}"><option value="">Nessuno</option></select></label>
       <label class="field"><span>Telefono cliente (più numeri: separali con " / ")</span><input type="tel" inputmode="tel" name="telefono" placeholder="Es. 333 1234567 / 0736 41670" value="${esc(v.telefono || '')}"></label>
       <div class="field"><label class="lbl" for="fTipo">Tipo di intervento</label>
@@ -605,8 +605,12 @@ function saveJob(f, mode){
   const durata = tp ? tp.durata : (old && old.tipo === tipoName ? (old.durata || '') : '');
   const fa = fd.get('fascia');
   const cliente = String(fd.get('cliente')).trim();
-  const cl = clienteByName(cliente);
   const via = String(fd.get('via')).trim();
+  let cl = clienteByName(cliente), cliNuovo = false;
+  if (!cl && cliente && fd.get('cliAdd') === 'on') {   // v69: cliente nuovo aggiunto anche in Anagrafica
+    cl = cliCreaDaLavoro({nome: cliente, tipo: String(fd.get('cliTipo') || ''), telefono: String(fd.get('telefono') || '').trim(), via});
+    cliNuovo = !!cl;
+  }
   const j = Object.assign({}, old || {}, {
     id: f.dataset.id || uid(),
     creato: old ? (old.creato || '') : new Date().toISOString(),
@@ -636,7 +640,7 @@ function saveJob(f, mode){
   if (j.data) { date = j.data; datePicked = true; } editingJobId = null; draftJob = null; mounted = null;
   if (mode === 'assign' && j.data) { assSub = 'nuova'; view = 'assegna'; wzDate = j.data; wzWorker = ''; wzSel = new Set(); wzOther = false; }
   render();
-  toast(i >= 0 ? 'Modifiche salvate.' : 'Intervento salvato.');
+  toast(cliNuovo ? 'Intervento salvato e cliente aggiunto in Anagrafica.' : i >= 0 ? 'Modifiche salvate.' : 'Intervento salvato.');
   if (view === 'carica') { const c = $('#jobForm input[name="cliente"]'); if (c) c.focus({preventScroll:true}); }
 }
 
@@ -905,7 +909,7 @@ function cleanJob(o){
   /* impianto collegato (dal v68) e riassunto per il lavoratore: senza questi la copia li perderebbe */
   ['impiantoId', 'impiantoId2'].forEach(k => { const v = str(o[k], 40).replace(/[^\w-]/g, ''); if (v) j[k] = v; });
   ['imp', 'imp2'].forEach(k => { const x = o[k]; if (!x || typeof x !== 'object') return; const r = {};
-    [['c', 12], ['n', 200], ['m', 160], ['i', 7], ['s', 60], ['t', 200]].forEach(([f, n]) => { if (x[f]) r[f] = str(x[f], n); });
+    [['c', 12], ['n', 200], ['m', 160], ['i', 7], ['s', 60], ['t', 200], ['ce', 80], ['a', 120]].forEach(([f, n]) => { if (x[f]) r[f] = str(x[f], n); });
     if (Array.isArray(x.u)) r.u = x.u.slice(0, 3).filter(u => u && typeof u === 'object').map(u => ({d: str(u.d, 10), t: str(u.t, 80), n: str(u.n, 80)}));
     j[k] = r; });
   if (o.importo !== undefined && o.importo !== '' && o.importo !== null && isFinite(Number(o.importo))) j.importo = Math.max(0, round2(o.importo));

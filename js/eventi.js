@@ -34,6 +34,8 @@ document.addEventListener('click', e => {
     case 'ana-meno': anaLim = ANA_PASSO; refreshAnagrafica(); { const l = $('#anaList'); if (l) l.scrollIntoView({block: 'start'}); } break;
     case 'ana-agg': anaAggiorna(); break;
     case 'ana-tipo': anaCambiaTipo(t.dataset.tipo); break;
+    case 'cli-nuovo-tipo': cliNuovoTipo(t.dataset.t); break;   // Carica lavori: tipo del cliente nuovo (v69)
+    case 'cli-usa-simile': cliUsaSimile(t.dataset.nome); break;
     case 'ana-doppi': anaDoppiOpen = !anaDoppiOpen; anaUnisci = null; mounted = null; render(); if (anaDoppiOpen) { const d = $('#anaDoppi'); if (d) d.scrollIntoView({block: 'start'}); } break;
     case 'dop-keep': anaUnisci = {k: t.dataset.k, keep: t.dataset.id, armed: false}; refreshAnagrafica(); break;
     case 'dop-unisci': if (anaUnisci && anaUnisci.k === t.dataset.k && anaUnisci.armed) cliUnisci(t.dataset.k); else { const g = cliDoppi().find(x => x.k === t.dataset.k); if (g) { anaUnisci = {k: g.k, keep: anaUnisci && anaUnisci.k === g.k ? anaUnisci.keep : g.l.slice().sort((a, b) => cliPeso(b) - cliPeso(a))[0].id, armed: true}; refreshAnagrafica(); } } break;
