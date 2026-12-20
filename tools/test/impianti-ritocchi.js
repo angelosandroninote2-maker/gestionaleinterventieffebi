@@ -56,7 +56,7 @@ async function nuovoLavoro(p,nome,via){
  // 8. allineamento all'avvio: solo gli interventi aperti con riassunto cambiato
  const al=await p.evaluate(()=>({a1:(window.__mock.wlog||[]).filter(x=>x==='interventi/a1').length, a2:(window.__mock.wlog||[]).filter(x=>x==='interventi/a2').length,
    ch1:(window.__mock.wlog||[]).filter(x=>x==='interventi/ch1').length, imp:window.__mock.docs['interventi/a1'].imp, agg:!!window.__mock.docs['interventi/a1'].agg}));
- ok('allineamento: a1 riscritto (con agg) con centralina e accessori nuovi, a2 già giusto non riscritto, chiuso non toccato', al.a1>=1&&al.a2===0&&al.ch1===0&&al.agg&&al.imp&&/THALIA/.test(al.imp.ce||'')&&/Fotocellule, Lampeggiante/.test(al.imp.a||''), JSON.stringify(al));
+ ok('allineamento: a1 riscritto (con agg) con centralina e accessori nuovi, a2 già giusto non riscritto, chiuso non toccato', al.a1>=1&&al.a2===0&&al.ch1===0&&al.agg&&al.imp&&/THALIA/.test(al.imp.ce||'')&&/^Fotocellule · KIT FOTOCELLULE \(F1\), Lampeggiante$/.test(al.imp.a||''), JSON.stringify(al));
 
  // 6. materiale del lavoro chiuso → impianto
  const im=await p.evaluate(()=>{const l=window.__mock.docs['clienti/c1'].impianti, i1=l.find(x=>x.id==='old1'), i2=l.find(x=>x.id==='old2'); return {acc1:(i1.acc||[]).join(','), cen1:i1.centralina, comp1:(i1.comp||[]).length, marca1:i1.marca, mot1:i1.motD||'', cen2:i2.centralina, comp2:(i2.comp||[]).length, acc2:(i2.acc||[]).join(','),
