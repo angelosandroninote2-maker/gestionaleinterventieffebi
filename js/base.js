@@ -61,7 +61,8 @@ const ICONS = {
   filetext:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
   condo:'<path d="M3 21h18M5 21V4h9v17M14 9h5v12M8 7.5h3M8 11h3M8 14.5h3M16.5 12.5h0M16.5 16h0"/>',
   building:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/>',
-  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  gate:'<path d="M3 21V5M21 21V5M3 9h18M3 17h18"/><path d="M7 9v8M11 9v8M15 9v8M19 9v8"/><circle cx="3" cy="4" r="1"/><circle cx="21" cy="4" r="1"/>'
 };
 const ic = (n, s) => { s = s || 18; return `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`; };
 
@@ -150,7 +151,7 @@ const MAX_FOTO = 8;
 const APP_URL = location.origin + location.pathname.replace(/[^\/]*$/, '');
 let wzWorker = '', wzDate = todayISO(), wzOther = false, wzSel = new Set();
 let editingJobId = null, draftJob = null, editingWorkerId = null;
-const flt = {q:'', da:'', a:'', stato:'', w:'', automazione:'', urgenza:''};
+const flt = {q:'', da:'', a:'', stato:'', w:'', automazione:'', urgenza:'', imp:''};
 
 const workerMap = () => Object.fromEntries(workers.map(w => [w.id, w]));
 const dayJobs = d => jobs.filter(j => j.data === d).sort(byOra);
@@ -584,7 +585,7 @@ function jobRow(j, ctx, withDate){
   const rit = ritardoGiorni(j);
   return `<div class="row ${cls(w)} st-${stato}${rit ? ' late' : ''}">
     <div class="row-time">${esc(fasciaLabel(j))}</div>
-    <button class="row-main row-open" data-act="open-job" data-id="${esc(j.id)}" aria-label="Apri ${esc(j.cliente)}"><strong>${esc(j.cliente)}</strong> ${rit ? `<span class="row-tags">${ritardoTag(rit)}${tagsOf(j)}</span>` : tagsOf(j)}
+    <button class="row-main row-open" data-act="open-job" data-id="${esc(j.id)}" aria-label="Apri ${esc(j.cliente)}"><strong>${esc(j.cliente)}</strong> ${rit ? `<span class="row-tags">${ritardoTag(rit)}${tagsOf(j)}</span>` : tagsOf(j)}${[j.imp, j.imp2].filter(x => x && x.c).map(x => `<span class="tag imp-tag">${esc(x.c)}</span>`).join('')}
       <small>${subline(j)}</small>
       <small>${withDate ? esc(fmtShort(j.data)) + ' · ' : ''}<i class="dotw"></i>${w ? esc(w.nome) : 'Da assegnare'} · ${STATI[stato]}</small>${j.creato ? `<small>Creato il ${esc(fmtCreated(j.creato))}</small>` : ''}</button>
     ${canWrite ? `<div class="acts">
@@ -614,6 +615,7 @@ function renderMenu(){
     ['muletti', 'Muletti', 'forklift', '', true],
     ['riparazioni', 'Motori', 'engine', labBadge('rip'), true],
     ['centraline', 'Centraline', 'chip', labBadge('cen'), true],
+    ['impianti', 'Impianti', 'gate', impBadge(), true],
     ['manuali', 'Manuali', 'bookopen', '', true],
     ['archivio', 'Finder', 'search', ''],
     ['controllo', 'Controllo', 'shieldcheck', (letOggi() || 0) >= LET_LIMITE * .6 ? `<span class="pill warn" title="Letture di oggi">${Math.round(letOggi() / LET_LIMITE * 100)}%</span>` : '', true]
@@ -625,7 +627,7 @@ var bftHold = false, bftHoldPend = false;   // popup Ordine BFT aperto: la pagin
 function render(){
   if (bftHold) { bftHoldPend = true; bftHoldTick(); return; }
   if (gateRender()) return;
-  if (!canWrite && (view === 'carica' || view === 'anagrafica' || view === 'prefat' || view === 'magazzino' || view === 'manuali' || view === 'riparazioni' || view === 'centraline' || view === 'muletti')) view = 'panoramica';
+  if (!canWrite && (view === 'carica' || view === 'anagrafica' || view === 'prefat' || view === 'magazzino' || view === 'manuali' || view === 'riparazioni' || view === 'centraline' || view === 'impianti' || view === 'muletti')) view = 'panoramica';
   if (view === 'utenti' && role !== 'titolare') view = 'panoramica';
   if (view === 'controllo' && !canWrite) view = 'panoramica';
   if (view === 'da_programmare' && !canWrite) view = 'panoramica';
@@ -645,6 +647,12 @@ function render(){
     const np = $('#labPan .lab-pan'); if (np && op) np.scrollTop = sc;
     if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { if (fs !== null) n.setSelectionRange(fs, fs); } catch(e){} } }
     if (mq) { const n = document.querySelector('input[data-matq="' + mq.id + '"]'); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(mq.s, mq.s); } catch(e){} } } }
+  else if (view === 'impianti') {   // Parco impianti (js/impianti.js): fuoco, cursore, scorrimento della scheda e campi del modulo restano dove erano
+    mounted = null; const a = document.activeElement, fid = a && a.id && /^imp[A-Z][A-Za-z0-9]*$/.test(a.id) ? a.id : '', fs = fid && /^(text|search|tel|)$/.test(a.type || '') ? a.selectionStart : null,
+      op = $('#impPan .lab-pan'), sc = op ? op.scrollTop : 0, keep = impFormKeep();
+    $('#app').innerHTML = viewImpianti(); keep();
+    const np = $('#impPan .lab-pan'); if (np && op) np.scrollTop = sc;
+    if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { if (fs !== null) n.setSelectionRange(fs, fs); } catch(e){} } } }
   else if (view === 'manuali') { mounted = null; const a = document.activeElement, fid = a && a.id && /^man[TUCB]$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0; $('#app').innerHTML = viewManuali(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } } }
   else if (view === 'archivio') { if (mounted !== 'archivio') { mountArchivio(); mounted = 'archivio'; } refreshArchivio(); }
   else if (view === 'da_programmare') { mounted = null; $('#app').innerHTML = viewDaProgrammare(); }
@@ -677,7 +685,7 @@ function setStato(id, st, causale){
 /* ---------- rendering ---------- */
 function go(v){
   view = v; mounted = null; detailId = null;
-  if (['carica','prefat','riparazioni','centraline','muletti'].includes(v)) ensureClientiLoaded();
+  if (['carica','prefat','riparazioni','centraline','muletti','impianti'].includes(v)) ensureClientiLoaded();
   if (v === 'anagrafica') resetAnaPages();
   activateLazySection(v);
   if (v === 'carica') { editingJobId = null; draftJob = null; }
@@ -688,6 +696,7 @@ function go(v){
   if (v === 'anagrafica') { cliFormOpen = false; editingClienteId = null; cliPrefill = null; }
   labReset();
   furReset();
+  impReset();
   render(); window.scrollTo(0, 0);
   labDopoGo(v);
 }

@@ -860,3 +860,56 @@ body.lab-lock{overflow:hidden}
 .row-tags .tag{width:max-content}
 .row.late::before{background:var(--bad,#C81E1E)}
 select[data-flt="stato"]:has(option[value="ritardo"]:checked){border-color:var(--bad,#C81E1E);background-color:var(--bad-tint,#FDECEC);color:var(--bad-text,#8A1414);font-weight:600}
+
+/* ---------- Parco impianti (v68) ---------- */
+/* pagina Impianti (js/impianti.js): stessa grafica di «Laboratorio v61» (lab-head, lab-q, lab-pill, lab-pan) */
+.imp-chips{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 14px}
+.imp-tbl tbody tr.imp-tr{cursor:pointer}
+.imp-tbl tbody tr.imp-tr:hover{background:var(--surface2)}
+.imp-tbl td{vertical-align:middle}
+.imp-ov{z-index:19}                         /* la scheda dell'intervento (overlay, z 20) si apre sopra la scheda impianto */
+.imp-acts{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px}
+.imp-note{white-space:pre-wrap;background:var(--surface2);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:14px}
+.imp-sto{display:grid;gap:6px}
+.imp-sr{display:grid;gap:2px;text-align:left;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit;color:var(--ink);cursor:pointer}
+.imp-sr:hover{border-color:var(--muted)}
+.imp-sr b{font-size:14px}.imp-sr span{font-size:13.5px}.imp-sr small{font-size:12.5px;color:var(--muted)}
+.imp-res{display:grid;gap:4px;margin-top:6px}
+.imp-ri{display:grid;text-align:left;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit;color:var(--ink);cursor:pointer}
+.imp-ri small{color:var(--muted);font-size:12.5px}
+.imp-motsel{display:inline-flex;align-items:center;gap:6px;background:var(--brand-tint);color:var(--brand-text);border-radius:999px;padding:2px 4px 2px 12px;font-weight:600;font-size:14px;margin-bottom:6px}
+.imp-motsel small{font-weight:500;opacity:.85}
+.imp-acc .imp-accl{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:8px}
+.imp-acc{border:0;padding:0;margin:0 0 14px}
+.imp-danoi{align-self:end}
+.imp-cli{font-size:16px}
+.imp-fsel{display:flex;flex-wrap:wrap;gap:8px}
+.imp-fs{position:relative;display:block;cursor:pointer}
+.imp-fs img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:2px solid var(--line);display:block}
+.imp-fs input{position:absolute;top:6px;left:6px;width:20px;height:20px}
+.imp-fs input:checked + img{border-color:var(--brand)}
+.imp-sheet{max-width:760px;width:100%;max-height:92dvh;overflow:auto}
+.imp-card{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}
+.imp-cl{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.imp-chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.imp-chip b{font-weight:700}
+.imp-chip.off{opacity:.6;text-decoration:line-through}
+.tag.imp-tag{background:var(--brand-tint);color:var(--brand-text)}
+.imp-prop{border:1px solid var(--brand);background:var(--brand-tint);border-radius:12px;padding:10px 12px;margin:0 0 14px}
+.imp-prop > b{display:flex;align-items:center;gap:6px;font-size:15px}
+.imp-prop p{margin:4px 0 8px;font-size:14px}
+.imp-prop.sm{border:0;background:none;padding:0}
+.imp-ch span{display:inline-block;min-width:70px;font-weight:600;color:var(--muted)}
+/* lavoratore: riquadro scuro in sola lettura, testo grande (anche per chi ha più di 60 anni) */
+.imp-wbox{background:#1d2733;color:#fff;border-radius:14px;padding:14px 16px;margin:12px 0 0;font-size:18px;line-height:1.4}
+.imp-wbox p{margin:0 0 4px}
+.imp-wt{font-size:14px;font-weight:700;letter-spacing:.08em;color:#b9c6d6}
+.imp-wt span{letter-spacing:0;font-weight:600;margin-left:6px}
+.imp-wn{font-size:21px;font-weight:700}
+.imp-wnote{white-space:pre-wrap;color:#e7edf4}
+.imp-wu{margin-top:10px !important}
+.imp-wbox ul{margin:0;padding-left:20px}
+.imp-wbox li{margin:2px 0}
+.btn.imp-targa{margin-top:10px;min-height:52px;font-size:17px;width:100%;justify-content:center}
+@media (max-width:640px){.imp-tbl th:nth-child(4),.imp-tbl td:nth-child(4),.imp-tbl th:nth-child(5),.imp-tbl td:nth-child(5){display:none}}
+.imp-ov .lab-li a{color:var(--brand-text);font-weight:600}

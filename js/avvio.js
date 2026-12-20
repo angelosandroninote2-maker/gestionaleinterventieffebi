@@ -4,7 +4,7 @@
 /* Il menu originale #menu resta la fonte: qui lo si ricopia in due forme. */
 const SHELL_GROUPS = [
   ['Giornata', ['oggi', 'fur-open', 'panoramica', 'carica', 'assegna']],
-  ['Officina', ['riparazioni', 'rip-open', 'centraline', 'muletti']],
+  ['Officina', ['riparazioni', 'rip-open', 'centraline', 'impianti', 'muletti']],
   ['Ufficio', ['anagrafica', 'prefat', 'magazzino']],
   ['Gestione', ['lavoratori', 'utenti', 'manuali', 'man-open', 'controllo']]
 ];

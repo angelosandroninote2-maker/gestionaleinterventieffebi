@@ -53,8 +53,9 @@ function viewPanoramica(){
   if (un.length) al.push(['warn', 'users', `${plural(un.length, 'intervento da assegnare', 'interventi da assegnare')}`, 'Assegna']);
   const urg = day.filter(j => isUrg(j) && !isClosed(stOf(j))).length;
   const nfd = day.filter(j => stOf(j) === 'non_fatto').length;
-  if (canWrite) { const mm = clienti.filter(c => c.tipo === 'condominio').map(c => manutStato(c)).filter(m => m && (m.scaduta || m.vicina));
-    if (mm.length) al.push([mm.some(m => m.scaduta) ? 'bad' : 'warn', 'condo', `${plural(mm.length, 'manutenzione condominio', 'manutenzioni condominio')} scadute o entro 30 giorni`, 'Anagrafica', 'anagrafica']); }
+  if (canWrite) { const mm = impManutList();   // manutenzioni degli impianti di tutti i clienti (dal v68)
+    if (mm.length) al.push([mm.some(m => m.scad) ? 'bad' : 'warn', 'gate', `${plural(mm.length, 'manutenzione impianti scaduta o entro 30 giorni', 'manutenzioni impianti scadute o entro 30 giorni')}`, 'Impianti', 'impianti', 'ipa-manut']);
+    const ns = jobs.filter(impInstSenza).length; if (ns) al.push(['warn', 'gate', `${plural(ns, 'installazione fatta senza impianto', 'installazioni fatte senza impianto')}`, 'Finder', 'archivio', 'ipa-senza']); }
   if (canWrite) { const dc = jobs.filter(j => daRiprogr(stOf(j)) && j.data <= todayISO()).length; if (dc) al.push(['warn', 'calendar', `${plural(dc, 'intervento da completare o non fatto', 'interventi da completare o non fatti')} da riprogrammare`, 'Vedi', 'archivio', 'open-riprogr-finder']);
     const rv = rimEvento(); if (rv) al.push(['warn', 'calendar', rv.title, 'Rimanda', 'archivio', 'rim-apri']); }
   if (nfd) al.push(['bad', 'alert', `${plural(nfd, 'intervento non fatto', 'interventi non fatti')} in questa giornata`, 'Vedi', 'archivio']);
@@ -332,8 +333,8 @@ function renderDetail(){
     <div class="tags">${tagsOf(j) || '<span class="tag">Normale</span>'}<span class="stat st-${st}">${STATI[st]}</span></div>
     <dl class="info">
       <div><dt>Intervento</dt><dd>${esc(tipoText(j) || 'Non indicato')}</dd></div>
-      ${j.automazione ? `<div><dt>Impianto</dt><dd>${esc(j.automazione)}</dd></div>` : ''}
-      ${j.automazione2 ? `<div><dt>Impianto 2</dt><dd>${esc(j.automazione2)}</dd></div>` : ''}
+      ${j.automazione || j.impiantoId ? `<div><dt>Impianto</dt><dd>${j.impiantoId && canWrite ? `<button class="linkbtn" data-act="ipa-apri" data-id="${esc(j.impiantoId)}">${esc([(j.imp || {}).c, j.automazione || (j.imp || {}).n].filter(Boolean).join(' · ') || 'Apri la scheda impianto')}</button>` : esc(j.automazione)}</dd></div>` : ''}
+      ${j.automazione2 || j.impiantoId2 ? `<div><dt>Impianto 2</dt><dd>${j.impiantoId2 && canWrite ? `<button class="linkbtn" data-act="ipa-apri" data-id="${esc(j.impiantoId2)}">${esc([(j.imp2 || {}).c, j.automazione2 || (j.imp2 || {}).n].filter(Boolean).join(' · ') || 'Apri la scheda impianto')}</button>` : esc(j.automazione2)}</dd></div>` : ''}
       ${j.amministratore ? `<div><dt>Amministratore</dt><dd>${esc(j.amministratore)}</dd></div>` : ''}
       <div><dt>Indirizzo</dt><dd>${esc(j.via)}</dd></div>
       ${j.telefono ? `<div><dt>Telefono</dt><dd>${esc(j.telefono)}</dd></div>` : ''}
@@ -361,6 +362,7 @@ function renderDetail(){
       ${Object.keys(STATI).map(k => `<button data-act="set-stato" data-id="${esc(j.id)}" data-st="${k}" aria-pressed="${k === st}"${isClosed(st) && role !== 'titolare' && k !== st && !(daRiprogr(st) && k === 'da_fare') ? ' disabled' : ''}>${STATI[k]}</button>`).join('')}</div>
       ${isClosed(st) && role !== 'titolare' ? (daRiprogr(st) ? '<small class="muted">Per tornare: premi «Riprogramma» e scegli il nuovo giorno (torna «Da fare» con le note di oggi).</small>' : '<small class="muted">Intervento chiuso: solo il titolare può riaprirlo.</small>') : ''}</div>
     ${closing}
+    ${impPropHtml(j)}
     <label class="field"><span>Assegnato a</span><select data-act="assegna-d" data-id="${esc(j.id)}">
       <option value="">Da assegnare</option>
       ${sortedWorkers().filter(x => isActive(x) || x.id === j.workerId).map(x => `<option value="${esc(x.id)}"${x.id === j.workerId ? ' selected' : ''}>${esc(x.nome)} (${esc(fmtDur(loadOf(x, day)) || 'libero')})</option>`).join('')}</select></label>
@@ -497,12 +499,14 @@ function jobFormHtml(v, editing){
       <div class="field"><label class="lbl" for="fCliente">Cliente</label>
         <input id="fCliente" name="cliente" list="clientiList" required autocomplete="off" placeholder="Nome o ragione sociale" value="${esc(v.cliente || '')}">
         <datalist id="clientiList">${clientiOptions()}</datalist><small id="cliHint"></small></div>
+      <label class="field" id="impWrap" hidden><span>Impianto del cliente</span><select name="impiantoId" id="fImp" data-cur="${esc(v.impiantoId || '')}"><option value="">Nessuno</option></select></label>
       <label class="field"><span>Telefono cliente (più numeri: separali con " / ")</span><input type="tel" inputmode="tel" name="telefono" placeholder="Es. 333 1234567 / 0736 41670" value="${esc(v.telefono || '')}"></label>
       <div class="field"><label class="lbl" for="fTipo">Tipo di intervento</label>
         <select id="fTipo" name="tipo" required>${tipoOptions(v.tipo || '')}</select>
         <small id="tipoDur">${esc(tipoDurText(v.tipo || '', Number(v.durata) || 0))}</small></div>
       <label class="field"><span>Tipo di impianto</span><select name="automazione">${opts([['', '— scegli —']].concat(IMPIANTI_CARICA.concat(v.automazione && !IMPIANTI_CARICA.includes(v.automazione) && AUTOMAZIONI.includes(v.automazione) ? [v.automazione] : []).map(a => [a, a])), v.automazione || '')}</select></label>
       <label class="field"><span>Tipo di impianto 2</span><select name="automazione2">${opts([['', 'Nessuno']].concat(IMPIANTI_CARICA.concat(v.automazione2 && !IMPIANTI_CARICA.includes(v.automazione2) && AUTOMAZIONI.includes(v.automazione2) ? [v.automazione2] : []).map(a => [a, a])), v.automazione2 || '')}</select></label>
+      <label class="field" id="impWrap2" hidden><span>Impianto 2 del cliente</span><select name="impiantoId2" id="fImp2" data-cur="${esc(v.impiantoId2 || '')}"><option value="">Nessuno</option></select></label>
       <label class="field span2" id="ammWrap" style="display:none"><span>Nome amministratore</span><input name="amministratore" maxlength="120" autocomplete="off" placeholder="Nome dell’amministratore di condominio" value="${esc(v.amministratore || '')}"></label>
       <div class="field span2"><label class="lbl" for="fVia">Via e città</label>
         <div class="ac"><input id="fVia" name="via" required role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="acList" autocomplete="off" autocapitalize="words" placeholder="Inizia a scrivere: Via Roma 12, Milano" value="${esc(v.via || '')}">
@@ -565,6 +569,7 @@ function refreshCarica(){
       : '<p class="muted">Nessun intervento caricato per questa data.</p>'}`;
   refreshTipiUi(false);
   const dl = $('#clientiList'); if (dl) dl.innerHTML = clientiOptions();
+  impJobSel();   // tendine degli impianti (si riempiono anche quando l'anagrafica finisce di caricare)
 }
 function smartFill(){
   const ta = $('#smartText'), f = $('#jobForm');
@@ -613,6 +618,7 @@ function saveJob(f, mode){
     automazione: autoNorm(fd.get('automazione')), automazione2: autoNorm(fd.get('automazione2')),
     amministratore: ($('#ammWrap') && $('#ammWrap').style.display !== 'none') ? String(fd.get('amministratore') || '').trim().slice(0, 120) : '',
     workerId: old ? (old.workerId || '') : '', stato: old ? old.stato : 'da_fare',
+    impiantoId: impFormId(fd.get('impiantoId'), cl, old && old.impiantoId), impiantoId2: impFormId(fd.get('impiantoId2'), cl, old && old.impiantoId2),
     notePrec: fd.has('notePrec') ? String(fd.get('notePrec') || '').trim().slice(0, 3000) : (old ? (old.notePrec || '') : '')
   });
   if (old && old.data && j.data !== old.data && stOf(old) !== 'fatto' && (old.noteLavoratore || old.causale || daRiprogr(stOf(old)))) {
@@ -622,6 +628,7 @@ function saveJob(f, mode){
     if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { giornataArchivia(old, j); j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid'].forEach(k => { j[k] = ''; }); }
   }
   if (!j.notePrec) delete j.notePrec;
+  impRiassAgg(j); if (!j.impiantoId) delete j.impiantoId; if (!j.impiantoId2) delete j.impiantoId2;   // riassunto dell'impianto per il lavoratore
   const i = jobs.findIndex(x => x.id === j.id);
   if (i >= 0) jobs[i] = j; else jobs.push(j);
   persist('interventi', j);
@@ -706,10 +713,11 @@ function removeWorker(id){
 /* ---------- Archivio ---------- */
 function filtered(){
   const wById = workerMap();
-  const q = flt.q.trim().toLowerCase();
+  const q = flt.q.trim().toLowerCase(), impSet = impFltIds(flt.imp);
   return jobs.filter(j =>
+    (!impSet || impSet.has(j.impiantoId) || impSet.has(j.impiantoId2)) &&
     (!flt.da || j.data >= flt.da) && (!flt.a || j.data <= flt.a) &&
-    (!flt.stato || stOf(j) === flt.stato || (flt.stato === 'ritardo' && ritardoGiorni(j) > 0) || (flt.stato === 'da_riprogr' && daRiprogr(stOf(j))) || (flt.stato === 'da_inviare' && stOf(j) === 'fatto' && !j.preFatturaId && j.prefat !== true)) &&
+    (!flt.stato || stOf(j) === flt.stato || (flt.stato === 'ritardo' && ritardoGiorni(j) > 0) || (flt.stato === 'senza_imp' && impInstSenza(j)) || (flt.stato === 'da_riprogr' && daRiprogr(stOf(j))) || (flt.stato === 'da_inviare' && stOf(j) === 'fatto' && !j.preFatturaId && j.prefat !== true)) &&
     (!flt.w || (flt.w === '_none' ? !wById[j.workerId] : j.workerId === flt.w)) &&
     (!flt.automazione || (() => { const a = impiantiOf(j).join(' ').toLowerCase(), t = String(j.tipo || '').toLowerCase(), d = String(j.descrizione || '').toLowerCase(); const v = flt.automazione; if (v === 'ante') return a.includes('ante'); if (v === 'scorrevole') return a.includes('scorrevol'); if (v === 'serranda') return a.includes('serranda') || a.includes('portone o serranda'); if (v === 'sbarra') return a.includes('sbarr'); if (v === 'porta') return a.includes('porta automatica'); if (v === 'rapida') return a.includes('porta rapida'); if (v === 'tapparella') return a.includes('tapparell'); if (v === 'portone') return a.includes('portone') || a.includes('portone o serranda'); if (v === 'cancello') return a.includes('cancello') || a.includes('scorrevol'); if (v === 'allarme') return a.includes('allarme') || t.includes('allarme') || d.includes('allarme'); if (v === 'tvcc') return a.includes('tv.cc') || t.includes('tv.cc') || t.includes('tvcc') || d.includes('tv.cc') || d.includes('tvcc'); return true; })()) &&
     (!flt.urgenza || (flt.urgenza === 'normale' ? prioRank(j) === 0 : flt.urgenza === 'urg' ? prioRank(j) > 0 : j.priorita === flt.urgenza)) &&
@@ -720,12 +728,13 @@ function mountArchivio(){
   $('#app').innerHTML = `<section class="panel"><h2 class="page-title">Finder interventi</h2>
     <div class="fgrid cols3">
       <label class="field span2"><span>Cerca (cliente, via, telefono, lavoro)</span><input type="search" data-flt="q" value="${esc(flt.q)}"></label>
-      <label class="field"><span>Stato</span><select data-flt="stato">${opts([['', 'Tutti'], ['da_fare', 'Da fare'], ['ritardo', `⏱ In ritardo (oltre ${GIORNI_RITARDO} gg)`], ['in_corso', 'In corso'], ['fatto', 'Fatto'], ['da_completare', 'Da completare'], ['non_fatto', 'Non fatto'], ['da_riprogr', 'Da riprogrammare (da completare + non fatti)'], ['da_inviare', 'Fatti da mandare in pre-fatturazione']], flt.stato)}</select></label>
+      <label class="field"><span>Stato</span><select data-flt="stato">${opts([['', 'Tutti'], ['da_fare', 'Da fare'], ['ritardo', `⏱ In ritardo (oltre ${GIORNI_RITARDO} gg)`], ['in_corso', 'In corso'], ['fatto', 'Fatto'], ['da_completare', 'Da completare'], ['non_fatto', 'Non fatto'], ['da_riprogr', 'Da riprogrammare (da completare + non fatti)'], ['da_inviare', 'Fatti da mandare in pre-fatturazione'], ['senza_imp', 'Installazioni fatte senza impianto']], flt.stato)}</select></label>
       <label class="field"><span>Dal</span><input type="date" data-flt="da" value="${esc(flt.da)}"></label>
       <label class="field"><span>Al</span><input type="date" data-flt="a" value="${esc(flt.a)}"></label>
       <label class="field"><span>Lavoratore</span><select data-flt="w" id="fltW"></select></label>
       <label class="field"><span>Automazione / impianto</span><select data-flt="automazione">${opts([['', 'Tutti'], ['cancello', 'CANCELLO (TUTTI)'], ['ante', 'CANCELLO AD ANTE'], ['scorrevole', 'CANCELLO SCORREVOLE'], ['serranda', 'SERRANDA'], ['sbarra', 'SBARRA / SBARRE'], ['porta', 'PORTA AUTOMATICA'], ['rapida', 'PORTA RAPIDA'], ['tapparella', 'TAPPARELLA'], ['portone', 'PORTONE'], ['allarme', 'ALLARME'], ['tvcc', 'TV.CC']], flt.automazione)}</select></label>
       <label class="field"><span>Urgenza</span><select data-flt="urgenza">${opts([['', 'Tutte'], ['normale', 'Normale'], ['urg', 'Urgenti (urgente + molto urgente)'], ['urgente', 'Urgente'], ['urgentissimo', 'Molto urgente']], flt.urgenza)}</select></label>
+      ${canWrite ? `<label class="field"><span>Impianto o matricola</span><input type="search" data-flt="imp" value="${esc(flt.imp)}" placeholder="Es. IMP-00012 o matricola"><small>Per lo storico completo apri la scheda impianto.</small></label>` : ''}
     </div>
     <div class="form-actions"><button class="btn small ghost" data-act="clear-filters">Azzera filtri</button>
       ${usingDb && canWrite ? `<button class="btn small" data-act="load-archive" ${archiveLoading ? 'disabled' : ''}>${ic('search', 16)}${archiveLoading ? 'Caricamento storico…' : 'Cerca anche nello storico'}</button>` : ''}
@@ -850,9 +859,17 @@ function cleanCliente(o){
   if (c.tipo === 'condominio') {
     ['scale', 'ammNome', 'ammTel', 'ammCell', 'ammEmail', 'ammPec', 'ammIndirizzo', 'refNome', 'refTel', 'accesso', 'noteTecnico', 'intestazione'].forEach(k => { c[k] = str(o[k], 200); });
     c.ivaDef = Number(o.ivaDef) === 10 ? 10 : 22; c.ritenuta = !!o.ritenuta;
-    c.impianti = Array.isArray(o.impianti) ? o.impianti.slice(0, 50).map(i => { const r = {id: str(i && i.id, 40).replace(/[^\w-]/g, '') || uid()};
-      ['tipo', 'posizione', 'marca', 'centralina', 'seriale', 'installato', 'garanzia', 'manut', 'ultima', 'prossima', 'importo'].forEach(k => { r[k] = str(i && i[k], 120); }); return r; }) : [];
   }
+  /* impianti (dal v68 per tutti i tipi di cliente): campi vecchi + nuovi, tipo convertito ai valori di AUTOMAZIONI, garanzia solo conservata */
+  if (Array.isArray(o.impianti) || c.tipo === 'condominio') c.impianti = (Array.isArray(o.impianti) ? o.impianti : []).slice(0, 50).filter(i => i && typeof i === 'object').map(i => { const r = {id: str(i.id, 40).replace(/[^\w-]/g, '') || uid()};
+      ['tipo', 'posizione', 'marca', 'centralina', 'seriale', 'installato', 'garanzia', 'manut', 'ultima', 'prossima', 'importo'].forEach(k => { r[k] = str(i[k], 120); });
+      r.tipo = impTipoNorm(r.tipo); r.posizione = r.posizione.slice(0, 80); r.seriale = r.seriale.slice(0, 60);
+      r.codice = str(i.codice, 12); r.via = str(i.via, 200); r.maps = str(i.maps, 500); r.motC = str(i.motC, 40); r.motD = str(i.motD, 160);
+      r.acc = Array.isArray(i.acc) ? i.acc.map(String).filter(a => IMP_ACC.some(x => x[0] === a)) : []; r.accAltro = str(i.accAltro, 120); r.daNoi = !!i.daNoi;
+      r.stato = IMP_STATI[i.stato] ? i.stato : 'attivo'; r.note = str(i.note, 300); r.creato = str(i.creato, 30);
+      r.comp = Array.isArray(i.comp) ? i.comp.slice(0, 20).filter(x => x && typeof x === 'object').map(x => ({data: str(x.data, 10), cosa: x.cosa === 'centrale' ? 'centrale' : 'motore', vecchio: str(x.vecchio, 160), nuovo: str(x.nuovo, 160), jobId: str(x.jobId, 60)})) : [];
+      r.ultimi = Array.isArray(i.ultimi) ? i.ultimi.slice(0, 5).filter(x => x && typeof x === 'object').map(x => ({jobId: str(x.jobId, 60), data: str(x.data, 10), tipo: str(x.tipo, 80), nota: str(x.nota, 80)})) : [];
+      return r; });
   if (Array.isArray(o.matInst)) c.matInst = o.matInst.slice(0, 300).map(x => ({id: str(x && x.id, 40).replace(/[^\w-]/g, '') || uid(), descrizione: str(x && x.descrizione, 160), codice: str(x && x.codice, 40), marca: str(x && x.marca, 60), qta: Math.max(1, Math.min(999, parseInt(x && x.qta, 10) || 1)), seriale: str(x && x.seriale, 60), nota: str(x && x.nota, 160), giorno: str(x && x.giorno, 10), creato: str(x && x.creato, 30)}));
   return id && nomeCliente(c) ? c : null;
 }
@@ -885,6 +902,12 @@ function cleanJob(o){
     priorita: PRIO[o.priorita] ? o.priorita : 'normale', durata: dur > 0 && dur <= 1440 ? dur : '',
     workerId: str(o.workerId, 60).replace(/[^\w-]/g, ''), stato: STATI[o.stato] ? o.stato : 'da_fare',
     clienteId: str(o.clienteId, 60).replace(/[^\w-]/g, ''), noteFatt: str(o.noteFatt, 160), automazione: autoNorm(o.automazione), automazione2: autoNorm(o.automazione2), notePrec: str(o.notePrec, 3000), amministratore: str(o.amministratore, 120), preFatturaId: str(o.preFatturaId, 60).replace(/[^\w-]/g, '')};
+  /* impianto collegato (dal v68) e riassunto per il lavoratore: senza questi la copia li perderebbe */
+  ['impiantoId', 'impiantoId2'].forEach(k => { const v = str(o[k], 40).replace(/[^\w-]/g, ''); if (v) j[k] = v; });
+  ['imp', 'imp2'].forEach(k => { const x = o[k]; if (!x || typeof x !== 'object') return; const r = {};
+    [['c', 12], ['n', 200], ['m', 160], ['i', 7], ['s', 60], ['t', 200]].forEach(([f, n]) => { if (x[f]) r[f] = str(x[f], n); });
+    if (Array.isArray(x.u)) r.u = x.u.slice(0, 3).filter(u => u && typeof u === 'object').map(u => ({d: str(u.d, 10), t: str(u.t, 80), n: str(u.n, 80)}));
+    j[k] = r; });
   if (o.importo !== undefined && o.importo !== '' && o.importo !== null && isFinite(Number(o.importo))) j.importo = Math.max(0, round2(o.importo));
   return j;
 }
@@ -955,6 +978,7 @@ function ensureClientiLoaded(){
     cliCacheMeta = {ts, full}; cacheSave('clienti', clientiCompleti, ts, full);
     if (view === 'anagrafica') refreshAnagrafica();
     else render();
+    setTimeout(impSyncChiusi, 0);   // impianti: ultimi interventi e manutenzioni (serve l'anagrafica)
   })().catch(e => { clientiLoading = false; fbSnapErr(e); toast('Impossibile caricare l’anagrafica clienti.'); });
 }
 

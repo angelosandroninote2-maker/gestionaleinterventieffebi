@@ -89,7 +89,7 @@ service cloud.firestore {
       allow create: if isOffice()
                     || (isWorker()
                         && request.resource.data.workerId == myWorker()
-                        && request.resource.data.keys().hasOnly(['id', 'jobId', 'workerId', 'giorno', 'creato', 'w', 'h', 'data'])
+                        && request.resource.data.keys().hasOnly(['id', 'jobId', 'workerId', 'giorno', 'creato', 'w', 'h', 'data', 'targa'])
                         && request.resource.data.data is string
                         && request.resource.data.data.size() < 900000
                         && get(/databases/$(database)/documents/interventi/$(request.resource.data.jobId)).data.workerId == myWorker());

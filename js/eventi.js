@@ -7,13 +7,16 @@ document.addEventListener('click', e => {
   if (e.target.id === 'buOv') { buClose(); return; }
   if (e.target.id === 'furOv') { furSheetClose(); return; }
   if (e.target.id === 'labPan') { const k = labK(); if (k) labChiudi(k); return; }
+  if (e.target.id === 'impPan') { impChiudi(); return; }
+  if (e.target.id === 'impOv') { impOvClose(); return; }
   const t = e.target.closest('[data-act]'); if (!t) return;
   if (t.dataset.act.indexOf('lab-') === 0) { labClick(t); return; }   // Motori e Centraline (js/laboratorio.js)
+  if (t.dataset.act.indexOf('ipa-') === 0) { impClick(t); return; }   // Parco impianti (js/impianti.js)
   const id = t.dataset.id;
   switch (t.dataset.act) {
     case 'go': go(t.dataset.view); break;
-    case 'open-riprogr-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_riprogr'; flt.w = ''; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
-    case 'open-unassigned-finder': flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_fare'; flt.w = '_none'; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
+    case 'open-riprogr-finder': flt.imp = ''; flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_riprogr'; flt.w = ''; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
+    case 'open-unassigned-finder': flt.imp = ''; flt.q = ''; flt.da = ''; flt.a = ''; flt.stato = 'da_fare'; flt.w = '_none'; flt.automazione = ''; flt.urgenza = ''; go('archivio'); break;
     case 'prev': setDate(shift(date, -1)); break;
     case 'next': setDate(shift(date, 1)); break;
     case 'oggi': setDate(todayISO()); break;
@@ -34,8 +37,6 @@ document.addEventListener('click', e => {
     case 'ana-doppi': anaDoppiOpen = !anaDoppiOpen; anaUnisci = null; mounted = null; render(); if (anaDoppiOpen) { const d = $('#anaDoppi'); if (d) d.scrollIntoView({block: 'start'}); } break;
     case 'dop-keep': anaUnisci = {k: t.dataset.k, keep: t.dataset.id, armed: false}; refreshAnagrafica(); break;
     case 'dop-unisci': if (anaUnisci && anaUnisci.k === t.dataset.k && anaUnisci.armed) cliUnisci(t.dataset.k); else { const g = cliDoppi().find(x => x.k === t.dataset.k); if (g) { anaUnisci = {k: g.k, keep: anaUnisci && anaUnisci.k === g.k ? anaUnisci.keep : g.l.slice().sort((a, b) => cliPeso(b) - cliPeso(a))[0].id, armed: true}; refreshAnagrafica(); } } break;
-    case 'imp-add': { const l = $('#impList'); if (l) { l.insertAdjacentHTML('beforeend', impRowHtml({})); const r = l.lastElementChild; const s0 = r && r.querySelector('select'); if (s0) s0.focus(); } break; }
-    case 'imp-del': { const r = t.closest('.imp-row'); if (r) r.remove(); break; }
     case 'amm-filter': anaQ = t.dataset.name || ''; anaLim = ANA_PASSO; mounted = null; render(); break;
     case 'ana-new': anaNewTipo = t.dataset.tipo || (anaTab === 'tutti' ? 'privato' : anaTab); cliFormOpen = true; editingClienteId = null; cliPrefill = null; mounted = null; render(); break;
     case 'ana-edit': cliFormOpen = true; editingClienteId = id; cliPrefill = null; cliTipoDraft = null; mounted = null; render(); window.scrollTo(0, 0); break;
@@ -370,7 +371,7 @@ document.addEventListener('click', e => {
       if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per eliminare'; }
       else { removeWorker(id); editingWorkerId = null; mounted = null; render(); toast('Lavoratore eliminato.'); }
       break;
-    case 'clear-filters': Object.assign(flt, {q:'', da:'', a:'', stato:'', w:'', automazione:'', urgenza:''}); mounted = null; render(); break;
+    case 'clear-filters': Object.assign(flt, {q:'', da:'', a:'', stato:'', w:'', automazione:'', urgenza:'', imp:''}); mounted = null; render(); break;
     case 'load-archive': loadArchive(); break;
     case 'export': exportCsv(); break;
     case 'export-json': exportJson(); break;
@@ -417,6 +418,9 @@ document.addEventListener('change', e => {
   }
   else if (t.dataset && t.dataset.docin) { const fl = Array.from(t.files || []); const jid = t.dataset.docin; t.value = ''; addDocs(jid, fl); }
   else if (t.dataset && t.dataset.fotoin) { const fl = Array.from(t.files || []); const jid = t.dataset.fotoin; t.value = ''; addFoto(jid, fl); }
+  else if (t.dataset && t.dataset.targain) { const fl = Array.from(t.files || []); const jid = t.dataset.targain; t.value = ''; addFoto(jid, fl, {targa: true}); }
+  else if (t.dataset && t.dataset.impfoto) { const fl = Array.from(t.files || []); const iid = t.dataset.impfoto; t.value = ''; impAddFoto(iid, fl); }
+  else if (t.id === 'fImp' || t.id === 'fImp2') impJobPick(t);
   else if (t.id === 'fTipo') updateTipoDur();
   else if (t.id === 'fCliente') updateClienteLink(true);
   else if (t.id === 'dImporto') {
@@ -454,6 +458,7 @@ document.addEventListener('input', e => {
   if (t.id === 'mulTesto') { mulTxt = t.value; mulDirty = true; return; }
   if (t.id === 'mulWtesto') { mulWTxt = t.value; mulWDirty = true; return; }
   if (labInput(t)) return;   // Motori e Centraline: ricerca, modulo, chi ripara (js/laboratorio.js)
+  if (impInput(t)) return;   // Parco impianti: ricerca, indirizzo/Maps, motore dal catalogo (js/impianti.js)
   if (t.id === 'ripWnote') { ripNote = t.value; return; }
   if (t.id === 'cenWnote') { cenNote = t.value; return; }
   if (t.id && /^man[TUCB]$/.test(t.id)) { manDraft[{manT: 't', manU: 'u', manC: 'c', manB: 'b'}[t.id]] = t.value; return; }
@@ -482,6 +487,7 @@ document.addEventListener('submit', e => {
   else if (f.id === 'qaForm') qaSave(f);
   else if (f.id === 'workerForm') saveWorker(f);
   else if (f.id === 'clienteForm') saveCliente(f);
+  else if (f.id === 'impForm') impSalvaForm(f);
   else if (f.id === 'loginForm') doAuth(f);
   else if (f.id === 'scaForm') { const i = $('#scaIn'), q = $('#scaQta'); const v = i ? i.value : ''; if (i) i.value = ''; scaCode(v, q ? q.value : 1); if (q) q.value = 1; if (scaFly) scaFocus(); else if (i && !(document.activeElement && document.activeElement.id === 'scaNota')) i.focus(); scanStateUpd(); }
   else if (f.id === 'scanForm') { const i = $('#scanIn'), q = $('#scanQta'); const v = i ? i.value : ''; if (i) i.value = ''; scanCode(v, q ? q.value : 1); if (q) q.value = 1; if (fly) flyFocus(); else if (i) i.focus(); }
@@ -505,6 +511,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && stp) { stp = null; stpRender(); return; }
   if (e.key === 'Escape' && buOpen) { buClose(); return; }
   if (e.key === 'Escape' && lstOpen) { lstClose(); return; }
+  if (e.key === 'Escape' && impEsc()) return;
   if (e.key === 'Escape' && detailId) { detailId = null; renderDetail(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"][data-act]')) { e.preventDefault(); e.target.click(); }
 });

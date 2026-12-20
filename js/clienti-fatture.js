@@ -26,11 +26,11 @@ function amministratori(){
   return [...m.values()].sort((a, b) => a.nome.localeCompare(b.nome));
 }
 const oggiISO = () => todayISO();
-function manutStato(c){   // impianto con la manutenzione più vicina
-  const l = (c.impianti || []).filter(i => i.prossima).sort((a, b) => a.prossima < b.prossima ? -1 : 1);
+function manutStato(c){   // impianto attivo con la manutenzione più vicina (tutti i tipi di cliente; prossima = impProssima in js/impianti.js)
+  const l = (c.impianti || []).map(impPulito).filter(i => i && i.stato === 'attivo' && impProssima(i)).map(i => ({i, p: impProssima(i)})).sort((a, b) => a.p < b.p ? -1 : 1);
   if (!l.length) return null;
-  const d = l[0].prossima, oggi = oggiISO(), tra30 = iso(new Date(Date.now() + 30 * 864e5));
-  return {data: d, imp: l[0], scaduta: d < oggi, vicina: d >= oggi && d <= tra30};
+  const d = l[0].p, oggi = oggiISO(), tra30 = iso(new Date(Date.now() + 30 * 864e5));
+  return {data: d, imp: l[0].i, scaduta: d < oggi, vicina: d >= oggi && d <= tra30};
 }
 const clienteById = id => clienti.find(c => c.id === id) || null;
 /* nome → cliente: senza maiuscole, accenti e spazi doppi («Mario  Rossi» = «mario rossi») */
@@ -84,6 +84,7 @@ function clientiOptions(){
 function updateClienteLink(autofill){
   const inp = $('#fCliente'), hint = $('#cliHint'), f = $('#jobForm');
   if (!inp || !hint) return;
+  impJobSel();   // tendine «Impianto del cliente» (js/impianti.js)
   { const aw = $('#ammWrap'); if (aw) aw.style.display = (/condomin/i.test(inp.value) || (clienteByName(inp.value) || {}).tipo === 'condominio') ? '' : 'none'; }
   if (!inp.value.trim()) { hint.textContent = ''; return; }
   const c = clienteByName(inp.value);
@@ -434,17 +435,6 @@ async function jobPdf(id){
 
 
 /* ---------- Anagrafica clienti (privati e aziende) ---------- */
-function impRowHtml(i){
-  i = i || {};
-  const f = (k, label, o) => `<label class="field${o && o.span ? ' span2' : ''}"><span>${label}</span><input data-imp="${k}"${o && o.type ? ` type="${o.type}"` : ''} value="${esc(i[k] || '')}"></label>`;
-  const tipi = [['', 'Scegli…'], ['scorrevole', 'Cancello scorrevole'], ['battente', 'Cancello a battente'], ['sbarra', 'Sbarra'], ['basculante', 'Basculante / sezionale'], ['pedonale', 'Cancello pedonale'], ['tapparelle', 'Tapparelle / tende'], ['altro', 'Altro']];
-  const per = [['', 'Nessun contratto'], ['trimestrale', 'Trimestrale'], ['semestrale', 'Semestrale'], ['annuale', 'Annuale']];
-  return `<div class="imp-row" data-iid="${esc(i.id || uid())}"><div class="fgrid">
-    <label class="field"><span>Impianto</span><select data-imp="tipo">${opts(tipi, i.tipo || '')}</select></label>${f('posizione', 'Dove (es. ingresso carrabile)')}
-    ${f('marca', 'Marca e modello motore')}${f('centralina', 'Centralina')}${f('seriale', 'Numero di serie')}${f('installato', 'Installato il', {type: 'date'})}${f('garanzia', 'Garanzia fino al', {type: 'date'})}
-    <label class="field"><span>Manutenzione</span><select data-imp="manut">${opts(per, i.manut || '')}</select></label>${f('ultima', 'Ultima manutenzione', {type: 'date'})}${f('prossima', 'Prossima manutenzione', {type: 'date'})}${f('importo', 'Importo contratto (€)')}
-    </div><button class="btn small danger" type="button" data-act="imp-del">${ic('trash', 14)}Togli impianto</button></div>`;
-}
 function condoFormHtml(v, editing){
   const inp = (name, label, o) => { o = o || {};
     return `<label class="field${o.span ? ' span2' : ''}"><span>${label}</span><input name="${name}"${o.type ? ` type="${o.type}"` : ''}${o.req ? ' required' : ''}${o.mode ? ` inputmode="${o.mode}"` : ''}${o.max ? ` maxlength="${o.max}"` : ''}${o.list ? ` list="${o.list}"` : ''}${o.ph ? ` placeholder="${esc(o.ph)}"` : ''} value="${esc(v[name] || '')}"></label>`; };
@@ -465,9 +455,8 @@ function condoFormHtml(v, editing){
     <div class="fgrid">${inp('refNome', 'Referente in loco (portiere, consigliere)')}${inp('refTel', 'Telefono del referente', {type: 'tel', mode: 'tel'})}
       ${inp('accesso', 'Accesso: chiavi, telecomandi, codici, orari', {span: true})}
       <label class="field span2"><span>Note per il tecnico</span><textarea name="noteTecnico" placeholder="Es. cancello carrabile sul retro, quadro elettrico in garage">${esc(v.noteTecnico || '')}</textarea></label></div>
-    <h3 class="fsec">${ic('zap', 18)}Impianti installati</h3>
-    <div id="impList">${(v.impianti || []).map(impRowHtml).join('')}</div>
-    <button class="btn small" type="button" data-act="imp-add">${ic('plus', 14)}Aggiungi impianto</button>
+    <h3 class="fsec">${ic('gate', 18)}Impianti</h3>
+    <p class="muted" style="font-size:14px;margin:0 0 10px">Gli impianti (cancelli, sbarre, serrande…) con le manutenzioni si gestiscono nella sezione «Impianti» del menu Officina, oppure dalla scheda del cliente qui in Anagrafica (riquadro «Impianti» → «Nuovo impianto»).</p>
     <h3 class="fsec">${ic('filetext', 18)}Fatturazione</h3>
     <div class="fgrid">${inp('intestazione', 'Intestazione in fattura', {span: true, ph: 'Se vuota: «Denominazione c/o Amministratore»'})}
       ${inp('sdi', 'Codice destinatario (SDI)', {max: 7})}${inp('pec', 'PEC del condominio', {type: 'email'})}
@@ -513,12 +502,10 @@ function clienteFormHtml(v, tipo, editing){
 function clienteFromForm(f){
   const fd = new FormData(f), g = k => String(fd.get(k) || '').trim();
   if (f.dataset.tipo === 'condominio') {
-    const impianti = [...f.querySelectorAll('.imp-row')].map(r => { const o = {id: r.dataset.iid}; r.querySelectorAll('[data-imp]').forEach(x => { o[x.dataset.imp] = String(x.value || '').trim().slice(0, 120); }); return o; })
-      .filter(o => o.tipo || o.marca || o.seriale || o.prossima || o.posizione);
     return {id: f.dataset.id || uid(), tipo: 'condominio', ragione: g('ragione'), cf: g('cf').toUpperCase().replace(/\s/g, ''), scale: g('scale'),
       via: g('via'), cap: g('cap').replace(/\D/g, '').slice(0, 5), citta: g('citta'), prov: g('prov').toUpperCase().slice(0, 2),
       ammNome: g('ammNome'), ammTel: g('ammTel'), ammCell: g('ammCell'), ammEmail: g('ammEmail'), ammPec: g('ammPec'), ammIndirizzo: g('ammIndirizzo'),
-      refNome: g('refNome'), refTel: g('refTel'), accesso: g('accesso'), noteTecnico: g('noteTecnico'), impianti,
+      refNome: g('refNome'), refTel: g('refTel'), accesso: g('accesso'), noteTecnico: g('noteTecnico'),
       intestazione: g('intestazione'), sdi: g('sdi').toUpperCase().replace(/\s/g, ''), pec: g('pec'), ivaDef: Number(g('ivaDef')) === 10 ? 10 : 22, ritenuta: fd.get('ritenuta') === 'on',
       telefono: g('refTel') || g('ammCell') || g('ammTel'), email: g('ammEmail'), note: g('note')};
   }
@@ -571,6 +558,7 @@ function condoCard(c, nj){
     ${c.refNome || c.refTel ? `<p class="meta"><b>Sul posto:</b> ${esc([c.refNome, c.refTel].filter(Boolean).join(' · '))}</p>` : ''}
     <p class="meta">${plural((c.impianti || []).length, 'impianto', 'impianti')} · ${plural(nj.length, 'intervento', 'interventi')}${c.ritenuta ? ' · ritenuta 4%' : ''}${Number(c.ivaDef) === 10 ? ' · IVA 10%' : ''}</p>
     ${ms ? `<p class="meta ${ms.scaduta ? 'warnx' : ''}">${ms.scaduta ? 'Manutenzione scaduta il ' : 'Prossima manutenzione: '}${esc(dmy(ms.data))}${ms.imp.posizione ? ' (' + esc(ms.imp.posizione) + ')' : ''}</p>` : ''}
+    ${impCardHtml(c)}
     <div class="acts">
       ${c.ammCell || c.ammTel ? `<a class="btn small" href="tel:${esc(digits(c.ammCell || c.ammTel))}">${ic('phone', 16)}Amministratore</a>` : ''}
       ${c.refTel ? `<a class="btn small ghost" href="tel:${esc(digits(c.refTel))}">${ic('phone', 16)}Referente</a>` : ''}
@@ -588,7 +576,9 @@ function cliCard(c){
       <div><h3>${esc(nomeCliente(c))}</h3><p class="meta">${c.tipo === 'azienda' ? 'P.IVA ' + esc(c.piva || '—') : (c.cf ? 'C.F. ' + esc(c.cf) : 'Privato')}${c.tipo === 'azienda' && c.referente ? ' · ' + esc(c.referente) : ''}</p></div></div>
     ${ind ? `<p class="meta">${esc(ind)}</p>` : ''}
     ${c.telefono || c.email ? `<p class="meta">${[c.telefono, c.email].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
-    <p class="meta">${plural(nj.length, 'intervento', 'interventi')}${da.length ? ' · ' + esc(fmtEur(sum)) + ' da pre-fatturare' : ''}</p>
+    <p class="meta">${plural((c.impianti || []).length, 'impianto', 'impianti')} · ${plural(nj.length, 'intervento', 'interventi')}${da.length ? ' · ' + esc(fmtEur(sum)) + ' da pre-fatturare' : ''}</p>
+    ${(() => { const ms = manutStato(c); return ms ? `<p class="meta ${ms.scaduta ? 'warnx' : ''}">${ms.scaduta ? 'Manutenzione scaduta il ' : 'Prossima manutenzione: '}${esc(dmy(ms.data))}${ms.imp.posizione ? ' (' + esc(ms.imp.posizione) + ')' : ''}</p>` : ''; })()}
+    ${impCardHtml(c)}
     <div class="acts">
       ${telBtns(c.telefono, 'btn small', 16)}
       ${canWrite ? `<button class="btn small ghost" data-act="ana-edit" data-id="${esc(c.id)}">${ic('edit', 16)}Modifica</button>` : ''}
@@ -597,7 +587,7 @@ function cliCard(c){
 const anaTipo = c => c.tipo === 'azienda' || c.tipo === 'condominio' ? c.tipo : 'privato';
 const anaIni = c => { const w = nomeCliente(c).replace(/^(condominio|condom\.?|cond\.?|studio|hotel|ditta)\s+/i, '').split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w[1] ? w[1][0] : '')).toUpperCase(); };
 function anaRow(c){
-  const t = anaTipo(c), ms = t === 'condominio' ? manutStato(c) : null;
+  const t = anaTipo(c), ms = manutStato(c);
   const tel = t === 'condominio' ? (c.ammCell || c.ammTel || c.telefono || '') : (c.telefono || '');
   const n1 = telList(tel)[0] || '';
   const sub = [{privato: 'Privato', azienda: 'Azienda', condominio: 'Condominio'}[t], t === 'condominio' ? c.ammNome : t === 'azienda' ? c.referente : ''].filter(Boolean).map(esc).join(' · ');

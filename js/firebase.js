@@ -174,6 +174,7 @@ async function fbWrite(coll, item){
       return;
     }
     if (item.workerId && (srvSnap[item.id] || {}).workerId !== item.workerId) item.assegnatoIl = new Date().toISOString();
+    if (!item.rip && !item.mul && !isClosed(stOf(item))) impRiassAgg(item);   // riassunto dell'impianto per il lavoratore sempre fresco (anche quando si assegna)
     const base = cleanObj(item), fat = {};
     FATT_KEYS.forEach(k => { if (k in base) { fat[k] = base[k]; delete base[k]; } });
     base.agg = fb.serverTimestamp();   // copia locale degli interventi: si scaricano solo i cambiati
@@ -323,7 +324,7 @@ function startSubs(){
       rawJobs = Array.from(merged.values());
       // Ricostruisci lo snapshot notifiche sull'unione, non su una singola query.
       srvSnap = {}; rawJobs.forEach(x => { const o = {workerId: x.workerId || ''}; W_KEYS.forEach(k => { o[k] = x[k]; }); srvSnap[x.id] = o; });
-      rebuildJobs(); pickInitialDate(); sync(snap); setTimeout(notifyCheck, 0); render(); setTimeout(fetchMissingBillable, 0); setTimeout(matSyncWorker, 0);
+      rebuildJobs(); pickInitialDate(); sync(snap); setTimeout(notifyCheck, 0); render(); setTimeout(fetchMissingBillable, 0); setTimeout(matSyncWorker, 0); setTimeout(impSyncChiusi, 0);
     };
     jobsLoad(tok, cutoffIso, jobSets, mergeOfficeJobs);
     // Interventi fuori dai JOB_GIORNI giorni ma ancora da pre-fatturare: letti uno per uno, solo quelli.
@@ -340,7 +341,7 @@ function startSubs(){
     };
     fattLoad(tok);
     // Materiale usato ancora aperto: pochi documenti, serve a scheda intervento, PDF e pre-fatture.
-    sectionSub('mag-materiali', fb.query(col('materiali'), fb.where('aperto', '==', true)), s => { materiali = s.docs.map(d => d.data()); matLoaded = true; if (materiali.some(m => m.pend)) ensureMagData(); setTimeout(matConsolida, 0); setTimeout(matSyncWorker, 0); render(); });
+    sectionSub('mag-materiali', fb.query(col('materiali'), fb.where('aperto', '==', true)), s => { materiali = s.docs.map(d => d.data()); matLoaded = true; if (materiali.some(m => m.pend)) ensureMagData(); setTimeout(matConsolida, 0); setTimeout(matSyncWorker, 0); setTimeout(impSyncChiusi, 0); render(); });
     // Condomini: pochi documenti, servono all'avviso manutenzioni della Panoramica.
     // Condomini per l'avviso manutenzioni: vengono dall'anagrafica in copia locale. Prima si rileggevano tutti i condomini
     // a ogni apertura (~1.300 letture); ora l'anagrafica si scarica intera al massimo una volta a settimana, poi solo i cambiati.
@@ -514,7 +515,7 @@ async function compressImage(file){
   if (bmp.close) { try { bmp.close(); } catch(e){} }
   return out;
 }
-async function addFoto(jobId, files){
+async function addFoto(jobId, files, opt){   // opt.targa: foto della targhetta dell'impianto (lavoratore, v68)
   const j = jobs.find(x => x.id === jobId);
   if (!j || !usingDb || !files.length) return;
   const room = Math.max(0, MAX_FOTO - fotoOf(jobId).filter(f => !f.doc).length);
@@ -526,7 +527,9 @@ async function addFoto(jobId, files){
     try {
       const img = await compressImage(f);
       const id = 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      fb.setDoc(fb.doc(fb.db, 'foto', id), {id, jobId, workerId: j.workerId || '', giorno: j.data, creato: new Date().toISOString(), w: img.w, h: img.h, data: img.data})
+      const doc = {id, jobId, workerId: j.workerId || '', giorno: j.data, creato: new Date().toISOString(), w: img.w, h: img.h, data: img.data};
+      if (opt && opt.targa) doc.targa = true;
+      fb.setDoc(fb.doc(fb.db, 'foto', id), doc)
         .catch(e => { if (e && e.code === 'permission-denied') toast('Non posso salvare la foto: permesso negato.'); else toast('Una foto non è stata salvata. Riprova.'); });
       ok++;
     } catch(e) { /* file non leggibile */ }
@@ -1059,8 +1062,9 @@ function wSheetHtml(j){
     ${wStatoHtml(j, st)}
     ${wMatOpen(j) ? '' : wMatHtml(j)}
     ${j.via ? `<p class="line" style="margin:12px 0 0">${ic('pin', 16)}<span>${esc(j.via)}</span></p>` : ''}
-    ${j.automazione ? `<p class="line" style="margin:6px 0 0"><b>Impianto:</b>&nbsp;${esc(j.automazione)}</p>` : ''}
-    ${j.automazione2 ? `<p class="line" style="margin:6px 0 0"><b>Impianto 2:</b>&nbsp;${esc(j.automazione2)}</p>` : ''}
+    ${j.automazione && !j.imp ? `<p class="line" style="margin:6px 0 0"><b>Impianto:</b>&nbsp;${esc(j.automazione)}</p>` : ''}
+    ${j.automazione2 && !j.imp2 ? `<p class="line" style="margin:6px 0 0"><b>Impianto 2:</b>&nbsp;${esc(j.automazione2)}</p>` : ''}
+    ${impWorkerHtml(j)}
     ${j.amministratore ? `<p class="line" style="margin:6px 0 0"><b>Amministratore:</b>&nbsp;${esc(j.amministratore)}</p>` : ''}
     ${j.descrizione ? `<p class="desc" style="margin:10px 0">${esc(j.descrizione)}</p>` : ''}
     ${j.notePrec ? `<div class="wnote-sent" style="margin:10px 0"><span class="fl">Note dei giorni precedenti</span><p>${esc(j.notePrec)}</p></div>` : ''}
@@ -1092,6 +1096,7 @@ function wCard(j){
     <p class="w-cli"><strong>${esc(j.cliente)}</strong></p>
     <p class="line">${ic('pin', 16)}<span>${esc(j.via)}</span></p>
     ${j.descrizione ? `<p class="desc">${esc(j.descrizione)}</p>` : ''}
+    ${impWorkerHtml(j)}
     <div class="job-actions">${telBtns(j.telefono, 'btn', 16)}
       ${href ? `<a class="btn" href="${esc(href)}" target="_blank" rel="noopener">${ic('pin', 16)}Mappa</a>` : ''}</div>
     ${wStatoHtml(j, st)}
