@@ -105,7 +105,7 @@ function viewFasce(lanesW, day){
     const cell = f => {
       const l = list.filter(j => fasciaOf(j) === f).sort(byFasciaPrio);
       const mins = l.reduce((s, j) => s + durOf(j), 0);
-      return `<div class="fx-cell" data-drop="${esc(w.id)}" data-fascia="${f}">${mins ? `<div class="fx-sum">${esc(fmtDur(mins))}</div>` : ''}${l.map(fjob).join('') || '<span class="fx-empty">—</span>'}</div>`;
+      return `<div class="fx-cell" data-drop="${esc(w.id)}" data-fascia="${f}" data-nome="${f === 'mattina' ? 'Mattina' : 'Pomeriggio'}">${mins ? `<div class="fx-sum">${esc(fmtDur(mins))}</div>` : ''}${l.map(fjob).join('') || '<span class="fx-empty">—</span>'}</div>`;
     };
     const nof = list.filter(j => !fasciaOf(j)).sort(byFasciaPrio);
     const add = laneAdd(w);

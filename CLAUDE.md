@@ -26,6 +26,7 @@ Rispondi sempre in italiano, in modo semplice (l'utente non è programmatore). P
 | `js/controllo.js` | Letture dell'archivio (`LET`, `letWrap`, `letFlush`) e Controllo e pulizia (`ctlAvvia`) |
 | `js/avvio.js` | menu laterale e barra in basso (`shellSync`), avvio (`applyTheme`, `render()`, `bootFirebase()`), app installabile, aggiornamento ogni minuto |
 
+- Caratteri (dal v71): IBM Plex Sans (file variabile 400–700) e IBM Plex Mono 500/600 in `fonts/`, `@font-face` in cima a `css/base.css`, file in `SHELL_FILES`: niente più Google Fonts, si vedono anche senza campo.
 - Dove mettere le mani: magazzino → `js/magazzino.js`; Ordine BFT → `js/ordine-bft.js`; anagrafica/pre-fattura → `js/clienti-fatture.js`; schermate degli interventi → `js/interventi.js`; un pulsante che non risponde → `js/eventi.js` (+ la funzione nel file della sezione); Motori e Centraline dell'ufficio → `js/laboratorio.js`; Impianti → `js/impianti.js`; Firebase, letture, lavoratore → `js/firebase.js`; chiusura a passi del lavoratore → `js/chiusura.js`; furgone del lavoratore → `js/furgone.js`; grafica → `css/`. Per trovare una funzione: cerca `function nome` o `const nome =` in `js/`.
 - Online su GitHub Pages: https://angelosandroninote2-maker.github.io/gestionaleinterventieffebi/
 - Database: Firebase (progetto `gestionale-48987`, Firestore eur3), SDK modulare v12.7.0 caricato con `import()` dentro `bootFirebase()` → oggetto globale `fb`.
