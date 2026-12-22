@@ -166,7 +166,7 @@ async function impNuoviCodici(n){
   } catch(e) { logErr('Codice impianto: ' + ((e && (e.code || e.message)) || e), 'impianti'); return null; }
 }
 async function impNuovoCodice(){ const l = await impNuoviCodici(1); return l && l.length ? l[0] : ''; }
-/* salva un impianto: scrittura del cliente intero (fbWrite imposta agg). Gli impianti del cliente senza codice lo ricevono adesso.
+/* salva un impianto: scrittura dei soli impianti del cliente (+ agg, v72). Gli impianti del cliente senza codice lo ricevono adesso.
    La memoria si aggiorna subito; se il salvataggio non riesce si torna a com'era. */
 async function impSalva(cid, imp){
   const c = clienteById(cid); if (!c) { toast('Cliente non trovato in anagrafica.'); return null; }
@@ -179,7 +179,7 @@ async function impSalva(cid, imp){
   if (i >= 0) list[i] = nuovo; else { if (list.length >= IMP_MAX) { toast('Questo cliente ha già ' + IMP_MAX + ' impianti: non posso aggiungerne altri.'); return null; } list.push(nuovo); }
   list.forEach(x => { if (!x.codice && cods.length) x.codice = cods.shift(); });
   c.impianti = list; clientiCacheSave();
-  if (usingDb && fb) fbWrite('clienti', c).catch(e => {
+  if (usingDb && fb) cliScriviCampi(c, ['impianti']).catch(e => {   // solo gli impianti: gli altri campi del cliente non si toccano (v72)
     if (c.impianti === list) { c.impianti = prev; clientiCacheSave(); }
     render(); toast(e && e.code === 'permission-denied' ? 'Impianto non salvato: permesso negato.' : 'Non sono riuscito a salvare l’impianto. Riprova.');
   });
@@ -219,7 +219,7 @@ function impSyncChiusi(){
     if (!ch) return;
     c.impianti = list; clientiCacheSave();
     Object.keys(e.imp).forEach(impAggiornaJobs);
-    if (usingDb && fb) fbWrite('clienti', c).catch(err => { if (c.impianti === list) c.impianti = prev; logErr('Impianti: ultimi interventi non salvati (' + ((err && (err.code || err.message)) || err) + ')', 'impianti'); });
+    if (usingDb && fb) cliScriviCampi(c, ['impianti']).catch(err => { if (c.impianti === list) c.impianti = prev; logErr('Impianti: ultimi interventi non salvati (' + ((err && (err.code || err.message)) || err) + ')', 'impianti'); });
   });
 }
 /* installazioni fatte (dal v68) ancora senza impianto: avviso in Panoramica e filtro del Finder */

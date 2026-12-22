@@ -286,7 +286,7 @@ document.addEventListener('click', e => {
     case 'sto-back': if (stoAdd) { stoAdd.pick = null; stoAdd.free = false; stoRender(); } break;
     case 'sto-q': if (stoAdd) { stoAdd.qta = Math.max(1, Math.min(999, stoAdd.qta + Number(t.dataset.d))); stoRender(); } break;
     case 'sto-ok': stoSave(); break;
-    case 'sto-del': { const c = clienteById(stoCid), m = c && (c.matInst || []).find(x => x.id === t.dataset.mid); if (m) toast('Togliere «' + (m.descrizione || m.codice) + '»?', 'Togli', () => { const prev = c.matInst; c.matInst = prev.filter(x => x.id !== m.id); stoRender(); fbWrite('clienti', c).catch(() => { c.matInst = prev; stoRender(); toast('Non sono riuscito a togliere il materiale.'); }); }); break; }
+    case 'sto-del': { const c = clienteById(stoCid), m = c && (c.matInst || []).find(x => x.id === t.dataset.mid); if (m) toast('Togliere «' + (m.descrizione || m.codice) + '»?', 'Togli', () => { const prev = c.matInst; c.matInst = prev.filter(x => x.id !== m.id); stoRender(); cliScriviCampi(c, ['matInst']).catch(() => { c.matInst = prev; stoRender(); toast('Non sono riuscito a togliere il materiale.'); }); }); break; }
     case 'sto-x': { stoAdd = null; if (storicoUnsub) { try { storicoUnsub(); } catch(e){} storicoUnsub = null; } const o = $('#stoOverlay'); if (o) o.hidden = true; break; }
     case 'notif': notifToggle(); break;
     case 'notif-close': notifToggle(false); break;
@@ -358,7 +358,7 @@ document.addEventListener('click', e => {
         const copy = jobs.find(x => x.id === id);
         removeJob(id); editingJobId = null; mounted = null; render();
         let undone = false;
-        toast('Intervento eliminato.', 'Annulla', () => { undone = true; if (copy) { jobs.push(copy); persist('interventi', copy); if (usingDb) enqueue('interventi/' + id, async () => jobUndelNote(id)); render(); } });
+        toast('Intervento eliminato.', 'Annulla', () => { undone = true; if (copy) { jobs.push(copy); persist('interventi', copy); if (usingDb) jobUndelNote(id); render(); } });
         setTimeout(() => { if (!undone) purgeFoto(id); }, 7600);
       }
       break;

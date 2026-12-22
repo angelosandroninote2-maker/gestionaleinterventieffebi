@@ -787,7 +787,9 @@ function saveCliente(f){
   if (f.dataset.id && !pv) { toast('Questo cliente non c’è più (eliminato da un altro dispositivo?): niente salvato.'); return; }
   /* modifica: parto dalla scheda di prima, così i campi che il modulo non mostra (codice gestionale, impianti, materiale installato, campi
      dell'altro tipo) non si perdono; il modulo sovrascrive solo quello che mostra */
-  const c = Object.assign({}, pv || {}, formCampi(f));
+  const fc = formCampi(f), c = Object.assign({}, pv || {}, fc);
+  /* valori con cui il modulo era stato aperto (copia del modulo riportata ai valori iniziali): si scrivono solo i campi cambiati qui (v72) */
+  let orig = null; if (pv) { try { const f0 = f.cloneNode(true); f0.reset(); orig = formCampi(f0); } catch(e){ orig = null; } }
   const nome = nomeCliente(c);
   if (!nome) { toast('Inserisci il nome del cliente.'); return; }
   if (clienti.some(x => x.id !== c.id && nomeNorm(nomeCliente(x)) === nomeNorm(nome))) { toast('Esiste già un cliente con questo nome: cercalo nell’elenco.'); return; }
@@ -797,7 +799,13 @@ function saveCliente(f){
   const nuovo = !pv;
   { const i = clienti.findIndex(x => x.id === c.id); if (i >= 0) clienti[i] = c; else clienti.unshift(c); }
   if (clientiCompleti && clientiCompleti !== clienti) { const ci = clientiCompleti.findIndex(x => x.id === c.id); if (ci >= 0) clientiCompleti[ci] = c; else clientiCompleti.unshift(c); }
-  persist('clienti', c); clientiCacheSave();
+  if (!pv) persist('clienti', c);
+  else {   // solo i campi cambiati nel modulo (se è cambiato il tipo o non so com'era il modulo: quelli diversi dalla scheda di prima)
+    const tutti = !orig || (pv.tipo || 'privato') !== c.tipo;
+    const keys = Object.keys(c).filter(k => k !== 'id' && k !== 'agg' && (tutti ? !sameVal(c[k], pv[k]) : (k in fc && !sameVal(fc[k], orig[k]))));
+    cliScriviCampi(c, keys).catch(e => saveErr('clienti/' + c.id, e));
+  }
+  clientiCacheSave();
   const n = linkJobsByName(c);
   /* nome cambiato: lo aggiorno solo negli interventi ancora da fare (quelli chiusi o già in pre-fattura restano com'erano) */
   if (pv && nomeCliente(pv) !== nome) jobs.forEach(j => { if (j.clienteId === c.id && j.cliente !== nome && !isClosed(stOf(j)) && !j.preFatturaId) { j.cliente = nome; persist('interventi', j); } });
@@ -807,7 +815,7 @@ function saveCliente(f){
   const altri = c.tipo === 'condominio' && c.ammNome ? clienti.filter(x => x.id !== c.id && x.tipo === 'condominio' && norm(x.ammNome || '') === norm(c.ammNome) && AF.some(k => (x[k] || '') !== (c[k] || ''))) : [];
   const msg = (nuovo ? 'Cliente salvato.' : 'Cliente aggiornato.') + (n ? ` Collegati ${plural(n, 'lavoro', 'lavori')}.` : '') + (w.length ? ' Controlla: ' + w.join('; ') + '.' : '');
   if (altri.length) toast(msg + ` Aggiornare i contatti dell’amministratore anche in ${plural(altri.length, 'altro condominio', 'altri condomini')}?`, 'Aggiorna', () => {
-    altri.forEach(x => { AF.forEach(k => { x[k] = c[k] || ''; }); x.email = x.ammEmail; if (!x.refTel) x.telefono = x.ammCell || x.ammTel; persist('clienti', x); }); render(); toast('Contatti aggiornati.'); });
+    altri.forEach(x => { AF.forEach(k => { x[k] = c[k] || ''; }); x.email = x.ammEmail; if (!x.refTel) x.telefono = x.ammCell || x.ammTel; cliScriviCampi(x, AF.concat(['email', 'telefono'])).catch(e => saveErr('clienti/' + x.id, e)); }); render(); toast('Contatti aggiornati.'); });
   else toast(msg);
 }
 function deleteCliente(id, muto){   // muto: usato da «Unisci» (niente ridisegno né messaggio)

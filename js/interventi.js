@@ -835,7 +835,7 @@ async function exportJson(){
   let data = {lavoratori:workers, interventi:rawJobs, fatturazione:Object.values(fattMap), riparazioni:rips.concat(cens), muletti:muls, tipi, clienti, prefatture, azienda};
   if (usingDb) {
     // notifLette è personale (ognuno legge solo la sua) e utenti la legge solo il titolare: non entrano nella copia di chi non può leggerle
-    const collections = ['lavoratori','interventi','fatturazione','tipi','clienti','prefatture','impostazioni','articoli','materiali','listino','movimenti','foto'].concat(role === 'titolare' ? ['utenti'] : []);
+    const collections = ['lavoratori','interventi','fatturazione','tipi','clienti','prefatture','impostazioni','articoli','materiali','listino','movimenti','foto','motoriSmontati','ordineBft','ordiniFornitore','carichi','firme'].concat(role === 'titolare' ? ['utenti'] : []);
     const res = await Promise.allSettled(collections.map(async name => { const snap = await fb.getDocs(fb.collection(fb.db, name)); return [name, snap.docs.map(d => Object.assign({id:d.id}, d.data()))]; }));
     const mancanti = [];
     res.forEach((r, i) => { if (r.status === 'fulfilled') data[r.value[0]] = r.value[1]; else mancanti.push(collections[i]); });
@@ -845,6 +845,19 @@ async function exportJson(){
   }
   const payload = JSON.stringify({app:'gestionale-interventi', versione:4, esportato:new Date().toISOString(), ...data}, null, 1);
   await saveFile('copia-dati-completa-' + todayISO() + '.json', payload, 'application/json');
+}
+/* copia dati (v72): i campi che la pulizia non controlla uno per uno vengono comunque tenuti (testi, numeri, sì/no, elenchi),
+   così l'importazione non perde ore, materiale, firme, esito, giornate, modelli degli accessori, costo orario… */
+function tieniAltri(dst, src, salta){
+  if (!dst || !src || typeof src !== 'object') return dst;
+  Object.keys(src).forEach(k => {
+    if (k === 'agg' || k in dst || (salta && salta.includes(k))) return;
+    const v = src[k];
+    if (typeof v === 'string') dst[k] = v.slice(0, 5000);
+    else if ((typeof v === 'number' && isFinite(v)) || typeof v === 'boolean') dst[k] = v;
+    else if (v && typeof v === 'object') { try { const t = JSON.stringify(v); if (t.length < 200000) dst[k] = JSON.parse(t); } catch(e){} }
+  });
+  return dst;
 }
 function cleanTipo(o){
   if (!o || typeof o !== 'object') return null;
@@ -873,14 +886,15 @@ function cleanCliente(o){
       r.stato = IMP_STATI[i.stato] ? i.stato : 'attivo'; r.note = str(i.note, 300); r.creato = str(i.creato, 30);
       r.comp = Array.isArray(i.comp) ? i.comp.slice(0, 20).filter(x => x && typeof x === 'object').map(x => ({data: str(x.data, 10), cosa: x.cosa === 'centrale' ? 'centrale' : 'motore', vecchio: str(x.vecchio, 160), nuovo: str(x.nuovo, 160), jobId: str(x.jobId, 60)})) : [];
       r.ultimi = Array.isArray(i.ultimi) ? i.ultimi.slice(0, 5).filter(x => x && typeof x === 'object').map(x => ({jobId: str(x.jobId, 60), data: str(x.data, 10), tipo: str(x.tipo, 80), nota: str(x.nota, 80)})) : [];
-      return r; });
+      return tieniAltri(r, i); });   // accMod (modello degli accessori) e campi futuri
   if (Array.isArray(o.matInst)) c.matInst = o.matInst.slice(0, 300).map(x => ({id: str(x && x.id, 40).replace(/[^\w-]/g, '') || uid(), descrizione: str(x && x.descrizione, 160), codice: str(x && x.codice, 40), marca: str(x && x.marca, 60), qta: Math.max(1, Math.min(999, parseInt(x && x.qta, 10) || 1)), seriale: str(x && x.seriale, 60), nota: str(x && x.nota, 160), giorno: str(x && x.giorno, 10), creato: str(x && x.creato, 30)}));
+  tieniAltri(c, o);   // codice gestionale e altri campi della scheda
   return id && nomeCliente(c) ? c : null;
 }
 function cleanAzienda(o){
   if (!o || typeof o !== 'object') return null;
   const g = (k, n) => str(o[k], n || 200);
-  return {id: 'azienda', ragione: g('ragione'), piva: g('piva', 20), cf: g('cf', 20), telefono: g('telefono', 40), email: g('email'), indirizzo: g('indirizzo'), iban: g('iban', 40), pagamento: g('pagamento')};
+  return tieniAltri({id: 'azienda', ragione: g('ragione'), piva: g('piva', 20), cf: g('cf', 20), telefono: g('telefono', 40), email: g('email'), indirizzo: g('indirizzo'), iban: g('iban', 40), pagamento: g('pagamento')}, o);   // costoOra e altri
 }
 function cleanPre(o){
   if (!o || typeof o !== 'object') return null;
@@ -898,7 +912,7 @@ function cleanPre(o){
 function cleanJob(o){
   if (!o || typeof o !== 'object') return null;
   const id = str(o.id, 60).replace(/[^\w-]/g, ''), data = str(o.data, 10), cliente = str(o.cliente).trim(), via = str(o.via, 300).trim();
-  if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(data) || !cliente || !via) return null;
+  if (!id || (data && !/^\d{4}-\d{2}-\d{2}$/.test(data)) || !cliente || !via) return null;   // data vuota = «Da programmare»
   let fascia = o.fascia === 'mattina' || o.fascia === 'pomeriggio' ? o.fascia : '';
   if (!fascia) fascia = fasciaOf({ora: str(o.ora, 5)});
   const dur = Number(o.durata) || 0;
@@ -909,11 +923,11 @@ function cleanJob(o){
   /* impianto collegato (dal v68) e riassunto per il lavoratore: senza questi la copia li perderebbe */
   ['impiantoId', 'impiantoId2'].forEach(k => { const v = str(o[k], 40).replace(/[^\w-]/g, ''); if (v) j[k] = v; });
   ['imp', 'imp2'].forEach(k => { const x = o[k]; if (!x || typeof x !== 'object') return; const r = {};
-    [['c', 12], ['n', 200], ['m', 160], ['i', 7], ['s', 60], ['t', 200], ['ce', 80], ['a', 120]].forEach(([f, n]) => { if (x[f]) r[f] = str(x[f], n); });
+    [['c', 12], ['n', 200], ['m', 160], ['i', 7], ['s', 60], ['t', 200], ['ce', 80], ['a', 300]].forEach(([f, n]) => { if (x[f]) r[f] = str(x[f], n); });
     if (Array.isArray(x.u)) r.u = x.u.slice(0, 3).filter(u => u && typeof u === 'object').map(u => ({d: str(u.d, 10), t: str(u.t, 80), n: str(u.n, 80)}));
     j[k] = r; });
   if (o.importo !== undefined && o.importo !== '' && o.importo !== null && isFinite(Number(o.importo))) j.importo = Math.max(0, round2(o.importo));
-  return j;
+  return tieniAltri(j, o, ['rip', 'mul']);   // noteLavoratore, causale (ore), matUsato, matSyncK, giornate, esito…, firma…, creato, assegnatoIl, prefat…
 }
 async function importJson(file){
   if (!file || !canWrite) return;
@@ -924,15 +938,30 @@ async function importJson(file){
 function importData(data){
   if (!canWrite) return;
   const arr = k => data && Array.isArray(data[k]) ? data[k] : [];
-  const ws = arr('lavoratori'), js = arr('interventi'), ts = arr('tipi'), cs = arr('clienti'), ps = arr('prefatture'), rs = arr('riparazioni'), ms = arr('muletti');
+  const ws = arr('lavoratori'), ts = arr('tipi'), cs = arr('clienti'), ps = arr('prefatture');
+  /* nella copia completa «interventi» contiene anche motori/centraline (rip) e muletti (mul): vanno alla loro pulizia, non a cleanJob (v72) */
+  const tuttiJ = arr('interventi'), js = tuttiJ.filter(o => o && !o.rip && !o.mul);
+  const unici = l => { const m = new Map(); l.forEach(o => { if (o && o.id) m.set(o.id, o); }); return [...m.values()]; };
+  const rs = unici(arr('riparazioni').concat(tuttiJ.filter(o => o && o.rip))), ms = unici(arr('muletti').concat(tuttiJ.filter(o => o && o.mul)));
   if (!data || data.app !== 'gestionale-interventi' || (!ws.length && !js.length && !cs.length && !rs.length && !ms.length)) { toast('Questo file non è una copia dati del gestionale.'); return; }
+  /* fatturazione separata dagli interventi: importo, prefat, preFatturaId e noteFatt tornano sull'intervento (fbWrite li riscrive in fatturazione) */
+  const fatt = {}; arr('fatturazione').forEach(f => { if (f && f.id && !f.eliminato) fatt[f.id] = f; });
+  const conF = o => { const f = fatt[o && o.id]; if (!f) return o; const x = Object.assign({}, o); FATT_KEYS.forEach(k => { if (f[k] !== undefined) x[k] = f[k]; }); return x; };
+  /* conferma: quanti documenti già presenti verranno sostituiti con la versione del file */
+  const ha = (l, o) => !!o && l.some(x => x.id === o.id);
+  const sov = {interventi: js.filter(o => ha(jobs, o)).length + rs.concat(ms).filter(o => ha(rawJobs, o)).length, clienti: cs.filter(o => ha(clienti, o)).length,
+    lavoratori: ws.filter(o => ha(workers, o)).length, 'pre-fatture': ps.filter(o => ha(prefatture, o)).length, tipi: ts.filter(o => ha(tipi, o)).length};
+  const nSov = Object.values(sov).reduce((a, b) => a + b, 0), nTot = js.length + rs.length + ms.length + cs.length + ws.length + ps.length + ts.length;
+  const det = Object.keys(sov).filter(k => sov[k]).map(k => sov[k] + ' ' + k).join(', ');
+  if (!confirm('Importo ' + nTot + ' documenti dalla copia.\n' + (nSov ? 'ATTENZIONE: ' + nSov + ' sono già presenti e verranno SOVRASCRITTI con la versione del file (' + det + '). Le modifiche fatte dopo la copia andranno perse.' : 'Nessun documento già presente verrà sovrascritto.') + '\n\nContinuare?')) return;
   let nw = 0, nj = 0, nc = 0;
   ws.forEach(o => { const w = cleanWorker(o); if (!w) return; { const ow = workers.find(x => x.id === w.id); w.manuali = (Array.isArray(o.manuali) ? o.manuali.map(manClean).filter(Boolean) : (ow && ow.manuali)) || manList(); w.ripara = ow ? !!ow.ripara : !!o.ripara; w.riparaC = ow ? !!ow.riparaC : !!o.riparaC; } const i = workers.findIndex(x => x.id === w.id); if (i >= 0) workers[i] = w; else workers.push(w); persist('lavoratori', w); nw++; });
-  js.forEach(o => { const j = cleanJob(o); if (!j) return; const i = jobs.findIndex(x => x.id === j.id); if (i >= 0) jobs[i] = j; else jobs.push(j); persist('interventi', j); nj++; });
-  rs.forEach(o => { const r = cleanRip(o); if (!r) return; const i = rawJobs.findIndex(x => x.id === r.id); if (i >= 0) rawJobs[i] = r; else rawJobs.push(r); persist('interventi', r); });
+  js.forEach(o => { const j = cleanJob(conF(o)); if (!j) return; const i = jobs.findIndex(x => x.id === j.id); if (i >= 0) jobs[i] = j; else jobs.push(j); const ri = rawJobs.findIndex(x => x.id === j.id); if (ri >= 0) rawJobs[ri] = j; else rawJobs.push(j); persist('interventi', j); nj++; });
+  rs.forEach(o => { const src = conF(o), r = cleanRip(src); if (!r) return; tieniAltri(r, src); const i = rawJobs.findIndex(x => x.id === r.id); if (i >= 0) rawJobs[i] = r; else rawJobs.push(r); persist('interventi', r); });
   ms.forEach(o => { const m = cleanMul(o); if (!m) return; const i = rawJobs.findIndex(x => x.id === m.id); if (i >= 0) rawJobs[i] = m; else rawJobs.push(m); persist('interventi', m); });
   rebuildJobs();
-  cs.forEach(o => { const c = cleanCliente(o); if (!c) return; const i = clienti.findIndex(x => x.id === c.id); if (i >= 0) clienti[i] = c; else clienti.push(c); persist('clienti', c); nc++; });
+  cs.forEach(o => { const c = cleanCliente(o); if (!c) return; const i = clienti.findIndex(x => x.id === c.id); if (i >= 0) clienti[i] = c; else clienti.push(c); if (clientiCompleti && clientiCompleti !== clienti) { const ci = clientiCompleti.findIndex(x => x.id === c.id); if (ci >= 0) clientiCompleti[ci] = c; else clientiCompleti.push(c); } persist('clienti', c); nc++; });
+  if (cs.length) clientiCacheSave();
   ps.forEach(o => { const p = cleanPre(o); if (!p) return; const i = prefatture.findIndex(x => x.id === p.id); if (i >= 0) prefatture[i] = p; else prefatture.push(p); persist('prefatture', p); });
   if (ts.length) { ensureTipiSeeded(); ts.forEach(o => { const t = cleanTipo(o); if (!t) return; const i = tipi.findIndex(x => x.id === t.id); if (i >= 0) tipi[i] = t; else if (!tipoNameTaken(t.nome, '')) tipi.push(t); else return; persist('tipi', t); }); }
   const az = data && data.azienda ? cleanAzienda(data.azienda) : null;
@@ -947,7 +976,7 @@ function cleanWorker(o){
   const id = str(o.id, 60).replace(/[^\w-]/g, ''), nome = str(o.nome).trim();
   if (!id || !nome) return null;
   const col = parseInt(o.colore, 10);
-  return {id, nome, telefono: str(o.telefono, 40), attivo: o.attivo !== false, colore: Number.isInteger(col) ? ((col % 8) + 8) % 8 : 0};
+  return tieniAltri({id, nome, telefono: str(o.telefono, 40), attivo: o.attivo !== false, colore: Number.isInteger(col) ? ((col % 8) + 8) % 8 : 0}, o, ['manuali', 'ripara', 'riparaC']);
 }
 
 /* Anagrafica (dal v58): nessuna lettura a pagine. I clienti sono quelli della copia locale (ensureClientiLoaded: una volta per
@@ -956,32 +985,65 @@ function resetAnaPages(){
   anaLim = ANA_PASSO; anaDoppiOpen = false; anaUnisci = null; cliTipoDraft = null;
   if (usingDb && !clientiLoaded) ensureClientiLoaded();
 }
-/* Clienti caricati una sola volta quando altre sezioni ne hanno bisogno. */
-function ensureClientiLoaded(){
-  if (!usingDb || clientiLoaded || clientiLoading) return;
+/* Clienti caricati una sola volta quando altre sezioni ne hanno bisogno; poi (v72) un ascolto dei soli clienti cambiati (come la
+   fatturazione) e dell'elenco degli eliminati: così un altro PC non lavora su una copia vecchia e non cancella le modifiche degli altri.
+   forza = scaricamento completo (dopo un'apertura senza rete). */
+let cliOff = [];
+function cliMemSet(x){   // cliente arrivato dall'archivio: sostituito in memoria (elenco e copia completa)
+  [clienti, clientiCompleti].forEach(L => { if (!L) return; const i = L.findIndex(y => y.id === x.id); if (i >= 0) L[i] = x; else L.unshift(x); });
+}
+function cliMemDel(id){
+  let ch = false;
+  if (clienti.some(x => x.id === id)) { clienti = clienti.filter(x => x.id !== id); ch = true; }
+  if (clientiCompleti && clientiCompleti.some(x => x.id === id)) { clientiCompleti = clientiCompleti.filter(x => x.id !== id); ch = true; }
+  return ch;
+}
+function cliRidisegna(){ if (view === 'anagrafica') refreshAnagrafica(); else render(); }
+function ensureClientiLoaded(forza){
+  if (!usingDb || clientiLoading || (clientiLoaded && !forza)) return;
   clientiLoading = true;
   const tok = subsTok;
   (async () => {
-    const c = await cachedLoad('clienti'), m = new Map(); let ts = 0, full = Date.now();
+    const c = await cacheRaw('clienti'), m = new Map(); let ts = 0, full = Date.now(), salva = true;
     if (tok !== subsTok || !usingDb) return;
-    if (c) {
+    if (c && c.full && Date.now() - c.full < CACHE_FULL_DAYS * 864e5 && !forza) {
       Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full;
-      const s = await fb.getDocs(sinceQ('clienti', ts));
-      s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); ts = Math.max(ts, x.agg || 0); });
-      try { const dd = await fb.getDoc(fb.doc(fb.db, 'impostazioni', 'clientiEliminati')); cliDel = dd.exists() ? (dd.data().ids || []) : []; } catch(e){ cliDel = null; }
-      (cliDel || []).forEach(id => m.delete(id));
+      const s = await fb.getDocs(sinceQ('clienti', ts)), dc = daCache(s);
+      s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); if (!dc) ts = Math.max(ts, x.agg || 0); });
     } else {
       const s = await fb.getDocs(fb.collection(fb.db, 'clienti'));
-      s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); ts = Math.max(ts, x.agg || 0); });
-      // elenco dei clienti eliminati: serve anche qui, altrimenti la prossima eliminazione lo sovrascrive perdendo quelli di prima
-      try { const dd = await fb.getDoc(fb.doc(fb.db, 'impostazioni', 'clientiEliminati')); cliDel = dd.exists() ? (dd.data().ids || []) : []; } catch(e){ cliDel = null; }
+      if (daCache(s)) {   // senza rete: copia scaduta (se c'è) + quello che c'è in cache; niente salvataggio, si riprova con la rete
+        salva = false; if (c) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; } else full = 0;
+        s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); });
+        riprovaConRete(tok, () => ensureClientiLoaded(true));
+      } else s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); ts = Math.max(ts, x.agg || 0); });
     }
     if (tok !== subsTok || !usingDb) return;
+    (cliDel || []).forEach(id => m.delete(id));
     clienti = Array.from(m.values());
     clientiCompleti = clienti.slice(); clientiLoaded = true; clientiLoading = false;
-    cliCacheMeta = {ts, full}; cacheSave('clienti', clientiCompleti, ts, full);
-    if (view === 'anagrafica') refreshAnagrafica();
-    else render();
+    cliCacheMeta = full ? {ts, full} : null; if (salva) cacheSave('clienti', clientiCompleti, ts, full);
+    offAll(cliOff);
+    /* clienti cambiati da altri dispositivi (o da questo): letti solo quelli. Il modulo aperto non viene ridisegnato. */
+    const u1 = fb.onSnapshot(sinceQ('clienti', ts), sn => {
+      if (tok !== subsTok) return;
+      let ch = false;
+      sn.docs.forEach(d => { const x = plainDoc(d); if (x.agg) ts = Math.max(ts, x.agg); if ((cliDel || []).includes(x.id)) return;
+        const o = (clientiCompleti || clienti).find(y => y.id === x.id); if (o && JSON.stringify(o) === JSON.stringify(x)) return;
+        cliMemSet(x); ch = true; });
+      if (!ch) return;
+      if (cliCacheMeta) cliCacheMeta.ts = Math.max(cliCacheMeta.ts || 0, ts);
+      clientiCacheSave(); cliRidisegna(); setTimeout(impSyncChiusi, 0);
+    }, fbSnapErr);
+    /* elenco dei clienti eliminati (serve anche per non perdere le eliminazioni precedenti alla prossima) */
+    const u2 = fb.onSnapshot(fb.doc(fb.db, 'impostazioni', 'clientiEliminati'), sn => {
+      if (tok !== subsTok) return;
+      cliDel = (sn.exists() && sn.data().ids) || [];
+      let ch = false; cliDel.forEach(id => { if (cliMemDel(id)) ch = true; });
+      if (ch) { clientiCacheSave(); cliRidisegna(); }
+    }, fbSnapErr);
+    cliOff.push(u1, u2); unsubs.push(u1, u2);
+    cliRidisegna();
     setTimeout(impSyncChiusi, 0);   // impianti: ultimi interventi e manutenzioni (serve l'anagrafica)
   })().catch(e => { clientiLoading = false; fbSnapErr(e); toast('Impossibile caricare l’anagrafica clienti.'); });
 }

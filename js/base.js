@@ -413,9 +413,14 @@ function logErr(msg, where){
 }
 window.addEventListener('error', e => { if (e && e.message) logErr(e.message, String(e.filename || '').split('/').pop() + (e.lineno ? ':' + e.lineno : '')); });
 window.addEventListener('unhandledrejection', e => { const r = e && e.reason; if (r && r.name === 'AbortError') return; logErr((r && (r.code || r.message)) || String(r), 'operazione in sospeso'); });
+/* errore di salvataggio: nel registro + avviso */
+function saveErr(key, err){ logErr('Salvataggio non riuscito (' + String(key).split('/')[0] + '): ' + ((err && (err.code || err.message)) || err), 'salvataggio'); toast('Salvataggio non riuscito. Riprova.'); }
+/* catena per documento: SOLO per i casi che prima leggono e poi scrivono (avvisi, clientiEliminati).
+   Le scritture normali (persist) partono subito: senza campo la promessa di Firestore resta in sospeso
+   e una catena bloccherebbe le scritture successive (v72). L'ordine lo garantisce Firestore. */
 const chains = new Map();
 function enqueue(key, fn){
-  const p = (chains.get(key) || Promise.resolve()).then(fn).catch(err => { logErr('Salvataggio non riuscito (' + key.split('/')[0] + '): ' + ((err && (err.code || err.message)) || err), 'salvataggio'); toast('Salvataggio non riuscito. Riprova.'); });
+  const p = (chains.get(key) || Promise.resolve()).then(fn).catch(err => saveErr(key, err));
   chains.set(key, p);
 }
 function startDb(db){

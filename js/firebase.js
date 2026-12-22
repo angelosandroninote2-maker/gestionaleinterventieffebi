@@ -90,33 +90,50 @@ async function cacheSet(k, v){ const d = await idb(); if (!d) return; try { d.tr
 const cacheKey = n => n + '|' + FIREBASE_CONFIG.projectId;
 const aggMs = x => x && typeof x.toMillis === 'function' ? x.toMillis() : (typeof x === 'number' ? x : 0);
 const plainDoc = d => { const o = d.data(); if (o.agg !== undefined) o.agg = aggMs(o.agg); return o; };
-async function cachedLoad(name){
-  const c = await cacheGet(cacheKey(name));
-  return c && c.docs && c.full && Date.now() - c.full < CACHE_FULL_DAYS * 864e5 ? c : null;
-}
 function cacheSave(name, list, ts, full){ const o = {}; list.forEach(x => { if (x && x.id) o[x.id] = x; }); cacheSet(cacheKey(name), {docs: o, ts, full}); }
 const sinceQ = (name, ts) => fb.query(fb.collection(fb.db, name), fb.where('agg', '>', fb.Timestamp.fromMillis(Math.max(0, ts - CACHE_MARGIN))));
 let cliCacheMeta = null, cliSaveT = null;
 function clientiCacheSave(){ if (!cliCacheMeta || !clientiCompleti) return; const meta = cliCacheMeta, list = clientiCompleti; clearTimeout(cliSaveT); cliSaveT = setTimeout(() => cacheSave('clienti', list, meta.ts, meta.full), 1500); }
+/* Senza rete getDocs NON dà errore: restituisce i pochi documenti che ha in cache (metadata.fromCache). In quel caso si mostrano
+   (con la copia locale scaduta, se c'è) ma NON si salvano come scaricamento completo, e si riscarica tutto al ritorno della rete
+   (evento «online», o comunque fra 2 minuti) (v72). */
+const daCache = (...ss) => ss.some(x => !!(x && x.metadata && x.metadata.fromCache));
+async function cacheRaw(name){ const c = await cacheGet(cacheKey(name)); return c && c.docs ? c : null; }
+function riprovaConRete(tok, fn){
+  let fatto = false, t = 0;
+  const via = () => { if (fatto) return; fatto = true; window.removeEventListener('online', via); clearTimeout(t); if (tok === subsTok && usingDb) fn(); };
+  t = setTimeout(via, 120000); window.addEventListener('online', via);
+}
+const offAll = l => { l.forEach(u => { try { u(); } catch(e){} }); l.length = 0; };
 async function fattLoad(tok){
-  const c = await cachedLoad('fatturazione'); if (tok !== subsTok || !usingDb) return;
-  const m = new Map(); let ts = 0, full = Date.now();
-  if (c) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; }
-  else {
-    let s = null; try { s = await fb.getDocs(fb.collection(fb.db, 'fatturazione')); } catch(e){ fbSnapErr(e); }
-    if (!s || tok !== subsTok || !usingDb) return;
-    s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); ts = Math.max(ts, x.agg || 0); });
-  }
+  const m = new Map(), off = []; let saveT = null;
   const apply = () => { fattMap = {}; m.forEach((x, k) => { if (!x.eliminato) fattMap[k] = x; }); rebuildJobs(); if (fetchMissingBillable) fetchMissingBillable(); render(); };
-  apply(); cacheSave('fatturazione', m, ts, full);
-  let saveT = null;
-  unsubs.push(fb.onSnapshot(sinceQ('fatturazione', ts), s => {
-    if (tok !== subsTok) return;
-    let ch = false;
-    s.docs.forEach(d => { const x = plainDoc(d); const o = m.get(x.id); if (!o || JSON.stringify(o) !== JSON.stringify(x)) { m.set(x.id, x); ch = true; } if (x.agg) ts = Math.max(ts, x.agg); });
-    if (!ch) return;
-    apply(); clearTimeout(saveT); saveT = setTimeout(() => cacheSave('fatturazione', m, ts, full), 2000);
-  }, fbSnapErr));
+  const carica = async forza => {
+    const c = await cacheRaw('fatturazione'); if (tok !== subsTok || !usingDb) return;
+    let ts = 0, full = Date.now(), salva = true;
+    if (c && c.full && Date.now() - c.full < CACHE_FULL_DAYS * 864e5 && !forza) { m.clear(); Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; }
+    else {
+      let s = null; try { s = await fb.getDocs(fb.collection(fb.db, 'fatturazione')); } catch(e){ fbSnapErr(e); }
+      if (!s || tok !== subsTok || !usingDb) return;
+      m.clear();
+      if (daCache(s)) {   // senza rete: copia scaduta + quello che c'è in cache, niente salvataggio, si riprova con la rete
+        salva = false; if (c) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; }
+        s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); });
+        riprovaConRete(tok, () => carica(true));
+      } else s.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); ts = Math.max(ts, x.agg || 0); });
+    }
+    offAll(off);
+    apply(); if (salva) cacheSave('fatturazione', m, ts, full);
+    const u = fb.onSnapshot(sinceQ('fatturazione', ts), sn => {
+      if (tok !== subsTok) return;
+      let ch = false;
+      sn.docs.forEach(d => { const x = plainDoc(d); const o = m.get(x.id); if (!o || JSON.stringify(o) !== JSON.stringify(x)) { m.set(x.id, x); ch = true; } if (x.agg) ts = Math.max(ts, x.agg); });
+      if (!ch) return;
+      apply(); if (salva) { clearTimeout(saveT); saveT = setTimeout(() => cacheSave('fatturazione', m, ts, full), 2000); }
+    }, fbSnapErr);
+    off.push(u); unsubs.push(u);
+  };
+  await carica(false);
 }
 /* Interventi in ufficio: copia locale sul dispositivo (come clienti e fatturazione).
    Alla riapertura si scaricano solo gli interventi cambiati («agg» più recente), non tutti.
@@ -126,39 +143,51 @@ const JOB_FULL_MS = 864e5;
 const JOB_APERTI = ['da_fare', 'in_corso', 'non_fatto', 'da_completare'];
 const jobKeep = (x, cut) => !!x && ((x.data || '') >= cut || JOB_APERTI.includes(x.stato) || x.mul === true || x.rip === true);
 async function jobsLoad(tok, cut, jobSets, merge){
-  const col = fb.collection(fb.db, 'interventi'), m = new Map();
-  let ts = 0, full = Date.now(), c = await cacheGet(cacheKey('interventi'));
-  if (tok !== subsTok || !usingDb) return;
-  if (c && c.docs && c.full && Date.now() - c.full < JOB_FULL_MS) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; LET.jobCache = true; }
-  else {
-    const t0 = Date.now();
-    const qs = [fb.query(col, fb.where('data', '>=', cut)), fb.query(col, fb.where('stato', 'in', JOB_APERTI)), fb.query(col, fb.where('mul', '==', true)), fb.query(col, fb.where('rip', '==', true))];
-    let res; try { res = await Promise.all(qs.map(q => fb.getDocs(q))); } catch(e) { fbSnapErr(e); return; }
-    if (tok !== subsTok || !usingDb) return;
-    res.forEach(sn => sn.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); }));
-    ts = t0; full = t0; LET.jobCache = false;
-  }
-  LET.jobFull = full;
+  const col = fb.collection(fb.db, 'interventi'), m = new Map(), off = [];
   let saveT = null;
-  const apply = changed => {
-    jobSets.recent = new Map(); jobSets.open = new Map(); jobSets.muletti = new Map(); jobSets.riparazioni = new Map();
-    m.forEach((x, k) => { if (jobKeep(x, cut)) jobSets.recent.set(k, x); });
-    merge({docs: changed.map(x => ({data: () => x})), metadata: {fromCache: false}});
-    clearTimeout(saveT); saveT = setTimeout(() => { const keep = []; m.forEach(x => { if (jobKeep(x, cut)) keep.push(x); }); cacheSave('interventi', keep, ts, full); }, 2000);
+  const carica = async forza => {
+    let ts = 0, full = Date.now(), salva = true; const c = await cacheRaw('interventi');
+    if (tok !== subsTok || !usingDb) return;
+    if (c && c.full && Date.now() - c.full < JOB_FULL_MS && !forza) { m.clear(); Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; LET.jobCache = true; }
+    else {
+      const t0 = Date.now();
+      const qs = [fb.query(col, fb.where('data', '>=', cut)), fb.query(col, fb.where('stato', 'in', JOB_APERTI)), fb.query(col, fb.where('mul', '==', true)), fb.query(col, fb.where('rip', '==', true))];
+      let res; try { res = await Promise.all(qs.map(q => fb.getDocs(q))); } catch(e) { fbSnapErr(e); return; }
+      if (tok !== subsTok || !usingDb) return;
+      m.clear();
+      if (daCache(...res)) {   // senza rete: copia scaduta + quello che c'è in cache, niente salvataggio, si riprova con la rete
+        salva = false; if (c) { Object.values(c.docs).forEach(x => m.set(x.id, x)); ts = c.ts || 0; full = c.full; } else full = 0;
+        riprovaConRete(tok, () => carica(true));
+      } else { ts = t0; full = t0; }
+      res.forEach(sn => sn.docs.forEach(d => { const x = plainDoc(d); m.set(x.id, x); }));
+      LET.jobCache = false;
+    }
+    LET.jobFull = full;
+    offAll(off);
+    const apply = changed => {
+      jobSets.recent = new Map(); jobSets.open = new Map(); jobSets.muletti = new Map(); jobSets.riparazioni = new Map();
+      m.forEach((x, k) => { if (jobKeep(x, cut)) jobSets.recent.set(k, x); });
+      merge({docs: changed.map(x => ({data: () => x})), metadata: {fromCache: false}});
+      if (salva) { clearTimeout(saveT); saveT = setTimeout(() => { const keep = []; m.forEach(x => { if (jobKeep(x, cut)) keep.push(x); }); cacheSave('interventi', keep, ts, full); }, 2000); }
+    };
+    apply([...m.values()]);
+    const u1 = fb.onSnapshot(sinceQ('interventi', ts), sn => {
+      if (tok !== subsTok) return;
+      const ch = [];
+      sn.docs.forEach(d => { const x = plainDoc(d); if (x.agg) ts = Math.max(ts, x.agg); const o = m.get(x.id); if (!o || JSON.stringify(o) !== JSON.stringify(x)) { m.set(x.id, x); ch.push(x); } });
+      // interventi vecchi caricati dallo storico: si aggiorna anche la loro copia, altrimenti l'unione riprende la versione vecchia (v72)
+      ch.forEach(x => { if (archiveJobs.has(x.id)) archiveJobs.set(x.id, x); });
+      if (ch.length) apply(ch);
+    }, fbSnapErr);
+    const u2 = fb.onSnapshot(fb.doc(fb.db, 'impostazioni', 'interventiEliminati'), sn => {
+      if (tok !== subsTok) return;
+      jobDel = (sn.exists() && sn.data().ids) || [];
+      let ch = false; jobDel.forEach(id => { if (m.delete(id)) ch = true; if (archiveJobs.delete(id)) ch = true; });
+      if (ch) apply([]);
+    }, fbSnapErr);
+    off.push(u1, u2); unsubs.push(u1, u2);
   };
-  apply([...m.values()]);
-  unsubs.push(fb.onSnapshot(sinceQ('interventi', ts), sn => {
-    if (tok !== subsTok) return;
-    const ch = [];
-    sn.docs.forEach(d => { const x = plainDoc(d); if (x.agg) ts = Math.max(ts, x.agg); const o = m.get(x.id); if (!o || JSON.stringify(o) !== JSON.stringify(x)) { m.set(x.id, x); ch.push(x); } });
-    if (ch.length) apply(ch);
-  }, fbSnapErr));
-  unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'impostazioni', 'interventiEliminati'), sn => {
-    if (tok !== subsTok) return;
-    jobDel = (sn.exists() && sn.data().ids) || [];
-    let ch = false; jobDel.forEach(id => { if (m.delete(id)) ch = true; });
-    if (ch) apply([]);
-  }, fbSnapErr));
+  await carica(false);
 }
 let archiveJobs = new Map(), archiveRanges = new Set(), archiveLoading = false, archiveLoadedCount = 0;
 let fetchMissingBillable = () => {};
@@ -178,12 +207,23 @@ async function fbWrite(coll, item){
     const base = cleanObj(item), fat = {};
     FATT_KEYS.forEach(k => { if (k in base) { fat[k] = base[k]; delete base[k]; } });
     base.agg = fb.serverTimestamp();   // copia locale degli interventi: si scaricano solo i cambiati
-    await setDoc(doc(fb.db, 'interventi', item.id), base);
-    if (Object.keys(fat).length) await setDoc(doc(fb.db, 'fatturazione', item.id), Object.assign({id: item.id}, fat, {agg: fb.serverTimestamp()}));
+    if (!Object.keys(fat).length) { await setDoc(doc(fb.db, 'interventi', item.id), base); return; }
+    /* intervento + fatturazione in una sola scrittura (v72): senza campo la seconda non resta indietro */
+    const b = fb.writeBatch(fb.db);
+    b.set(doc(fb.db, 'interventi', item.id), base);
+    b.set(doc(fb.db, 'fatturazione', item.id), Object.assign({id: item.id}, fat, {agg: fb.serverTimestamp()}));
+    await b.commit();
     return;
   }
   const o = cleanObj(item); if (coll === 'clienti') o.agg = fb.serverTimestamp();
   await setDoc(doc(fb.db, coll, item.id), o);
+}
+/* cliente: scrive SOLO i campi indicati (+ agg) (v72). Un altro PC può aver cambiato gli altri campi: così non si cancellano. */
+function cliScriviCampi(c, keys){
+  if (!usingDb || !fb || !c || !keys.length) return Promise.resolve();
+  const o = {}; keys.forEach(k => { o[k] = c[k] === undefined ? fb.deleteField() : cleanObj({v: c[k]}).v; });
+  o.agg = fb.serverTimestamp();
+  return fb.updateDoc(fb.doc(fb.db, 'clienti', c.id), o);
 }
 /* interventi eliminati: elenco (ultimi 1500) letto dalle copie locali per togliere quelli spariti */
 let jobDel = [];
@@ -191,11 +231,14 @@ function jobDelNote(id){ jobDel = jobDel.filter(x => x !== id).concat([id]).slic
 /* «Annulla» dopo l'eliminazione: l'intervento torna e va tolto dall'elenco degli eliminati, altrimenti le copie locali lo nascondono */
 function jobUndelNote(id){ if (!jobDel.includes(id)) return; jobDel = jobDel.filter(x => x !== id); fb.setDoc(fb.doc(fb.db, 'impostazioni', 'interventiEliminati'), {id: 'interventiEliminati', ids: jobDel}).catch(() => {}); }
 async function fbRemove(coll, id){
-  await fb.deleteDoc(fb.doc(fb.db, coll, id));
-  if (coll === 'interventi') {
-    await fb.setDoc(fb.doc(fb.db, 'fatturazione', id), {id, eliminato: true, agg: fb.serverTimestamp()});
-    jobDelNote(id);
-  }
+  if (coll !== 'interventi') { await fb.deleteDoc(fb.doc(fb.db, coll, id)); return; }
+  /* intervento + fatturazione in una sola scrittura (v72), poi l'elenco degli eliminati (parte subito, senza aspettare) */
+  const b = fb.writeBatch(fb.db);
+  b.delete(fb.doc(fb.db, 'interventi', id));
+  b.set(fb.doc(fb.db, 'fatturazione', id), {id, eliminato: true, agg: fb.serverTimestamp()});
+  const p = b.commit();
+  jobDelNote(id);
+  await p;
 }
 async function purgeFoto(jobId){
   if (!usingDb || !canWrite || jobs.some(j => j.id === jobId)) return;
@@ -1195,6 +1238,7 @@ function setSync(s){
   el.textContent = s === 'online' ? 'Online' + r : s === 'local' ? 'Senza rete: salvo appena torna' + r : (me ? 'Collegamento…' : 'Accesso');
   el.title = me && me.email ? me.email : '';
 }
-function persist(coll, item){ if (usingDb && coll === 'interventi') docsFollow(item); if (usingDb) enqueue(coll + '/' + item.id, () => fbWrite(coll, item)); }
-function unpersist(coll, id){ if (usingDb) enqueue(coll + '/' + id, () => fbRemove(coll, id)); }
+/* scrittura subito, senza catena (v72): senza campo la promessa resta in sospeso ma Firestore tiene la coda e l'ordine */
+function persist(coll, item){ if (usingDb && coll === 'interventi') docsFollow(item); if (usingDb) fbWrite(coll, item).catch(err => saveErr(coll + '/' + item.id, err)); }
+function unpersist(coll, id){ if (usingDb) fbRemove(coll, id).catch(err => saveErr(coll + '/' + id, err)); }
 

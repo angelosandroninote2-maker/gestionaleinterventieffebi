@@ -1807,7 +1807,7 @@ function stoSave(){
     seriale: String(st.ser || '').trim().slice(0, 60), nota: String(st.nota || '').trim().slice(0, 160), giorno: /^\d{4}-\d{2}-\d{2}$/.test(st.data) ? st.data : '', creato: new Date().toISOString()};
   if ((c.matInst || []).length >= 300) { toast('Ci sono già troppi materiali inseriti a mano per questo cliente.'); return; }
   const prev = c.matInst; c.matInst = (prev || []).concat([e]);
-  fbWrite('clienti', c).then(() => toast('Aggiunto: ' + e.qta + ' × ' + e.descrizione))
+  cliScriviCampi(c, ['matInst']).then(() => toast('Aggiunto: ' + e.qta + ' × ' + e.descrizione))
     .catch(err => { c.matInst = prev; stoRender(); toast(err && err.code === 'permission-denied' ? 'Non posso salvare il materiale: permesso negato.' : 'Materiale non salvato. Riprova.'); });
   stoAdd = null; stoRender();
 }
