@@ -123,6 +123,7 @@ const DAY_CAP = 480;
 const capOf = () => DAY_CAP;
 
 /* ---------- stato ---------- */
+let exWorkers = [];   // lavoratori eliminati (v74): solo id, nome e colore, per sapere chi ha fatto gli interventi già chiusi
 let workers = [], jobs = [], tipi = [], clienti = [], prefatture = [], azienda = {};
 let view = 'panoramica', mounted = null;
 let articoli = [], codeMap = {};            // magazzino: articoli e codice a barre -> articolo
@@ -155,6 +156,11 @@ let riprogrId = null;   // intervento aperto con «Riprogramma» (v73): al salva
 const flt = {q:'', da:'', a:'', stato:'', w:'', automazione:'', urgenza:'', imp:''};
 
 const workerMap = () => Object.fromEntries(workers.map(w => [w.id, w]));
+/* lavoratori letti dall'archivio: quelli con eliminato:true (v74) non sono più in elenco, resta solo il nome */
+function workersSet(l){ exWorkers = l.filter(w => w && w.eliminato); workers = l.filter(w => w && !w.eliminato); }
+const exWorkerOf = id => id ? exWorkers.find(w => w.id === id) : undefined;
+/* chi ha l'intervento: se è già chiuso vale anche un lavoratore eliminato */
+const workerDi = (j, wById) => wById[j.workerId] || (isClosed(stOf(j)) ? exWorkerOf(j.workerId) : undefined);
 const dayJobs = d => jobs.filter(j => j.data === d).sort(byOra);
 const unassignedOf = (list, wById) => list.filter(j => !wById[j.workerId]);
 const sortedWorkers = () => workers.slice().sort((a, b) => a.nome.localeCompare(b.nome));
@@ -199,7 +205,7 @@ function suggest(j, day){
 function autoAssign(){
   const wById = workerMap();
   const day = dayJobs(date);
-  const un = unassignedOf(day, wById).sort((a, b) => prioRank(b) - prioRank(a) || byFascia(a, b));
+  const un = unassignedOf(day, wById).filter(j => !workerDi(j, wById)).sort((a, b) => prioRank(b) - prioRank(a) || byFascia(a, b));
   if (!un.length || !workers.some(isActive)) return;
   un.forEach(j => { const s = suggest(j, day); if (!s) return; j.workerId = s.w.id; persist('interventi', j); });
   render();
@@ -427,7 +433,7 @@ function enqueue(key, fn){
 function startDb(db){
   usingDb = true; dbh = db;
   setSync('online');
-  db.collection('lavoratori').onSnapshot(s => { workers = s.docs.map(d => d.data()); render(); }, () => setSync('local'));
+  db.collection('lavoratori').onSnapshot(s => { workersSet(s.docs.map(d => d.data())); render(); }, () => setSync('local'));
   db.collection('clienti').onSnapshot(s => { clienti = s.docs.map(d => d.data()); render(); }, () => setSync('local'));
   db.collection('prefatture').onSnapshot(s => { prefatture = s.docs.map(d => d.data()); render(); }, () => setSync('local'));
   db.collection('impostazioni').onSnapshot(s => { azienda = s.docs.map(d => d.data()).find(x => x.id === 'azienda') || {}; render(); }, () => setSync('local'));
@@ -586,7 +592,7 @@ const ritardoTag = g => g ? `<span class="tag late">⏱ In ritardo da ${g} gg</s
 
 /* riga compatta per Carica lavori e Archivio */
 function jobRow(j, ctx, withDate){
-  const w = ctx.wById[j.workerId];
+  const w = workerDi(j, ctx.wById);
   const stato = stOf(j);
   const rit = ritardoGiorni(j);
   return `<div class="row ${cls(w)} st-${stato}${rit ? ' late' : ''}">
@@ -683,10 +689,11 @@ function setStato(id, st, causale){
   if (st === 'da_fare' && daRiprogr(cur)) {   // v73: come «Riprogramma» (stesso giorno e stesso lavoratore): note in notePrec, ore in giornate
     const prima = Object.assign({}, j), np = notePrecDi(prima);
     if (np) j.notePrec = np;
-    giornataArchivia(prima, j); riprogrAzzera(j);
+    giornataArchivia(prima, j); riprogrAzzera(j); if (exWorkerOf(j.workerId)) j.workerId = '';   // lavoratore eliminato: torna da assegnare
     persist('interventi', j); render(); return;
   }
   j.stato = st;
+  if (!isClosed(st) && exWorkerOf(j.workerId)) j.workerId = '';   // riaperto, ma il lavoratore è stato eliminato: torna da assegnare
   if (st === 'in_corso' && role === 'lavoratore') j.inizioIl = now;
   if (isClosed(st)) { j.esitoIl = now; j.esitoDa = role === 'lavoratore' ? 'lavoratore' : role === 'titolare' ? 'titolare' : 'ufficio';
     if (role !== 'lavoratore' && me) j.esitoUid = me.uid; }

@@ -306,7 +306,7 @@ document.addEventListener('click', e => {
       if (t.dataset.rim) { rimApri(); break; }
       const j = jobs.find(x => x.id === id);
       if (!j) break;
-      if (role === 'lavoratore') { setDate(j.data); setTimeout(() => { const c = document.querySelector('.w-job[data-id="' + id + '"]'); if (c) c.scrollIntoView({block: 'center'}); }, 80); }
+      if (role === 'lavoratore') { furReset(); wOpenId = id; if (j.data) setDate(j.data); else render(); }
       else { detailId = id; renderDetail(); }
       break;
     }

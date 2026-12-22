@@ -32,8 +32,11 @@ const OK={
  'T5':o=>!Object.keys(o.persi).some(k=>/^(interventi\/a|fatturazione)/.test(k)), 'T6 ':o=>o.impianti.length===1&&o.telefono==='999', 'T6b':o=>o.telefono==='NUOVO TEL'&&o.nota_impianto==='CODICE CANCELLO'&&o.ultimi===1,
  'T7':o=>o.interventi_tornata_la_rete===3&&o.clienti_tornata_la_rete===2, 'T8':o=>!o.intervento.preFatturaId, 'T9':o=>o.giorno_mostrato===o.oggi_vero,
  'T10 ':o=>o.dopo_eliminazione===5&&o.materiale_ancora_aperto===0, 'T10b':o=>o.dopo_annulla===3&&o.materiale_annullato===false&&o.intervento,
+ 'T10c':o=>o.motori_mai_aperti&&o.dopo_eliminazione==='disponibile/'&&o.dopo_annulla==='usato/u1m'&&o.intervento&&o.letture_motori===1,
+ 'T10d':o=>o.motori_mai_aperti&&o.motore==='disponibile/'&&o.materiale_annullato&&o.letture_motori===1,
+ 'C4':o=>o.errori.length===0&&o.stampe===0,
  'A6':o=>o.ritenuta===9.76&&o.netto===234.24&&o.materialeId==='m1'&&o.ore===true, 'A7':o=>o.dopo_annulla===null&&o.riquadro_resta&&o.dopo_ok==='1',
- 'B1c':o=>o.furgone.includes('M500')&&!o.furgone_q_D111_doppio, 'T12':o=>!o.some(x=>/SENZA/.test(x)), 'T15':o=>o.workerId==='w1', 'T16':o=>/FINITO OGGI/.test(o.nota), 'T17':o=>o.scheda_aperta};
+ 'B1c':o=>o.furgone.includes('M500')&&!o.furgone_q_D111_doppio, 'T12':o=>!o.some(x=>/SENZA/.test(x)), 'T15':o=>o.workerId==='w1'&&o.aperto===''&&o.in_elenco===0&&o.nome_scheda==='Mario Rossi'&&o.nome_finder&&o.dopo_automatico==='w1'&&o.dopo_ricarica==='Mario Rossi'&&o.riaperto==='', 'T16':o=>/FINITO OGGI/.test(o.nota), 'T17':o=>o.scheda_aperta};
 const out=(n,o)=>{const k=Object.keys(OK).find(k=>n.startsWith(k)),c=k&&OK[k](o);if(!c)fails++;console.log(c?'PASS':'FAIL',n,c?'':JSON.stringify(o));};
 const S={
  async T1(){const p=await open('lavoratore',base([J('a',{})]));await p.evaluate(()=>{__mock.offline=true;__mock.calls=[];});
@@ -112,6 +115,22 @@ const S={
  async T10b(){const p=await open('titolare',base([J('a',{stato:'fatto',matUsato:[{k:'k1',c:'D111',d:'FOTO',q:2}]}),['articoli/a1',{id:'a1',codice:'D111',descrizione:'FOTO',codici:[],giacenza:5}]]));await w(1500);
   await p.evaluate(()=>{editingJobId='a';view='carica';mounted=null;render();});await click(p,'[data-act="del-job"]');await click(p,'[data-act="del-job"]');await w(1200);await click(p,'#toast [data-act="toast-act"]');await w(1800);
   out('T10b elimino un intervento con materiale e poi premo «Annulla»',await p.evaluate(()=>({dopo_annulla:__mock.docs['articoli/a1'].giacenza,intervento:!!__mock.docs['interventi/a'],materiale_annullato:(Object.values(__mock.docs).find(d=>d.jobId==='a'&&'annullato' in d)||{}).annullato,doppioni:Object.values(__mock.docs).filter(d=>d.jobId==='a'&&'annullato' in d).length})));},
+ // T10c/T10d: pagina «Motori smontati» mai aperta (motori vuoto in memoria)
+ mot:[J('a',{stato:'fatto',causale:'ORE=1;PERS=1'}),['materiali/u1m',{id:'u1m',jobId:'a',workerId:'w1',giorno:day(0),codice:'MOTORE-SMONTATO',articoloId:'',descrizione:'Motore smontato BFT ARES',marca:'BFT',qta:1,creato:'2026-12-20T10:00:00Z',da:'ufficio',applicato:1,rev:1,pend:false,aperto:true,verificato:true,annullato:false,preFatturaId:'',prezzo:100,motoreId:'mo1'}],
+  ['motoriSmontati/mo1',{id:'mo1',marca:'BFT',modello:'ARES',stato:'usato',usatoJobId:'a',usatoMatId:'u1m',usatoCliente:'Cliente a',storico:[]}]],
+ async T10c(){const p=await open('titolare',base(JSON.parse(JSON.stringify(S.mot))));const st=()=>p.evaluate(()=>{const m=__mock.docs['motoriSmontati/mo1'];return m.stato+'/'+(m.usatoMatId||'');});
+  const mai=await p.evaluate(()=>!motLoaded&&!motori.length);await p.evaluate(()=>{editingJobId='a';view='carica';mounted=null;render();});await click(p,'[data-act="del-job"]');await click(p,'[data-act="del-job"]');await w(800);const d=await st();
+  await click(p,'#toast [data-act="toast-act"]');await w(1200);const u=await st();
+  out('T10c elimino un intervento con motore smontato (pagina motori mai aperta), poi «Annulla»',await p.evaluate((mai,d,u)=>({motori_mai_aperti:mai&&!motLoaded,dopo_eliminazione:d,dopo_annulla:u,intervento:!!__mock.docs['interventi/a'],letture_motori:__mock.log.filter(x=>x[0].includes('motoriSmontati')).length}),mai,d,u));},
+ async T10d(){const p=await open('titolare',base(JSON.parse(JSON.stringify(S.mot))));await p.evaluate(()=>{detailId='a';renderDetail();});await w(500);
+  await click(p,'[data-act="mat-del"][data-mid="u1m"]');await w(200);await click(p,'#toast [data-act="toast-act"]');await w(900);
+  out('T10d tolgo il motore smontato dalla scheda (pagina motori mai aperta)',await p.evaluate(()=>{const m=__mock.docs['motoriSmontati/mo1'];return {motori_mai_aperti:!motLoaded,motore:m.stato+'/'+(m.usatoMatId||''),materiale_annullato:__mock.docs['materiali/u1m'].annullato,letture_motori:__mock.log.filter(x=>x[0].includes('motoriSmontati')).length};}));},
+ async C4(){const p=await open('titolare',base([['movimenti/m1',{id:'m1',articoloId:'a1',tipo:'carico',qta:1,quando:new Date().toISOString()}]]));
+  const n=await p.evaluate(async()=>{const at=ms=>new Promise(r=>setTimeout(r,ms));let st=0;printHtml=()=>{st++;};window.__rej=[];window.addEventListener('unhandledrejection',e=>__rej.push(String(e.reason&&e.reason.message||e.reason)));
+   const c=fb.getCountFromServer,g=fb.getDocs;fb.getCountFromServer=async q=>{await at(150);return c(q);};fb.getDocs=async q=>{await at(150);return g(q);};
+   stpOpen('per');stpPerConta();stp=null;stpRender();await at(300);
+   stpOpen('per');await stpPerConta();const contati=stp.n;stpPerStampa();stp=null;stpRender();await at(300);return {st,contati};});
+  out('C4 movimenti per periodo: chiudo la finestra durante il conteggio e durante la lettura',{errori:p.errs.concat(await p.evaluate(()=>__rej)),stampe:n.st,contati:n.contati});},
  async A6(){const p=await open('titolare',base([]));
   out('A6 copia dati: pre-fattura con ritenuta, netto, materialeId e ore',await p.evaluate(()=>{const x=cleanPre({id:'pf1',numero:'PF-2026-001',anno:2026,prog:1,data:'2026-12-01',clienteId:'c1',destinatario:{tipo:'condominio',ragione:'Cond. Roma'},iva:22,imponibile:200,ivaImporto:44,totale:244,ritenuta:9.76,netto:234.24,
    righe:[{jobId:'a',descrizione:'Materiale',qta:1,prezzo:50,importo:50,materialeId:'m1'},{jobId:'a',descrizione:'Manodopera',qta:2,prezzo:30,importo:60,ore:true}]});return {ritenuta:x.ritenuta,netto:x.netto,materialeId:x.righe[0].materialeId,ore:x.righe[1].ore};}));},
@@ -123,12 +142,17 @@ const S={
   out('B1c furgone salvato con la versione vecchia (fatti = solo intervento), seconda giornata',await p.evaluate(()=>{const r=__mock.docs['furgoni/w1'].righe;return {furgone:r.map(x=>x.chiave),furgone_q_D111_doppio:(r.find(x=>x.chiave==='D111')||{}).q>1,fatti:__mock.docs['furgoni/w1'].fatti};}));},
  async T12(){const p=await open('ufficio',base([J('a',{data:day(-5),stato:'fatto'}),J('np',{data:'',workerId:''})]));await p.evaluate(a=>{go('archivio');flt.a=a;refreshArchivio();},day(-1));await w(200);
   out('T12 Finder «Al ieri»',await p.evaluate(()=>filtered().map(j=>j.id+':'+(j.data||'SENZA DATA'))));},
- async T15(){const p=await open('titolare',base([J('a',{stato:'fatto',causale:'ORE=1;PERS=1'})]));await p.evaluate(()=>removeWorker('w1'));await w(500);
-  out('T15 elimino un lavoratore: interventi già fatti',await p.evaluate(()=>({stato:__mock.docs['interventi/a'].stato,workerId:__mock.docs['interventi/a'].workerId})));},
+ async T15(){const p=await open('titolare',base([J('a',{stato:'fatto',causale:'ORE=1;PERS=1'}),J('b',{}),['lavoratori/w2',{id:'w2',nome:'Luca Verdi',attivo:true,colore:1}]]));await p.evaluate(()=>removeWorker('w1'));await w(500);
+  const r=await p.evaluate(async()=>{const at=ms=>new Promise(r=>setTimeout(r,ms)),o={stato:__mock.docs['interventi/a'].stato,workerId:__mock.docs['interventi/a'].workerId,aperto:__mock.docs['interventi/b'].workerId,in_elenco:workers.filter(x=>x.id==='w1').length};
+   detailId='a';renderDetail();const s=document.querySelector('[data-act="assegna-d"]');o.nome_scheda=s.options[s.selectedIndex].text;detailId=null;renderDetail();
+   go('archivio');flt.q='Cliente a';refreshArchivio();o.nome_finder=/Mario Rossi/.test(document.querySelector('#listPanel').innerText);flt.q='';autoAssign();await at(200);o.dopo_automatico=__mock.docs['interventi/a'].workerId;return o;});
+  const D=await p.evaluate(()=>__mock.docs);const q=await open('titolare',D);
+  Object.assign(r,await q.evaluate(async()=>{const n=(workerDi(jobs.find(j=>j.id==='a'),workerMap())||{}).nome;setStato('a','da_fare');await new Promise(r=>setTimeout(r,200));return {dopo_ricarica:n,riaperto:__mock.docs['interventi/a'].workerId};}));
+  out('T15 elimino un lavoratore: interventi già fatti',r);},
  async T16(){const p=await open('titolare',base([J('a',{stato:'da_completare',causale:'ORE=1;PERS=1',noteLavoratore:'manca il pezzo'})]));await p.evaluate(()=>setStato('a','da_fare'));await w(300);
   const j=await p.evaluate(()=>__mock.docs['interventi/a']);const q=await open('lavoratore',base([['interventi/a',j]]));await chiudi(q,'a','w-fatto',[],'FINITO OGGI');
   out('T16 rimesso «Da fare» dal pulsante stato, poi il lavoratore chiude con nota nuova',await q.evaluate(()=>({nota:__mock.docs['interventi/a'].noteLavoratore,giornate:__mock.docs['interventi/a'].giornate||'nessuna'})));},
  async T17(){const p=await open('lavoratore',base([J('a',{data:day(1),assegnatoIl:new Date().toISOString()})]));await p.evaluate(()=>notifToggle(true));await w(200);const c=await click(p,'.np-item');await w(400);
   out('T17 lavoratore tocca la notifica',await p.evaluate(c=>({toccata:c,giorno:date,scheda_aperta:!!wOpenId}),c));},
 };
-(async()=>{b=await pup.launch();const k=process.argv[3]?process.argv[3].split(','):Object.keys(S);for(const n of k){try{await S[n]();}catch(e){fails++;console.log('FAIL',n,e.message.slice(0,300));}}await b.close();console.log(fails?fails+' FAIL':'TUTTI PASS');process.exit(fails?1:0);})();
+(async()=>{b=await pup.launch();const k=process.argv[3]?process.argv[3].split(','):Object.keys(S).filter(n=>typeof S[n]==='function');for(const n of k){try{await S[n]();}catch(e){fails++;console.log('FAIL',n,e.message.slice(0,300));}}await b.close();console.log(fails?fails+' FAIL':'TUTTI PASS');process.exit(fails?1:0);})();

@@ -1444,7 +1444,7 @@ function jobMatAnnulla(jobId){
   const visti = new Set(), l = materiali.concat(matD[jobId] || []).filter(m => m && m.jobId === jobId && !m.annullato && !m.preFatturaId && !visti.has(m.id) && visti.add(m.id));
   const mots = [];
   l.forEach(m => {
-    if (m.motoreId) { const mo = motori.find(x => x.id === m.motoreId); if (mo && mo.usatoMatId === m.id) mots.push(Object.assign({}, mo, {storico: (mo.storico || []).slice()})); motRelease(m); }
+    if (m.motoreId) mots.push(motRelease(m));
     const patch = Object.assign({annullato: true, pend: true, rev: (Number(m.rev) || 0) + 1}, matAutore());
     Object.assign(m, patch);
     fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), patch).catch(err => saveErr('materiali/' + m.id, err));
@@ -1456,7 +1456,8 @@ function jobMatAnnulla(jobId){
       Object.assign(m, patch); if (!materiali.some(x => x.id === m.id)) materiali.push(m);
       fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), Object.assign({}, patch, {rev: fb.increment(1)})).catch(err => saveErr('materiali/' + m.id, err));
     });
-    mots.forEach(v => { const i = motori.findIndex(x => x.id === v.id); const mo = Object.assign({}, v); motStorico(mo, 'Intervento ripristinato: di nuovo usato'); if (i >= 0) motori[i] = mo; else motori.push(mo); motWrite(mo); });
+    /* prima deve essere finita la liberazione (può aver dovuto leggere il motore), poi torna «usato» com'era */
+    mots.forEach(p => p.then(mo => { if (!mo) return; motStorico(mo, 'Intervento ripristinato: di nuovo usato'); const i = motori.findIndex(x => x.id === mo.id); if (i >= 0) motori[i] = mo; motWrite(mo); render(); }));
     if (l.length) setTimeout(matConsolida, 400);
   };
 }
@@ -1590,13 +1591,20 @@ function motUse(j, mo){
   motStorico(mo, 'Usato: ' + jobTitolo(j) + ' – ' + (j.cliente || '') + (j.data ? ' del ' + dmy(j.data) : ''));
   motWrite(mo); motPickFor = ''; render(); renderDetail(); toast('Motore aggiunto al materiale: ' + motNome(mo));
 }
-/* materiale tolto dall'intervento: il motore torna disponibile */
+/* materiale tolto dall'intervento: il motore torna disponibile. Se la pagina Motori smontati non è mai stata aperta il motore
+   non è in memoria: si legge quel solo documento (v74). Restituisce la promessa del motore com'era prima (null = niente da liberare). */
 function motRelease(m){
-  const mo = motori.find(x => x.id === m.motoreId); if (!mo || mo.usatoMatId !== m.id) return;
-  const j = anyJob(m.jobId);
+  const j = anyJob(m.jobId), mo = motori.find(x => x.id === m.motoreId);   // j subito: dopo la lettura l'intervento può essere già eliminato
+  if (mo || motLoaded || !usingDb || !fb) return Promise.resolve(motLibera(mo, m, j));
+  return fb.getDoc(fb.doc(fb.db, 'motoriSmontati', m.motoreId)).then(s => motLibera(motori.find(x => x.id === m.motoreId) || (s.exists() ? s.data() : null), m, j))
+    .catch(e => { saveErr('motoriSmontati/' + m.motoreId, e); return null; });
+}
+function motLibera(mo, m, j){
+  if (!mo || mo.usatoMatId !== m.id) return null;
+  const prima = Object.assign({}, mo, {storico: (mo.storico || []).slice()});
   Object.assign(mo, {stato: 'disponibile', usatoJobId: '', usatoMatId: '', usatoCliente: '', usatoIl: '', usatoDove: ''});
   motStorico(mo, 'Tolto da: ' + (j ? jobTitolo(j) + ' – ' + (j.cliente || '') : 'intervento') + ': di nuovo disponibile');
-  motWrite(mo);
+  motWrite(mo); return prima;
 }
 function motFormHtml(){
   const d = motDraft, f = (id, lb, v, ex) => `<label class="field"><span>${lb}</span><input id="${id}" value="${esc(v || '')}" autocomplete="off"${ex || ''}></label>`;
@@ -2092,24 +2100,25 @@ function stpPerRange(o){
 }
 const stpPerQuery = (r, n) => fb.query(fb.collection(fb.db, 'movimenti'), fb.where('quando', '>=', r.da), fb.where('quando', '<', r.a), fb.orderBy('quando'), ...(n ? [fb.limit(n)] : []));
 async function stpPerConta(){
-  const r = stpPerRange(stp); stp.n = null; stp.msg = r.err || '';
+  const s0 = stp, r = stpPerRange(stp); stp.n = null; stp.msg = r.err || '';
   if (r.err || !usingDb || !fb) { stpRender(); return; }
   stp.busy = true; stpRender();
-  try { const s = await fb.getCountFromServer(stpPerQuery(r)); stp.n = s.data().count || 0; stp.chiave = stp.da + '|' + stp.a;
+  try { const s = await fb.getCountFromServer(stpPerQuery(r)); if (stp !== s0) return;   // finestra chiusa durante il conteggio (v74)
+    stp.n = s.data().count || 0; stp.chiave = stp.da + '|' + stp.a;
     stp.msg = stp.n > STP_MAX ? stp.n + ' movimenti: troppi (massimo ' + STP_MAX + '). Restringi il periodo.' : stp.n ? '' : 'Nessun movimento nel periodo.'; }
-  catch(e) { logErr('Movimenti per periodo (conteggio): ' + ((e && (e.code || e.message)) || e), 'lettura'); stp.msg = 'Non riesco a contare i movimenti. Riprova.'; }
+  catch(e) { logErr('Movimenti per periodo (conteggio): ' + ((e && (e.code || e.message)) || e), 'lettura'); if (stp !== s0) return; stp.msg = 'Non riesco a contare i movimenti. Riprova.'; }
   stp.busy = false; stpRender();
 }
 async function stpPerStampa(){
-  const r = stpPerRange(stp); if (r.err || !stp.n || stp.n > STP_MAX || stp.chiave !== stp.da + '|' + stp.a) return;
+  const s0 = stp, r = stpPerRange(stp); if (r.err || !stp.n || stp.n > STP_MAX || stp.chiave !== stp.da + '|' + stp.a) return;
   stp.busy = true; stpRender();
   try {
-    const s = await fb.getDocs(stpPerQuery(r, STP_MAX));
+    const s = await fb.getDocs(stpPerQuery(r, STP_MAX)); if (stp !== s0) return;   // chiusa durante la lettura: niente stampa
     const mov = s.docs.map(d => d.data()).sort((x, y) => String(x.quando).localeCompare(String(y.quando))).map(m => { const a = artById(m.articoloId);
       return Object.assign({}, m, {lavoro: m.tipo === 'scarico' ? stpJobTxt(m) : '', art: {k: m.articoloId || '', codice: a ? stpCodiceArt(a) : '', nome: a ? artNome(a) : 'Articolo eliminato'}}); });
     stpStampa(stpMovPeriodoHtml(Object.assign(stpBase(), {mov, filtri: 'Dal ' + dmy(stp.da) + ' al ' + dmy(stp.a) + ' · ' + plural(mov.length, 'movimento', 'movimenti')})));
     stp = null;
-  } catch(e) { logErr('Movimenti per periodo: ' + ((e && (e.code || e.message)) || e), 'lettura'); stp.busy = false; stp.msg = 'Non riesco a leggere i movimenti. Riprova.'; }
+  } catch(e) { logErr('Movimenti per periodo: ' + ((e && (e.code || e.message)) || e), 'lettura'); if (stp !== s0) return; stp.busy = false; stp.msg = 'Non riesco a leggere i movimenti. Riprova.'; }
   stpRender();
 }
 /* finestra delle opzioni */

@@ -168,7 +168,7 @@ function notifEvents(){
     avvisiW.forEach(a => { if (a && ok(a.il)) ev.push({id: 'v-' + a.id + '-' + a.il, t: a.il, kind: 'rimandato', job: '', title: 'Intervento rimandato dall’ufficio', body: String(a.testo || '') + ' — non è più nella tua lista'}); });
   } else {
     jobs.forEach(j => {
-      const w = wById[j.workerId], wn = w ? w.nome : 'Lavoratore', st = stOf(j);
+      const w = workerDi(j, wById), wn = w ? w.nome : 'Lavoratore', st = stOf(j);
       if (ok(j.inizioIl)) ev.push({id: 's-' + j.id + '-' + j.inizioIl, t: j.inizioIl, kind: 'start', job: j.id, title: wn + ' ha iniziato', body: what(j)});
       if (isClosed(st) && j.esitoDa === 'lavoratore' && ok(j.esitoIl)) ev.push({id: 'e-' + j.id + '-' + j.esitoIl, t: j.esitoIl, kind: st, job: j.id,
         title: st === 'fatto' ? wn + ': intervento fatto' : st === 'da_completare' ? wn + ': intervento DA COMPLETARE (bisogna tornare)' : wn + ': intervento NON fatto', body: what(j) + (st === 'non_fatto' && j.causale ? ' — Motivo: ' + j.causale : '')});

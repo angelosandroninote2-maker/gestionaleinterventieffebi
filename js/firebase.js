@@ -306,7 +306,7 @@ function stopSubs(){
   materiali = []; matLoaded = artLoaded = lstLoaded = catLoaded = false; matBusy = {}; matW = {}; matD = {}; wMat = {}; catDocs = []; catArr = [];
   if (matUnsubW) { try { matUnsubW(); } catch(e){} } if (matUnsubD) { try { matUnsubD(); } catch(e){} } matUnsubW = matUnsubD = null; matKeyW = matKeyD = '';
   articoli = []; codeMap = {}; car = null; carLoaded = false; carQ = []; carPrev = null; fly = null; sca = null; scaLoaded = false; scaPrev = null; scaConf = null; scaFly = null; eanMap = {}; eanPrev = null; lstOpen = false; lstDel = null; { const o = document.getElementById('lstOv'); if (o) o.remove(); } listinoDocs = []; listMap = {}; listArr = []; impPrev = null; artId = null; if (artMovUnsub) { try { artMovUnsub(); } catch(e){} artMovUnsub = null; artMovKey = ''; }
-  workers = []; jobs = []; rips = []; cens = []; muls = []; rawJobs = []; fattMap = {}; tipi = []; clienti = []; clientiCompleti = null; anaPageClientes = []; anaPageCursor = null; anaPageLoading = false; anaPageHasMore = true; prefatture = []; azienda = {}; utenti = []; pendingUsersCount = 0; clientiLoaded = false; clientiLoading = false;
+  workers = []; exWorkers = []; jobs = []; rips = []; cens = []; muls = []; rawJobs = []; fattMap = {}; tipi = []; clienti = []; clientiCompleti = null; anaPageClientes = []; anaPageCursor = null; anaPageLoading = false; anaPageHasMore = true; prefatture = []; azienda = {}; utenti = []; pendingUsersCount = 0; clientiLoaded = false; clientiLoading = false;
 }
 function fbSnapErr(err){
   logErr('Archivio: ' + ((err && (err.code || err.message)) || err), 'lettura');
@@ -351,7 +351,7 @@ function startSubs(){
   const sub = (ref, fn) => unsubs.push(fb.onSnapshot(ref, fn, fbSnapErr));
   const list = (n, fn) => sub(col(n), s => { fn(s); render(); });
   if (canWrite) {
-    list('lavoratori', s => { workers = s.docs.map(d => d.data()); sync(s); });
+    list('lavoratori', s => { workersSet(s.docs.map(d => d.data())); sync(s); });
     // Ufficio: interventi degli ultimi JOB_GIORNI giorni + interventi ancora aperti (i più vecchi: Finder → «Cerca anche nello storico»).
     // Le due query vengono unite per ID; lo storico non viene cancellato dal database.
     const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - JOB_GIORNI);
@@ -398,7 +398,7 @@ function startSubs(){
     // Articoli, materiali aperti e listino: Magazzino. Prefatture e azienda: Pre-fatturazione. Utenti: Titolare.
   } else {
     workerSubs(tok, sub, sync);
-    sub(fb.doc(fb.db, 'lavoratori', myWorkerId), s => { workers = s.exists() ? [s.data()] : []; render(); });
+    sub(fb.doc(fb.db, 'lavoratori', myWorkerId), s => { workersSet(s.exists() ? [s.data()] : []); render(); });
     avvisiW = []; unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'avvisi', myWorkerId), s => { avvisiW = s.exists() ? (s.data().lista || []) : []; setTimeout(notifyCheck, 0); updateBell(); },
       e => logErr('Avvisi del lavoratore: ' + ((e && (e.code || e.message)) || e), 'letture')));
     furSub();   // Il mio furgone (js/furgone.js): un documento, furgoni/{myWorkerId}

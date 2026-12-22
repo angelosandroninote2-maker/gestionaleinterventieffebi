@@ -433,7 +433,7 @@ function buildJobPdf(j, mats, az, firma, prezzi){
   cLines.forEach((t, i) => doc.text(L + 12, y + 45 + i * 12, t, 9, {color: [0.2, 0.2, 0.24]}));
   y += boxH + 18;
   /* dati del lavoro */
-  const w = workers.find(x => x.id === j.workerId), st = stOf(j);
+  const w = workerDi(j, workerMap()), st = stOf(j);
   const rows = [['Intervento', tipoText(j) || j.tipo || '—'], ['Fascia oraria', fasciaLabel(j)], ['Lavoratore', w ? w.nome : 'Non assegnato'],
     ['Esito', STATI[st] + (j.esitoIl ? ' · ' + abs(j.esitoIl) : '')]];
   if (j.automazione) rows.splice(1, 0, ['Impianto', j.automazione]);

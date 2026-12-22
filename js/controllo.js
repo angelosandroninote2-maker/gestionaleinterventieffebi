@@ -194,7 +194,7 @@ function ctlAnalizza(D){
   ctlDocs = new Map(all.map(x => [x.id, x]));
   const fatt = id => fattMap[id] || {};
   const J = all.filter(x => !x.rip && !x.mul).map(j => Object.assign({}, j, fatt(j.id)));
-  const W = D.lavoratori, wIds = new Set(W.map(w => w.id)), wOff = new Set(W.filter(w => !isActive(w)).map(w => w.id));
+  const W = D.lavoratori.filter(w => !w.eliminato), wIds = new Set(W.map(w => w.id)), wOff = new Set(W.filter(w => !isActive(w)).map(w => w.id));
   const C = clientiLoaded ? (clientiCompleti || clienti) : null, cIds = C ? new Set(C.map(c => c.id)) : null;
   const pIds = new Set(D.prefatture.map(p => p.id));
   const oggi = todayISO(), g7 = ctlGg(7), g30 = ctlGg(30);

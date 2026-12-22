@@ -3,7 +3,7 @@
 /* ---------- Panoramica ---------- */
 function jobCards(day, ctx){
   return `<div class="jcards">` + day.map(j => {
-    const w = ctx.wById[j.workerId], st = stOf(j);
+    const w = workerDi(j, ctx.wById), st = stOf(j);
     return `<button type="button" class="jcard ${cls(w)} st-${st}" data-act="open-job" data-id="${esc(j.id)}">
       <span class="jc-top"><span>${esc(fasciaLabel(j))}</span><span class="stat st-${st}">${STATI[st]}</span></span>
       <strong>${esc(j.cliente)}</strong> ${tagsOf(j)}
@@ -16,7 +16,7 @@ function jobTable(day, ctx){
   if (!day.length) return '<p class="muted">Nessun intervento in programma per questa data.</p>';
   return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fascia</th><th>Cliente</th><th>Intervento</th><th>Indirizzo</th><th>Lavoratore</th><th>Stato</th></tr></thead><tbody>` +
     day.map(j => {
-      const w = ctx.wById[j.workerId], st = stOf(j);
+      const w = workerDi(j, ctx.wById), st = stOf(j);
       return `<tr class="st-${st}"><td class="nowrap">${esc(fasciaLabel(j))}</td>
         <td><button class="linkbtn" data-act="open-job" data-id="${esc(j.id)}">${esc(j.cliente)}</button> ${tagsOf(j)}</td>
         <td><span>${esc(j.tipo || (j.durata ? '' : '—'))}</span>${j.durata ? ` <span class="durtag">${esc(fmtDur(j.durata))}</span>` : ''}</td>
@@ -304,7 +304,7 @@ function renderDetail(){
   if (j && j.firmaIl && firmaCache[j.id] === undefined) firmaGet(j.id).then(() => { if (detailId === j.id) renderDetail(); });
   if (!j) { detailId = null; ov.hidden = true; sh.innerHTML = ''; return; }
   const wById = workerMap();
-  const w = wById[j.workerId];
+  const w = workerDi(j, wById);
   const day = dayJobs(j.data);
   const href = mapsHref(j);
   const st = stOf(j);
@@ -364,7 +364,7 @@ function renderDetail(){
     ${closing}
     ${impPropHtml(j)}
     <label class="field"><span>Assegnato a</span><select data-act="assegna-d" data-id="${esc(j.id)}">
-      <option value="">Da assegnare</option>
+      <option value="">Da assegnare</option>${w && w.eliminato ? `<option value="${esc(w.id)}" selected>${esc(w.nome)}</option>` : ''}
       ${sortedWorkers().filter(x => isActive(x) || x.id === j.workerId).map(x => `<option value="${esc(x.id)}"${x.id === j.workerId ? ' selected' : ''}>${esc(x.nome)} (${esc(fmtDur(loadOf(x, day)) || 'libero')})</option>`).join('')}</select></label>
     <div class="form-actions"><button class="btn" data-act="edit-job" data-id="${esc(j.id)}">${ic('edit', 16)}Modifica intervento</button>${daRiprogr(st) ? `<button class="btn primary" data-act="edit-job" data-riprogr="1" data-id="${esc(j.id)}">${ic('calendar', 16)}Riprogramma</button>` : `<button class="btn" data-act="dup-job" data-id="${esc(j.id)}">${ic('copy', 16)}Continua un altro giorno</button>`}</div>` : ''}`;
   ov.hidden = false;
@@ -445,7 +445,7 @@ const AUTOMAZIONI = ['Cancello', 'Cancello scorrevole', 'Scorrevoli contrapposti
 const autoNorm = v => { const u = String(v || '').trim().toUpperCase(); return AUTOMAZIONI.includes(u) ? u : ''; };
 const IMPIANTI_CARICA = AUTOMAZIONI.filter(a => a !== 'PORTONE O SERRANDA');
 function printJobOrder(j){
-  const w = workerMap()[j.workerId];
+  const w = workerDi(j, workerMap());
   const row = (k, v, big) => v ? `<tr><th>${k}</th><td${big ? ' class="big"' : ''}>${esc(v)}</td></tr>` : '';
   const h = `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Intervento da fare</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;padding:15mm;font-family:Arial,Helvetica,sans-serif;color:#000;font-size:12pt}.hd{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2pt solid #000;padding-bottom:3mm;margin-bottom:5mm;font-size:14pt}.dt{font-size:20pt;font-weight:700;margin:0 0 1mm}.fa{font-size:14pt;margin:0 0 6mm}.ur{display:inline-block;border:2pt solid #000;padding:0 3mm;margin-left:4mm;font-size:14pt}table{width:100%;border-collapse:collapse;margin-bottom:6mm}tr{border-bottom:.5pt solid #999}th{width:42mm;text-align:left;vertical-align:top;padding:2mm 3mm 2mm 0;font-size:10pt;text-transform:uppercase;letter-spacing:.04em;color:#333}td{padding:2mm 0;white-space:pre-wrap;word-break:break-word}.big{font-size:14pt;font-weight:700}.l{font-size:10pt;text-transform:uppercase;letter-spacing:.05em;margin:0 0 2mm}.box{height:42mm;border:.8pt solid #000;margin-bottom:8mm}.f{display:flex;gap:10mm}.f span{flex:1;border-bottom:.8pt solid #000;padding-bottom:1mm;min-height:9mm}</style></head><body>
     <div class="hd"><b>EFFEBI S.R.L.</b><span>Intervento da fare</span></div>
@@ -591,7 +591,7 @@ function smartFill(){
   toast(found.length ? 'Compilati: ' + found.join(', ') + '. Controlla e correggi.' : 'Non ho riconosciuto dati: compila a mano.');
 }
 function notePrecDi(j){   // note dei giorni precedenti + quelle del giorno di j
-  const wn = (workers.find(x => x.id === j.workerId) || {}).nome || '', hh = hoursOf(j);
+  const wn = (workerDi(j, workerMap()) || {}).nome || '', hh = hoursOf(j);
   const parts = [stOf(j) === 'da_completare' ? 'Da completare' : '', j.noteLavoratore, stOf(j) === 'non_fatto' && j.causale ? 'Non fatto: ' + j.causale : '', hh ? 'Ore: ' + hoursTxt(hh) : ''].filter(Boolean);
   const riga = parts.length ? (j.data ? fmtShort(j.data) : 'Giorno precedente') + (wn ? ' – ' + wn : '') + ': ' + parts.join(' · ') : '';
   return [j.notePrec, riga].filter(Boolean).join('\n').slice(-3000);
@@ -709,9 +709,13 @@ function saveWorker(f){
 }
 function removeJob(id){ jobs = jobs.filter(j => j.id !== id); unpersist('interventi', id); }
 function removeWorker(id){
-  workers = workers.filter(w => w.id !== id);
-  unpersist('lavoratori', id);
-  jobs.forEach(j => { if (j.workerId === id) { j.workerId = ''; persist('interventi', j); } });
+  /* v74: il documento non si cancella, restano solo id, nome e colore con eliminato:true: gli interventi già chiusi (anche quelli
+     dello storico, non in memoria) continuano a dire chi li ha fatti. Si staccano solo quelli aperti. */
+  const w = workers.find(x => x.id === id); if (!w) return;
+  const ex = {id, nome: w.nome, colore: colorOf(w), attivo: false, eliminato: true};
+  workers = workers.filter(x => x.id !== id); exWorkers = exWorkers.filter(x => x.id !== id).concat([ex]);
+  persist('lavoratori', ex);
+  jobs.forEach(j => { if (j.workerId === id && !isClosed(stOf(j))) { j.workerId = ''; persist('interventi', j); } });
 }
 
 
@@ -721,9 +725,9 @@ function filtered(){
   const q = flt.q.trim().toLowerCase(), impSet = impFltIds(flt.imp);
   return jobs.filter(j =>
     (!impSet || impSet.has(j.impiantoId) || impSet.has(j.impiantoId2)) &&
-    (!flt.da || j.data >= flt.da) && (!flt.a || j.data <= flt.a) &&
+    (!flt.da || j.data >= flt.da) && (!flt.a || (j.data && j.data <= flt.a)) &&
     (!flt.stato || stOf(j) === flt.stato || (flt.stato === 'ritardo' && ritardoGiorni(j) > 0) || (flt.stato === 'senza_imp' && impInstSenza(j)) || (flt.stato === 'da_riprogr' && daRiprogr(stOf(j))) || (flt.stato === 'da_inviare' && stOf(j) === 'fatto' && !j.preFatturaId && j.prefat !== true)) &&
-    (!flt.w || (flt.w === '_none' ? !wById[j.workerId] : j.workerId === flt.w)) &&
+    (!flt.w || (flt.w === '_none' ? !workerDi(j, wById) : j.workerId === flt.w)) &&
     (!flt.automazione || (() => { const a = impiantiOf(j).join(' ').toLowerCase(), t = String(j.tipo || '').toLowerCase(), d = String(j.descrizione || '').toLowerCase(); const v = flt.automazione; if (v === 'ante') return a.includes('ante'); if (v === 'scorrevole') return a.includes('scorrevol'); if (v === 'serranda') return a.includes('serranda') || a.includes('portone o serranda'); if (v === 'sbarra') return a.includes('sbarr'); if (v === 'porta') return a.includes('porta automatica'); if (v === 'rapida') return a.includes('porta rapida'); if (v === 'tapparella') return a.includes('tapparell'); if (v === 'portone') return a.includes('portone') || a.includes('portone o serranda'); if (v === 'cancello') return a.includes('cancello') || a.includes('scorrevol'); if (v === 'allarme') return a.includes('allarme') || t.includes('allarme') || d.includes('allarme'); if (v === 'tvcc') return a.includes('tv.cc') || t.includes('tv.cc') || t.includes('tvcc') || d.includes('tv.cc') || d.includes('tvcc'); return true; })()) &&
     (!flt.urgenza || (flt.urgenza === 'normale' ? prioRank(j) === 0 : flt.urgenza === 'urg' ? prioRank(j) > 0 : j.priorita === flt.urgenza)) &&
     (!q || [j.cliente, j.via, j.telefono, j.descrizione, j.tipo, j.automazione, j.automazione2].join(' ').toLowerCase().includes(q))
@@ -825,7 +829,7 @@ async function exportCsv(){
   const wById = workerMap();
   const head = ['Data', 'Fascia oraria', 'Cliente', 'Via', 'Telefono', 'Maps', 'Tipo di intervento', 'Automazione', 'Amministratore', 'Urgenza', 'Durata (min)', 'Lavoro', 'Lavoratore', 'Stato'].concat(canWrite ? ['Importo (€)', 'Pre-fattura'] : []);
   const rows = list.map(j => [j.data, FASCIA_LABEL[fasciaOf(j)] || '', j.cliente, j.via, j.telefono, j.maps, j.tipo, j.automazione || '', j.amministratore || '', j.priorita || 'normale', j.durata,
-    j.descrizione, wById[j.workerId] ? wById[j.workerId].nome : '', STATI[stOf(j)]].concat(canWrite ? [
+    j.descrizione, (workerDi(j, wById) || {}).nome || '', STATI[stOf(j)]].concat(canWrite ? [
     stOf(j) === 'fatto' ? fmtNum(importoOf(j)) : '', ((prefatture.find(p => p.id === j.preFatturaId) || {}).numero) || ''] : []));
   const csv = '\uFEFF' + [head].concat(rows).map(r => r.map(csvCell).join(';')).join('\r\n');
   await saveFile('interventi-' + todayISO() + '.csv', csv, 'text/csv;charset=utf-8');
@@ -956,7 +960,9 @@ function importData(data){
   const det = Object.keys(sov).filter(k => sov[k]).map(k => sov[k] + ' ' + k).join(', ');
   if (!confirm('Importo ' + nTot + ' documenti dalla copia.\n' + (nSov ? 'ATTENZIONE: ' + nSov + ' sono già presenti e verranno SOVRASCRITTI con la versione del file (' + det + '). Le modifiche fatte dopo la copia andranno perse.' : 'Nessun documento già presente verrà sovrascritto.') + '\n\nContinuare?')) return false;
   let nw = 0, nj = 0, nc = 0;
-  ws.forEach(o => { const w = cleanWorker(o); if (!w) return; { const ow = workers.find(x => x.id === w.id); w.manuali = (Array.isArray(o.manuali) ? o.manuali.map(manClean).filter(Boolean) : (ow && ow.manuali)) || manList(); w.ripara = ow ? !!ow.ripara : !!o.ripara; w.riparaC = ow ? !!ow.riparaC : !!o.riparaC; } const i = workers.findIndex(x => x.id === w.id); if (i >= 0) workers[i] = w; else workers.push(w); persist('lavoratori', w); nw++; });
+  ws.forEach(o => { const w = cleanWorker(o); if (!w) return;
+    if (w.eliminato) { workers = workers.filter(x => x.id !== w.id); exWorkers = exWorkers.filter(x => x.id !== w.id).concat([w]); persist('lavoratori', w); return; }   // eliminato: resta solo il nome
+    { const ow = workers.find(x => x.id === w.id); w.manuali = (Array.isArray(o.manuali) ? o.manuali.map(manClean).filter(Boolean) : (ow && ow.manuali)) || manList(); w.ripara = ow ? !!ow.ripara : !!o.ripara; w.riparaC = ow ? !!ow.riparaC : !!o.riparaC; } const i = workers.findIndex(x => x.id === w.id); if (i >= 0) workers[i] = w; else workers.push(w); persist('lavoratori', w); nw++; });
   js.forEach(o => { const j = cleanJob(conF(o)); if (!j) return; const i = jobs.findIndex(x => x.id === j.id); if (i >= 0) jobs[i] = j; else jobs.push(j); const ri = rawJobs.findIndex(x => x.id === j.id); if (ri >= 0) rawJobs[ri] = j; else rawJobs.push(j); persist('interventi', j); nj++; });
   rs.forEach(o => { const src = conF(o), r = cleanRip(src); if (!r) return; tieniAltri(r, src); const i = rawJobs.findIndex(x => x.id === r.id); if (i >= 0) rawJobs[i] = r; else rawJobs.push(r); persist('interventi', r); });
   ms.forEach(o => { const m = cleanMul(o); if (!m) return; const i = rawJobs.findIndex(x => x.id === m.id); if (i >= 0) rawJobs[i] = m; else rawJobs.push(m); persist('interventi', m); });
