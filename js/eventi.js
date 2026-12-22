@@ -341,7 +341,7 @@ document.addEventListener('click', e => {
     case 'apply-suggest': assign(id, t.dataset.w); break;
     case 'smart-fill': smartFill(); break;
     case 'toast-act': { const fn = toastFn; toastFn = null; $('#toast').hidden = true; if (fn) fn(); break; }
-    case 'edit-job': if (canWrite) { detailId = null; editingJobId = id; draftJob = null; view = 'carica'; mounted = null; render(); window.scrollTo(0, 0); } break;
+    case 'edit-job': if (canWrite) { riprogrId = t.dataset.riprogr ? id : null; detailId = null; editingJobId = id; draftJob = null; view = 'carica'; mounted = null; render(); window.scrollTo(0, 0); } break;
     case 'dup-job': {
       const j = jobs.find(x => x.id === id); if (!j) break;
       const np = notePrecDi(j);
@@ -349,16 +349,17 @@ document.addEventListener('click', e => {
       detailId = null; editingJobId = null; view = 'carica'; mounted = null; render(); window.scrollTo(0, 0);
       toast(draftJob.notePrec ? 'Copia pronta con le note dei giorni precedenti: controlla la data e salva.' : 'Copia pronta: controlla la data e salva.'); break;
     }
-    case 'cancel-edit-job': editingJobId = null; draftJob = null; mounted = null; render(); break;
+    case 'cancel-edit-job': editingJobId = null; riprogrId = null; draftJob = null; mounted = null; render(); break;
     case 'del-job': {
       const jd = jobs.find(x => x.id === id);
       if (jd && jd.preFatturaId) { toast('È già in una pre-fattura (' + (((prefatture.find(p => p.id === jd.preFatturaId) || {}).numero) || '') + '): annulla prima la pre-fattura.'); break; }
       if (t.dataset.armed !== '1') { t.dataset.armed = '1'; t.textContent = 'Tocca ancora per eliminare'; }
       else {
         const copy = jobs.find(x => x.id === id);
+        const matUndo = jobMatAnnulla(id);   // v73: il materiale torna in magazzino, i motori smontati tornano disponibili
         removeJob(id); editingJobId = null; mounted = null; render();
         let undone = false;
-        toast('Intervento eliminato.', 'Annulla', () => { undone = true; if (copy) { jobs.push(copy); persist('interventi', copy); if (usingDb) jobUndelNote(id); render(); } });
+        toast('Intervento eliminato.', 'Annulla', () => { undone = true; if (copy) { jobs.push(copy); persist('interventi', copy); if (usingDb) jobUndelNote(id); matUndo(); render(); } });
         setTimeout(() => { if (!undone) purgeFoto(id); }, 7600);
       }
       break;

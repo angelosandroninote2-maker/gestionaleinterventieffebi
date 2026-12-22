@@ -62,8 +62,7 @@ async function rimApplica(){
     const pre = fmtShort(giorno) + (w ? ' – ' + w.nome : '') + ': ', cosa = 'non fatto in tempo, rimandato dall’ufficio';
     const np = notePrecDi(j), ult = np.split('\n').pop();
     j.notePrec = (ult.startsWith(pre) ? np + ' · ' + cosa : [np, pre + cosa].filter(Boolean).join('\n')).slice(-3000);
-    giornataArchivia(Object.assign({}, j), j); j.data = ''; j.workerId = ''; j.stato = 'da_fare';
-    ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid'].forEach(k => { j[k] = ''; });
+    giornataArchivia(Object.assign({}, j), j); j.data = ''; j.workerId = ''; riprogrAzzera(j);   // anche la firma (v73)
     persist('interventi', j);
     if (wid) (perW[wid] = perW[wid] || []).push({id: j.id, il: quando, testo: (j.tipo || 'Intervento') + ' · ' + (j.cliente || '') + ' (era per ' + fmtShort(giorno) + ')'});
   });

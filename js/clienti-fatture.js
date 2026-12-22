@@ -1018,6 +1018,13 @@ function pfDelete(id){
   unpersist('prefatture', id);
   jobs.forEach(j => { if (j.preFatturaId === id) { j.preFatturaId = ''; persist('interventi', j); } });
   rips.concat(cens).forEach(r => { if (r.preFatturaId === id) { r.preFatturaId = ''; ripWrite(r); } });
+  /* v73: anche gli interventi non in memoria (chiusi da più di 60 giorni): si liberano dalla fatturazione, poi si rileggono */
+  const inMem = new Set(jobs.concat(rips, cens).map(x => x.id));
+  Object.keys(fattMap).filter(k => fattMap[k] && fattMap[k].preFatturaId === id && !inMem.has(k)).forEach(k => {
+    fattMap[k] = Object.assign({}, fattMap[k], {preFatturaId: ''});
+    if (usingDb) fb.updateDoc(fb.doc(fb.db, 'fatturazione', k), {preFatturaId: '', agg: fb.serverTimestamp()}).catch(err => saveErr('fatturazione/' + k, err));
+  });
+  if (usingDb && typeof fetchMissingBillable === 'function') fetchMissingBillable();
   if (usingDb) fb.getDocs(fb.query(fb.collection(fb.db, 'materiali'), fb.where('preFatturaId', '==', id))).then(sn => sn.docs.forEach(d => { const m = d.data();
     fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), {preFatturaId: '', aperto: true, rev: (Number(m.rev) || 0) + 1}).catch(() => {}); })).catch(() => {});
   render();

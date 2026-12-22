@@ -61,7 +61,7 @@ async function chiudi(p,id,mat){
  // ===== 2) righe automatiche =====
  await chiudi(p,'j1',[['D111',2],['M500',1]]);
  let f=await doc(p);
- ok('chiusura con 2 materiali → 2 righe automatiche con il cliente', f && f.righe.length===2 && f.righe.every(r=>r.auto && r.da[0].cliente==='Anna Ricci') && f.righe.find(r=>r.chiave==='D111').q===2 && f.fatti.includes('j1'), JSON.stringify(f));
+ ok('chiusura con 2 materiali → 2 righe automatiche con il cliente', f && f.righe.length===2 && f.righe.every(r=>r.auto && r.da[0].cliente==='Anna Ricci') && f.righe.find(r=>r.chiave==='D111').q===2 && f.fatti.filter(x=>x.startsWith('j1|')).length===2, JSON.stringify(f));   // v73: fatti = «intervento|riga»
  ok('nessun movimento di magazzino né materiale creati dal furgone', await p.evaluate(()=>!Object.keys(__mock.docs).some(k=>/^(movimenti|materiali)\//.test(k))));
  await chiudi(p,'j2',[['D111',1]]);
  f=await doc(p);
@@ -69,10 +69,10 @@ async function chiudi(p,id,mat){
  ok('secondo intervento con lo stesso articolo → quantità sommata (3) e 2 clienti', f.righe.length===2 && foto.q===3 && foto.da.map(a=>a.cliente).join(',')==='Anna Ricci,Bruno Verdi', JSON.stringify(foto));
  ok('pallino del menu = 2 righe', await p.evaluate(()=>{const t=document.querySelector('#tabbar [data-act="fur-open"] .tb-n'); return !!t && t.textContent==='2';}));
  // ===== 3) niente doppioni =====
- await p.evaluate(()=>{ furAddJob(jobs.find(j=>j.id==='j2'), [{k:'x',c:'D111',d:'FOTOCELLULA BFT THEA A15',q:1}]); }); await w(300);
- f=await doc(p); ok('stesso intervento una seconda volta: non raddoppia (fatti)', f.righe.find(r=>r.chiave==='D111').q===3 && f.fatti.filter(x=>x==='j2').length===1, JSON.stringify(f.righe));
+ await p.evaluate(()=>{ const j=jobs.find(j=>j.id==='j2'); furAddJob(j, j.matUsato); }); await w(300);   // v73: stesse righe della chiusura
+ f=await doc(p); ok('stesso intervento una seconda volta: non raddoppia (fatti)', f.righe.find(r=>r.chiave==='D111').q===3 && f.fatti.filter(x=>x.startsWith('j2|')).length===1, JSON.stringify(f.righe));
  await chiudi(p,'j3',[]);
- f=await doc(p); ok('intervento senza materiale: righe invariate, id in fatti', f.righe.length===2 && f.fatti.includes('j3'));
+ f=await doc(p); ok('intervento senza materiale: righe invariate, niente in fatti', f.righe.length===2 && !f.fatti.some(x=>x.startsWith('j3')));
  await click(p,'#tabbar [data-act="fur-open"]'); await w(300);
  let rr=await righe(p);
  ok('pagina: sezione «Usato negli interventi» con 3 pz e clienti separati da virgola', rr.length===2 && rr.every(r=>/Usato negli interventi/i.test(r.sec)) && rr.some(r=>r.q===3 && r.s==='Anna Ricci, Bruno Verdi'), JSON.stringify(rr));
@@ -121,7 +121,7 @@ async function chiudi(p,id,mat){
  ok('«No»: righe intatte', (await righe(p)).length===3);
  await click(p,'[data-act="fur-clear"]'); await w(200); await click(p,'[data-act="fur-clear-ok"]'); await w(300);
  f=await doc(p);
- ok('«Sì, svuota»: lista vuota con il messaggio, fatti conservati', !(await righe(p)).length && /Il furgone è a posto/.test(await txt(p,'#app')) && f.righe.length===0 && ['j1','j2','j3'].every(x=>f.fatti.includes(x)));
+ ok('«Sì, svuota»: lista vuota con il messaggio, fatti conservati', !(await righe(p)).length && /Il furgone è a posto/.test(await txt(p,'#app')) && f.righe.length===0 && ['j1','j2'].every(x=>f.fatti.some(y=>y.startsWith(x+'|'))));
  ok('nessun errore JavaScript (lavoratore)', !p.errs.length, JSON.stringify(p.errs));
  // ===== tema scuro, telefono grande + permesso negato =====
  const q=await open(b,LAV,{width:412,height:915},true,{denySet:['furgoni']});

@@ -1227,7 +1227,8 @@ function localMig(){
 }
 function migraLocale(){
   const o = localMig(); if (!o) return;
-  importData({app: 'gestionale-interventi', lavoratori: o.workers, interventi: o.jobs, tipi: o.tipi, clienti: o.clienti, prefatture: o.prefatture, azienda: o.azienda});
+  /* «gest-migrato» solo se l'importazione è partita: con Annulla nella conferma il riquadro resta (v73) */
+  if (importData({app: 'gestionale-interventi', lavoratori: o.workers, interventi: o.jobs, tipi: o.tipi, clienti: o.clienti, prefatture: o.prefatture, azienda: o.azienda}) !== true) return;
   try { localStorage.setItem('gest-migrato', '1'); } catch(e){}
   render();
 }

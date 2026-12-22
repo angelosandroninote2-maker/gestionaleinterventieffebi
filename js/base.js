@@ -151,6 +151,7 @@ const MAX_FOTO = 8;
 const APP_URL = location.origin + location.pathname.replace(/[^\/]*$/, '');
 let wzWorker = '', wzDate = todayISO(), wzOther = false, wzSel = new Set();
 let editingJobId = null, draftJob = null, editingWorkerId = null;
+let riprogrId = null;   // intervento aperto con «Riprogramma» (v73): al salvataggio torna «Da fare» anche se la data non cambia
 const flt = {q:'', da:'', a:'', stato:'', w:'', automazione:'', urgenza:'', imp:''};
 
 const workerMap = () => Object.fromEntries(workers.map(w => [w.id, w]));
@@ -664,6 +665,13 @@ function render(){
   else { mounted = null; $('#app').innerHTML = view === 'assegna' ? viewAssegna() : viewPanoramica(); }
   renderDetail();
 }
+/* riprogrammazione (v73): torna «Da fare» e si svuotano note, ore, esito e firma della giornata chiusa (la firma del giorno dopo
+   sostituisce quella vecchia: firmaCache azzerata). Le ore vanno prima in giornate con giornataArchivia. */
+const RIPROGR_VUOTI = ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid', 'firmaIl', 'firmaNome', 'firmaRuolo'];
+function riprogrAzzera(j){
+  j.stato = 'da_fare'; RIPROGR_VUOTI.forEach(k => { j[k] = ''; });
+  if (typeof firmaCache !== 'undefined') delete firmaCache[j.id];
+}
 function setStato(id, st, causale){
   const j = jobs.find(x => x.id === id);
   if (!j || !STATI[st]) return;
@@ -672,6 +680,12 @@ function setStato(id, st, causale){
   if (usingDb && isClosed(cur) && role !== 'titolare' && !(canWrite && daRiprogr(cur) && st === 'da_fare')) { toast('Intervento già chiuso: solo il titolare può modificarlo.'); return; }
   if (st === 'non_fatto' && role === 'lavoratore' && String(causale || '').trim().length < 3) { toast('Scrivi il motivo per cui non è stato fatto.'); return; }
   const now = new Date().toISOString();
+  if (st === 'da_fare' && daRiprogr(cur)) {   // v73: come «Riprogramma» (stesso giorno e stesso lavoratore): note in notePrec, ore in giornate
+    const prima = Object.assign({}, j), np = notePrecDi(prima);
+    if (np) j.notePrec = np;
+    giornataArchivia(prima, j); riprogrAzzera(j);
+    persist('interventi', j); render(); return;
+  }
   j.stato = st;
   if (st === 'in_corso' && role === 'lavoratore') j.inizioIl = now;
   if (isClosed(st)) { j.esitoIl = now; j.esitoDa = role === 'lavoratore' ? 'lavoratore' : role === 'titolare' ? 'titolare' : 'ufficio';
@@ -693,7 +707,7 @@ function go(v){
   if (['carica','prefat','riparazioni','centraline','muletti','impianti'].includes(v)) ensureClientiLoaded();
   if (v === 'anagrafica') resetAnaPages();
   activateLazySection(v);
-  if (v === 'carica') { editingJobId = null; draftJob = null; }
+  if (v === 'carica') { editingJobId = null; riprogrId = null; draftJob = null; }
   if (v === 'lavoratori') editingWorkerId = null;
   if (v === 'assegna') assSub = 'giornata';
   if (v === 'controllo') ctlOpenView();

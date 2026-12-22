@@ -366,7 +366,7 @@ function renderDetail(){
     <label class="field"><span>Assegnato a</span><select data-act="assegna-d" data-id="${esc(j.id)}">
       <option value="">Da assegnare</option>
       ${sortedWorkers().filter(x => isActive(x) || x.id === j.workerId).map(x => `<option value="${esc(x.id)}"${x.id === j.workerId ? ' selected' : ''}>${esc(x.nome)} (${esc(fmtDur(loadOf(x, day)) || 'libero')})</option>`).join('')}</select></label>
-    <div class="form-actions"><button class="btn" data-act="edit-job" data-id="${esc(j.id)}">${ic('edit', 16)}Modifica intervento</button>${daRiprogr(st) ? `<button class="btn primary" data-act="edit-job" data-id="${esc(j.id)}">${ic('calendar', 16)}Riprogramma</button>` : `<button class="btn" data-act="dup-job" data-id="${esc(j.id)}">${ic('copy', 16)}Continua un altro giorno</button>`}</div>` : ''}`;
+    <div class="form-actions"><button class="btn" data-act="edit-job" data-id="${esc(j.id)}">${ic('edit', 16)}Modifica intervento</button>${daRiprogr(st) ? `<button class="btn primary" data-act="edit-job" data-riprogr="1" data-id="${esc(j.id)}">${ic('calendar', 16)}Riprogramma</button>` : `<button class="btn" data-act="dup-job" data-id="${esc(j.id)}">${ic('copy', 16)}Continua un altro giorno</button>`}</div>` : ''}`;
   ov.hidden = false;
   if (nkeep) { const n = $('#dNoteL'); if (n) { n.value = nkeep.val; n.focus({preventScroll: true}); try { n.setSelectionRange(nkeep.s, nkeep.s); } catch(e){} } }
   else if (fkeep) { const n = sh.querySelector('[data-' + fkeep.k + '="' + fkeep.v + '"]'); if (n) { n.value = fkeep.val; n.focus({preventScroll: true}); try { n.setSelectionRange(fkeep.s, fkeep.s); } catch(e){} } }
@@ -625,11 +625,12 @@ function saveJob(f, mode){
     impiantoId: impFormId(fd.get('impiantoId'), cl, old && old.impiantoId), impiantoId2: impFormId(fd.get('impiantoId2'), cl, old && old.impiantoId2),
     notePrec: fd.has('notePrec') ? String(fd.get('notePrec') || '').trim().slice(0, 3000) : (old ? (old.notePrec || '') : '')
   });
-  if (old && old.data && j.data !== old.data && stOf(old) !== 'fatto' && (old.noteLavoratore || old.causale || daRiprogr(stOf(old)))) {
+  const riprogr = !!old && riprogrId === old.id && daRiprogr(stOf(old));   // v73: pulsante «Riprogramma», anche lasciando lo stesso giorno
+  if (old && (riprogr || (old.data && j.data !== old.data && stOf(old) !== 'fatto' && (old.noteLavoratore || old.causale || daRiprogr(stOf(old)))))) {
     // intervento spostato a un altro giorno: le note del lavoratore passano nelle note dei giorni precedenti
     const np = notePrecDi(old); if (np && !String(j.notePrec || '').includes(np.split('\n').pop())) j.notePrec = np;
     if (daRiprogr(stOf(old)) && canWrite) j.workerId = '';   // riprogrammato (da completare / non fatto): torna «Da assegnare» nel nuovo giorno
-    if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { giornataArchivia(old, j); j.stato = 'da_fare'; ['noteLavoratore', 'causale', 'inizioIl', 'esitoIl', 'esitoDa', 'esitoUid'].forEach(k => { j[k] = ''; }); }
+    if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { giornataArchivia(old, j); riprogrAzzera(j); }
   }
   if (!j.notePrec) delete j.notePrec;
   impRiassAgg(j); if (!j.impiantoId) delete j.impiantoId; if (!j.impiantoId2) delete j.impiantoId2;   // riassunto dell'impianto per il lavoratore
@@ -637,7 +638,7 @@ function saveJob(f, mode){
   if (i >= 0) jobs[i] = j; else jobs.push(j);
   persist('interventi', j);
   if (mode === 'print') printJobOrder(j);
-  if (j.data) { date = j.data; datePicked = true; } editingJobId = null; draftJob = null; mounted = null;
+  if (j.data) { date = j.data; datePicked = true; } editingJobId = null; riprogrId = null; draftJob = null; mounted = null;
   if (mode === 'assign' && j.data) { assSub = 'nuova'; view = 'assegna'; wzDate = j.data; wzWorker = ''; wzSel = new Set(); wzOther = false; }
   render();
   toast(cliNuovo ? 'Intervento salvato e cliente aggiunto in Anagrafica.' : i >= 0 ? 'Modifiche salvate.' : 'Intervento salvato.');
@@ -901,13 +902,13 @@ function cleanPre(o){
   const id = str(o.id, 60).replace(/[^\w-]/g, '');
   const dest = cleanCliente(Object.assign({}, o.destinatario || {}, {id: 'x'}));
   if (!id || !dest || !Array.isArray(o.righe)) return null;
-  const righe = o.righe.map(r => r && typeof r === 'object' ? {jobId: str(r.jobId, 60).replace(/[^\w-]/g, ''), data: str(r.data, 10), descrizione: str(r.descrizione, 120), dettaglio: str(r.dettaglio, 300),
-    qta: Number(r.qta) > 0 ? Number(r.qta) : 1, prezzo: round2(r.prezzo), importo: round2(r.importo)} : null).filter(Boolean);
+  const righe = o.righe.map(r => r && typeof r === 'object' ? tieniAltri({jobId: str(r.jobId, 60).replace(/[^\w-]/g, ''), data: str(r.data, 10), descrizione: str(r.descrizione, 120), dettaglio: str(r.dettaglio, 300),
+    qta: Number(r.qta) > 0 ? Number(r.qta) : 1, prezzo: round2(r.prezzo), importo: round2(r.importo)}, r) : null).filter(Boolean);   // materialeId, ore…
   if (!righe.length) return null;
   const anno = parseInt(o.anno, 10) || new Date().getFullYear(), prog = parseInt(o.prog, 10) || 1;
-  return {id, numero: str(o.numero, 30) || ('PF-' + anno + '-' + String(prog).padStart(3, '0')), anno, prog, data: str(o.data, 10), clienteId: str(o.clienteId, 60).replace(/[^\w-]/g, ''),
+  return tieniAltri({id, numero: str(o.numero, 30) || ('PF-' + anno + '-' + String(prog).padStart(3, '0')), anno, prog, data: str(o.data, 10), clienteId: str(o.clienteId, 60).replace(/[^\w-]/g, ''),
     destinatario: dest, righe, iva: Number(o.iva) >= 0 ? Number(o.iva) : 22, imponibile: round2(o.imponibile), ivaImporto: round2(o.ivaImporto), totale: round2(o.totale),
-    stato: o.stato === 'fatturata' ? 'fatturata' : 'pre', note: str(o.note, 500)};
+    stato: o.stato === 'fatturata' ? 'fatturata' : 'pre', note: str(o.note, 500)}, o);   // ritenuta, netto e altri
 }
 function cleanJob(o){
   if (!o || typeof o !== 'object') return null;
@@ -953,7 +954,7 @@ function importData(data){
     lavoratori: ws.filter(o => ha(workers, o)).length, 'pre-fatture': ps.filter(o => ha(prefatture, o)).length, tipi: ts.filter(o => ha(tipi, o)).length};
   const nSov = Object.values(sov).reduce((a, b) => a + b, 0), nTot = js.length + rs.length + ms.length + cs.length + ws.length + ps.length + ts.length;
   const det = Object.keys(sov).filter(k => sov[k]).map(k => sov[k] + ' ' + k).join(', ');
-  if (!confirm('Importo ' + nTot + ' documenti dalla copia.\n' + (nSov ? 'ATTENZIONE: ' + nSov + ' sono già presenti e verranno SOVRASCRITTI con la versione del file (' + det + '). Le modifiche fatte dopo la copia andranno perse.' : 'Nessun documento già presente verrà sovrascritto.') + '\n\nContinuare?')) return;
+  if (!confirm('Importo ' + nTot + ' documenti dalla copia.\n' + (nSov ? 'ATTENZIONE: ' + nSov + ' sono già presenti e verranno SOVRASCRITTI con la versione del file (' + det + '). Le modifiche fatte dopo la copia andranno perse.' : 'Nessun documento già presente verrà sovrascritto.') + '\n\nContinuare?')) return false;
   let nw = 0, nj = 0, nc = 0;
   ws.forEach(o => { const w = cleanWorker(o); if (!w) return; { const ow = workers.find(x => x.id === w.id); w.manuali = (Array.isArray(o.manuali) ? o.manuali.map(manClean).filter(Boolean) : (ow && ow.manuali)) || manList(); w.ripara = ow ? !!ow.ripara : !!o.ripara; w.riparaC = ow ? !!ow.riparaC : !!o.riparaC; } const i = workers.findIndex(x => x.id === w.id); if (i >= 0) workers[i] = w; else workers.push(w); persist('lavoratori', w); nw++; });
   js.forEach(o => { const j = cleanJob(conF(o)); if (!j) return; const i = jobs.findIndex(x => x.id === j.id); if (i >= 0) jobs[i] = j; else jobs.push(j); const ri = rawJobs.findIndex(x => x.id === j.id); if (ri >= 0) rawJobs[ri] = j; else rawJobs.push(j); persist('interventi', j); nj++; });
@@ -968,6 +969,7 @@ function importData(data){
   if (az && az.ragione && !(azienda.ragione || '').trim()) { azienda = az; persist('impostazioni', az); }
   datePicked = false; pickInitialDate(); mounted = null; render();
   toast(`Importati ${plural(nw, 'lavoratore', 'lavoratori')}, ${plural(nj, 'intervento', 'interventi')} e ${plural(nc, 'cliente', 'clienti')}.`);
+  return true;   // importazione partita (migraLocale segna «gest-migrato» solo in questo caso)
 }
 /* copia di sicurezza: esporta e importa tutti i dati */
 const str = (v, n) => String(v == null ? '' : v).slice(0, n || 200);

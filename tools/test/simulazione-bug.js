@@ -1,9 +1,9 @@
 // Simulazione dei bug trovati il 22/12/2026 (v71): prima delle correzioni i casi T… danno FAIL, dopo devono dare PASS.
 // Uso: python -m http.server 8080 (dalla radice), poi node tools/test/simulazione-bug.js http://localhost:8080/index.html [T1,T6b]
 const pup=require('./cdp.js'); let {APP,AUTH,FS}=require('./mock-firebase.js'); const URL0=process.argv[2]||'http://localhost:8080/index.html';
-// finto Firebase esteso: modo offline (come SDK vero) e regola «firme: update vietato»
+// finto Firebase esteso: modo offline (come SDK vero) e regola delle firme (v73): aggiornamento permesso all'ufficio e al lavoratore assegnato finché l'intervento non è chiuso
 FS=FS.replace('export const setDoc = (r, v, opt) => {',`const off=()=>{ if(!M.offline) return later(); setTimeout(M.touch,0); return new Promise(()=>{}); };
-export const setDoc = (r, v, opt) => { if(r.c==='firme'&&M.docs['firme/'+r.id]){ M.negate=(M.negate||0)+1; return Promise.reject({code:'permission-denied'}); } (M.calls=M.calls||[]).push([r.c+'/'+r.id,clone(v)]); if(M.offline){put(r.c+'/'+r.id,v,opt&&opt.merge); return off();}`)
+export const setDoc = (r, v, opt) => { if(r.c==='firme'&&M.docs['firme/'+r.id]&&(()=>{const u=M.docs['utenti/u1']||{},j=M.docs['interventi/'+r.id]||{};return u.ruolo==='lavoratore'&&(j.workerId!==u.workerId||['fatto','non_fatto','da_completare'].includes(j.stato));})()){ M.negate=(M.negate||0)+1; return Promise.reject({code:'permission-denied'}); } (M.calls=M.calls||[]).push([r.c+'/'+r.id,clone(v)]); if(M.offline){put(r.c+'/'+r.id,v,opt&&opt.merge); return off();}`)
  .replace('export const updateDoc = (r, v) => {',`export const updateDoc = (r, v) => { (M.calls=M.calls||[]).push([r.c+'/'+r.id,clone(v)]); if(M.offline){put(r.c+'/'+r.id,v,true); return off();}`)
  .replace("export const getDocs = q => { const r = run(q);","export const getDocs = q => { let r = run(q); if(M.offRead){ r=r.filter(d=>(M.inCache||[]).includes(d.id)); return Promise.resolve(Object.assign(snapQ(r),{metadata:{fromCache:true}})); }");
 const w=ms=>new Promise(r=>setTimeout(r,ms)); const pad=n=>String(n).padStart(2,'0');
@@ -31,7 +31,9 @@ const OK={
  'T11':o=>o.stesso_giorno[0]==='da_fare'&&!o.altro_giorno.firmaIl, 'T4 ':o=>o.dopo_fascia.archivio==='NOTA CORRETTA', 'T4b':o=>o.dopo_nota.schermo==='NOTA CORRETTA'&&o.dopo_fascia==='NOTA CORRETTA',
  'T5':o=>!Object.keys(o.persi).some(k=>/^(interventi\/a|fatturazione)/.test(k)), 'T6 ':o=>o.impianti.length===1&&o.telefono==='999', 'T6b':o=>o.telefono==='NUOVO TEL'&&o.nota_impianto==='CODICE CANCELLO'&&o.ultimi===1,
  'T7':o=>o.interventi_tornata_la_rete===3&&o.clienti_tornata_la_rete===2, 'T8':o=>!o.intervento.preFatturaId, 'T9':o=>o.giorno_mostrato===o.oggi_vero,
- 'T10':o=>o.dopo_eliminazione===5&&o.materiale_ancora_aperto===0, 'T12':o=>!o.some(x=>/SENZA/.test(x)), 'T15':o=>o.workerId==='w1', 'T16':o=>/FINITO OGGI/.test(o.nota), 'T17':o=>o.scheda_aperta};
+ 'T10 ':o=>o.dopo_eliminazione===5&&o.materiale_ancora_aperto===0, 'T10b':o=>o.dopo_annulla===3&&o.materiale_annullato===false&&o.intervento,
+ 'A6':o=>o.ritenuta===9.76&&o.netto===234.24&&o.materialeId==='m1'&&o.ore===true, 'A7':o=>o.dopo_annulla===null&&o.riquadro_resta&&o.dopo_ok==='1',
+ 'B1c':o=>o.furgone.includes('M500')&&!o.furgone_q_D111_doppio, 'T12':o=>!o.some(x=>/SENZA/.test(x)), 'T15':o=>o.workerId==='w1', 'T16':o=>/FINITO OGGI/.test(o.nota), 'T17':o=>o.scheda_aperta};
 const out=(n,o)=>{const k=Object.keys(OK).find(k=>n.startsWith(k)),c=k&&OK[k](o);if(!c)fails++;console.log(c?'PASS':'FAIL',n,c?'':JSON.stringify(o));};
 const S={
  async T1(){const p=await open('lavoratore',base([J('a',{})]));await p.evaluate(()=>{__mock.offline=true;__mock.calls=[];});
@@ -107,6 +109,18 @@ const S={
  async T10(){const p=await open('titolare',base([J('a',{stato:'fatto',matUsato:[{k:'k1',c:'D111',d:'FOTO',q:2}]}),['articoli/a1',{id:'a1',codice:'D111',descrizione:'FOTO',codici:[],giacenza:5}],['foto/f1',{id:'f1',jobId:'a',data:'x'}]]));await w(1500);
   const g1=await p.evaluate(()=>__mock.docs['articoli/a1'].giacenza);await p.evaluate(()=>{editingJobId='a';view='carica';mounted=null;render();});await click(p,'[data-act="del-job"]');await click(p,'[data-act="del-job"]');await w(1500);
   out('T10 elimino un intervento con 2 pezzi già scaricati',await p.evaluate(g1=>({giacenza_prima:5,dopo_scarico:g1,dopo_eliminazione:__mock.docs['articoli/a1'].giacenza,intervento:!!__mock.docs['interventi/a'],materiale_ancora_aperto:Object.values(__mock.docs).filter(d=>d.jobId==='a'&&d.aperto).length}),g1));},
+ async T10b(){const p=await open('titolare',base([J('a',{stato:'fatto',matUsato:[{k:'k1',c:'D111',d:'FOTO',q:2}]}),['articoli/a1',{id:'a1',codice:'D111',descrizione:'FOTO',codici:[],giacenza:5}]]));await w(1500);
+  await p.evaluate(()=>{editingJobId='a';view='carica';mounted=null;render();});await click(p,'[data-act="del-job"]');await click(p,'[data-act="del-job"]');await w(1200);await click(p,'#toast [data-act="toast-act"]');await w(1800);
+  out('T10b elimino un intervento con materiale e poi premo «Annulla»',await p.evaluate(()=>({dopo_annulla:__mock.docs['articoli/a1'].giacenza,intervento:!!__mock.docs['interventi/a'],materiale_annullato:(Object.values(__mock.docs).find(d=>d.jobId==='a'&&'annullato' in d)||{}).annullato,doppioni:Object.values(__mock.docs).filter(d=>d.jobId==='a'&&'annullato' in d).length})));},
+ async A6(){const p=await open('titolare',base([]));
+  out('A6 copia dati: pre-fattura con ritenuta, netto, materialeId e ore',await p.evaluate(()=>{const x=cleanPre({id:'pf1',numero:'PF-2026-001',anno:2026,prog:1,data:'2026-12-01',clienteId:'c1',destinatario:{tipo:'condominio',ragione:'Cond. Roma'},iva:22,imponibile:200,ivaImporto:44,totale:244,ritenuta:9.76,netto:234.24,
+   righe:[{jobId:'a',descrizione:'Materiale',qta:1,prezzo:50,importo:50,materialeId:'m1'},{jobId:'a',descrizione:'Manodopera',qta:2,prezzo:30,importo:60,ore:true}]});return {ritenuta:x.ritenuta,netto:x.netto,materialeId:x.righe[0].materialeId,ore:x.righe[1].ore};}));},
+ async A7(){const p=await open('titolare',base([]),{},`localStorage.setItem('gestionale-interventi-v1',JSON.stringify({jobs:[{id:'l1',data:'2026-12-01',cliente:'Locale',via:'Via 1',stato:'da_fare'}],workers:[],clienti:[]}));localStorage.removeItem('gest-migrato');`);
+  const r=await p.evaluate(()=>{window.confirm=()=>false;migraLocale();const a=localStorage.getItem('gest-migrato'),resta=!!localMig();window.confirm=()=>true;migraLocale();return {dopo_annulla:a,riquadro_resta:resta,dopo_ok:localStorage.getItem('gest-migrato')};});
+  out('A7 dati del browser: «Annulla» nella conferma non segna «già importato»',r);},
+ async B1c(){const D=base([J('a',{stato:'in_corso',matUsato:[{k:'k1',c:'D111',d:'FOTOCELLULA A15',q:1}],matSyncK:['k1']}),['furgoni/w1',{righe:[{id:'f1',chiave:'D111',d:'FOTOCELLULA A15',q:1,auto:true,da:[{jobId:'a',cliente:'Cliente a'}]}],fatti:['a']}]]);
+  const p=await open('lavoratore',D);await chiudi(p,'a','w-fatto',['M500'],'finito');
+  out('B1c furgone salvato con la versione vecchia (fatti = solo intervento), seconda giornata',await p.evaluate(()=>{const r=__mock.docs['furgoni/w1'].righe;return {furgone:r.map(x=>x.chiave),furgone_q_D111_doppio:(r.find(x=>x.chiave==='D111')||{}).q>1,fatti:__mock.docs['furgoni/w1'].fatti};}));},
  async T12(){const p=await open('ufficio',base([J('a',{data:day(-5),stato:'fatto'}),J('np',{data:'',workerId:''})]));await p.evaluate(a=>{go('archivio');flt.a=a;refreshArchivio();},day(-1));await w(200);
   out('T12 Finder «Al ieri»',await p.evaluate(()=>filtered().map(j=>j.id+':'+(j.data||'SENZA DATA'))));},
  async T15(){const p=await open('titolare',base([J('a',{stato:'fatto',causale:'ORE=1;PERS=1'})]));await p.evaluate(()=>removeWorker('w1'));await w(500);

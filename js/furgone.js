@@ -1,5 +1,5 @@
 /* Il mio furgone (v66): lista delle cose da ricaricare nel furgone, SOLO per il lavoratore e solo il suo.
-   Documento furgoni/{workerId} = {righe: [{id, chiave, d, q, auto, da:[{jobId, cliente}]}], fatti: [jobId…], aggiornato}.
+   Documento furgoni/{workerId} = {righe: [{id, chiave, d, q, auto, da:[{jobId, cliente}]}], fatti: [«jobId|riga»…], aggiornato}.
    Righe automatiche: materiale indicato chiudendo un intervento (cpConfirm → furAddJob); righe a mano: descrizione + pezzi.
    Nessun prezzo, nessun movimento di magazzino: è solo un promemoria. */
 'use strict';
@@ -63,17 +63,24 @@ function furMerge(r){
   if (l.length >= FUR_MAX) return false;
   l.push(Object.assign({id: furId()}, r)); return true;
 }
-/* materiale di un intervento chiuso: aggiunto UNA volta sola (fatti) */
+/* materiale di un intervento chiuso: ogni riga aggiunta UNA volta sola (v73: fatti = «intervento|riga», così il materiale della
+   seconda giornata entra). Compatibilità: un vecchio «intervento» da solo in fatti vuol dire che le righe di allora sono già
+   entrate; si riconoscono perché l'ufficio le ha già registrate (matSyncK), le altre sono nuove. */
+const furRigaKey = (id, x) => id + '|' + String(x.k || x.c || x.d || '').slice(0, 60);
 function furUnisciJob(j, righe){
-  if (!j || !j.id || furW.fatti.includes(j.id)) return false;
+  if (!j || !j.id) return false;
+  const vecchio = furW.fatti.includes(j.id), sync = Array.isArray(j.matSyncK) ? j.matSyncK.map(String) : [];
+  const nuove = (righe || []).filter(x => x && !furW.fatti.includes(furRigaKey(j.id, x)) && !(vecchio && (!sync.length || sync.includes(String(x.k)))));
+  if (!nuove.length) return false;
   let pieno = false;
-  (righe || []).forEach(x => {
-    const q = Math.round(Number(x && x.q) || 0); if (q <= 0) return;
+  nuove.forEach(x => {
+    furW.fatti.push(furRigaKey(j.id, x));
+    const q = Math.round(Number(x.q) || 0); if (q <= 0) return;
     const d = furTxt(x.d || x.c, 80); if (!d) return;
     const c = furTxt(x.c, 60);
     if (!furMerge({chiave: c ? c : furKey(d), d, q: furQ(q), auto: true, da: [{jobId: j.id, cliente: furTxt(j.cliente, 80)}]})) pieno = true;
   });
-  furW.fatti.push(j.id); if (furW.fatti.length > FUR_FATTI) furW.fatti = furW.fatti.slice(-FUR_FATTI);
+  if (furW.fatti.length > FUR_FATTI) furW.fatti = furW.fatti.slice(-FUR_FATTI);
   if (pieno) setTimeout(() => toast('Il furgone è pieno (' + FUR_MAX + ' righe): togli quelle già ricaricate.'), 1800);
   return true;
 }
@@ -81,7 +88,7 @@ function furUnisciJob(j, righe){
 function furAddJob(j, righe){
   if (role !== 'lavoratore' || !j || !j.id) return;
   const copia = (righe || []).map(x => Object.assign({}, x));
-  if (!furPronto) { if (!furPend.some(p => p[0].id === j.id)) furPend.push([{id: j.id, cliente: j.cliente}, copia]); return; }
+  if (!furPronto) { furPend = furPend.filter(p => p[0].id !== j.id); furPend.push([{id: j.id, cliente: j.cliente, matSyncK: (j.matSyncK || []).slice()}, copia]); return; }
   if (furUnisciJob(j, copia)) furSave();
 }
 

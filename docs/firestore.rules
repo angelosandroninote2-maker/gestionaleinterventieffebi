@@ -131,15 +131,23 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // Firma del cliente (una per intervento): la mette chi chiude l'intervento, poi non si modifica.
+    // Firma del cliente (una per intervento): la mette chi chiude l'intervento.
+    // Dal v73 si può sostituire (lavoro su più giornate: la firma dell'ultimo giorno prende il posto di quella vecchia):
+    // l'ufficio sempre, il lavoratore assegnato solo finché l'intervento non è chiuso (fatto / non fatto / da completare).
     // Solo il titolare può eliminarla. Il lavoratore la scrive ma non la rilegge.
     match /firme/{id} {
+      function firmaValida() {
+        return request.resource.data.jobId == id
+          && request.resource.data.keys().hasOnly(['id', 'jobId', 'workerId', 'giorno', 'nome', 'ruolo', 'quando', 'da', 'w', 'h', 'data'])
+          && request.resource.data.data is string && request.resource.data.data.size() < 400000;
+      }
+      function intervento() { return get(/databases/$(database)/documents/interventi/$(id)).data; }
       allow read: if isOffice();
-      allow create: if request.resource.data.jobId == id
-                    && request.resource.data.keys().hasOnly(['id', 'jobId', 'workerId', 'giorno', 'nome', 'ruolo', 'quando', 'da', 'w', 'h', 'data'])
-                    && request.resource.data.data is string && request.resource.data.data.size() < 400000
-                    && (isOffice() || (isWorker() && get(/databases/$(database)/documents/interventi/$(id)).data.workerId == myWorker()));
-      allow update: if false;
+      allow create: if firmaValida()
+                    && (isOffice() || (isWorker() && intervento().workerId == myWorker()));
+      allow update: if firmaValida()
+                    && (isOffice() || (isWorker() && intervento().workerId == myWorker()
+                        && !(intervento().get('stato', 'da_fare') in ['fatto', 'non_fatto', 'da_completare'])));
       allow delete: if isOwner();
     }
 

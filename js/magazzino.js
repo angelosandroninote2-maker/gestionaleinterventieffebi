@@ -1436,6 +1436,30 @@ function matRemove(m){
   fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), patch).catch(() => toast('Non sono riuscito a togliere il materiale.'));
   render();
 }
+/* intervento eliminato (v73): il suo materiale non in pre-fattura viene annullato (matConsolida rimette i pezzi in magazzino) e i
+   motori smontati tornano disponibili. Restituisce la funzione che rimette tutto com'era («Annulla»). matSyncWorker non li ricrea:
+   le righe restano in matSyncK dell'intervento. */
+function jobMatAnnulla(jobId){
+  if (!canWrite || !usingDb || !fb) return () => {};
+  const visti = new Set(), l = materiali.concat(matD[jobId] || []).filter(m => m && m.jobId === jobId && !m.annullato && !m.preFatturaId && !visti.has(m.id) && visti.add(m.id));
+  const mots = [];
+  l.forEach(m => {
+    if (m.motoreId) { const mo = motori.find(x => x.id === m.motoreId); if (mo && mo.usatoMatId === m.id) mots.push(Object.assign({}, mo, {storico: (mo.storico || []).slice()})); motRelease(m); }
+    const patch = Object.assign({annullato: true, pend: true, rev: (Number(m.rev) || 0) + 1}, matAutore());
+    Object.assign(m, patch);
+    fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), patch).catch(err => saveErr('materiali/' + m.id, err));
+  });
+  if (l.length) setTimeout(matConsolida, 0);
+  return () => {
+    l.forEach(m => {
+      const patch = Object.assign({annullato: false, pend: true, aperto: true}, matAutore());
+      Object.assign(m, patch); if (!materiali.some(x => x.id === m.id)) materiali.push(m);
+      fb.updateDoc(fb.doc(fb.db, 'materiali', m.id), Object.assign({}, patch, {rev: fb.increment(1)})).catch(err => saveErr('materiali/' + m.id, err));
+    });
+    mots.forEach(v => { const i = motori.findIndex(x => x.id === v.id); const mo = Object.assign({}, v); motStorico(mo, 'Intervento ripristinato: di nuovo usato'); if (i >= 0) motori[i] = mo; else motori.push(mo); motWrite(mo); });
+    if (l.length) setTimeout(matConsolida, 400);
+  };
+}
 /* chi ha cambiato il materiale (ufficio/titolare): finisce nel movimento di magazzino, anche se lo scarico lo applica un altro dispositivo */
 const matAutore = () => ({modDa: chiSono() || 'ufficio', modRuolo: role || ''});
 const movChi = m => m.modDa ? {chi: m.modDa + ' (' + (ROLE_LABEL[m.modRuolo] || m.modRuolo || 'Ufficio') + ')', ruolo: m.modRuolo || ''}

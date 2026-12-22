@@ -148,8 +148,25 @@ bootFirebase();
   }
 })();
 
+/* app lasciata aperta di notte (v73): se si stava guardando «oggi» e il giorno è cambiato, si passa al nuovo oggi. Non durante
+   una chiusura a passi, con un modulo o una scheda aperta, mentre si scrive, né se era stato scelto un altro giorno. */
+let oggiVisto = todayISO();
+function giornoNuovo(){
+  const t = todayISO(); if (t === oggiVisto) return;
+  if (date !== oggiVisto) { oggiVisto = t; return; }   // si guardava un altro giorno: resta quello
+  const a = document.activeElement;
+  if (cp || closeId || wOpenId || furSheet || impFormD || rimOpen || stp || editingJobId || draftJob || cliFormOpen || (view === 'carica' && $('#jobForm')) ||
+      (a && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName) && a.id !== 'ripSearch' && a.id !== 'cenSearch')) return;   // si riprova al prossimo controllo
+  oggiVisto = t; date = t;
+  render();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') giornoNuovo(); });
+window.addEventListener('focus', giornoNuovo);
+window.addEventListener('pageshow', giornoNuovo);
+
 /* aggiorna ritardi e linea dell'ora ogni minuto, senza disturbare chi sta scrivendo */
 setInterval(() => {
+  giornoNuovo();
   const a = document.activeElement;
   if (a && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName)) return;
   if (detailId) return;
