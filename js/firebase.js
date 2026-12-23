@@ -713,7 +713,7 @@ function openClose(id, mode){
     <div class="cstep"><span class="cl"><i>3</i>${dc ? 'Cosa manca? Perché bisogna tornare?' : 'Nota per l’ufficio'} <small>${dc ? 'obbligatorio' : 'facoltativa'}${worker && !noteLocked ? ', poi non si modifica' : ''}</small></span>
     ${noteLocked ? `<div class="wnote-sent"><span class="fl">Già inviata</span><p>${esc(j.noteLavoratore)}</p></div>`
       : `<div class="qchips">${(dc ? DC_QUICK : NOTE_QUICK).map(t => `<button type="button" class="qc sm" data-act="q-note" data-t="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>
-      <textarea id="closeNote" maxlength="500" rows="3" placeholder="Scrivi o tocca una frase qui sopra…">${esc(worker ? '' : (j.noteLavoratore || ''))}</textarea>`}</div>
+      <textarea id="closeNote" maxlength="500" rows="3" placeholder="${dc ? 'Scrivi qui cosa manca e perché bisogna tornare' : 'Scrivi qui materiale sostituito e descrizione manutenzione svolta'}">${esc(worker ? '' : (j.noteLavoratore || ''))}</textarea>`}</div>
     <div class="cstep sigbox"><div class="split"><span class="cl"><i>4</i>Firma del cliente <small>facoltativa</small></span><button class="btn small ghost" type="button" data-act="sig-clear">Cancella</button></div>
       <canvas id="sigPad" width="600" height="220" aria-label="Riquadro per la firma"></canvas>
       <p class="chint" id="sigHint">Fai firmare il cliente qui sopra con il dito. Se non firma, chiudi lo stesso.</p>
@@ -1152,7 +1152,7 @@ function wCard(j){
   </article>`;
 }
 function viewOggi(){
-  const day = jobs.filter(j => j.data === date).sort(byFasciaPrio);
+  const day = jobs.filter(j => j.data === date).sort(byDaFare);
   const done = day.filter(j => stOf(j) === 'fatto').length;
   const w = workers[0];
   let h = `<div class="pagehead"><div><h2>${w ? 'Ciao ' + esc(String(w.nome).split(' ')[0]) : 'I tuoi interventi'}</h2><p class="sub">${esc(fmtLong(date))}</p></div>${dateBar()}</div>
@@ -1165,8 +1165,8 @@ function viewOggi(){
   if (!day.length) return h + `<div class="empty"><h3>Nessun intervento per questa giornata</h3><p>Quando te ne assegnano uno, lo trovi qui.</p></div>`;
   let last = null;
   day.forEach(j => {
-    const f = fasciaOf(j);
-    if (f !== last) { h += `<div class="fgroup w-group">${esc(FASCIA_LABEL[f] || 'Senza fascia')}</div>`; last = f; }
+    const f = gruppoLab(j);
+    if (f !== last) { h += `<div class="fgroup w-group">${esc(f)}</div>`; last = f; }
     h += wRow(j);
   });
   return h;

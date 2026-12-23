@@ -569,6 +569,11 @@ const prioRank = j => j.priorita === 'urgentissimo' ? 2 : j.priorita === 'urgent
 const isUrg = j => prioRank(j) > 0;
 /* stessa fascia: prima i più urgenti */
 const byFasciaPrio = (a, b) => FASCIA_ORD[fasciaOf(a)] - FASCIA_ORD[fasciaOf(b)] || prioRank(b) - prioRank(a) || (a.cliente || '').localeCompare(b.cliente || '');
+/* v78: prima quelli da fare (e in corso), poi da completare / non fatti, in fondo i fatti; dentro ogni gruppo l'ordine di sempre */
+const chiusoRank = j => { const s = stOf(j); return s === 'fatto' ? 2 : isClosed(s) ? 1 : 0; };
+const byDaFare = (a, b) => chiusoRank(a) - chiusoRank(b) || byFasciaPrio(a, b);
+/* titoletto del gruppo negli elenchi del lavoratore: la fascia per quelli da fare, poi «Da completare / Non fatti» e «Fatti» */
+const gruppoLab = j => ['', 'Da completare / Non fatti', 'Fatti'][chiusoRank(j)] || FASCIA_LABEL[fasciaOf(j)] || 'Senza fascia';
 /* impianti dell'intervento (il secondo è facoltativo) */
 const impiantiOf = j => [j.automazione, j.automazione2].filter(Boolean);
 function tagsOf(j){
@@ -608,8 +613,8 @@ function jobRow(j, ctx, withDate){
 }
 
 /* ---------- menu ---------- */
-/* badge di Motori e Centraline: clienti «Da chiamare» (quello che deve fare l'ufficio) */
-function labBadge(k){ if (!canWrite) return ''; const n = labGruppi(k, '').c.length; return n ? `<span class="pill warn" title="Clienti da avvisare">${n}</span>` : ''; }
+/* badge di Motori e Centraline: pezzi «In riparazione» (dal v78; prima i clienti da chiamare) */
+function labBadge(k){ if (!canWrite) return ''; const n = labGruppi(k, '').t.length; return n ? `<span class="pill warn" title="In riparazione">${n}</span>` : ''; }
 function renderMenu(){
   const wById = workerMap();
   const day = dayJobs(date);

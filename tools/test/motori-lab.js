@@ -73,7 +73,7 @@ const BITS={104:'11010010000',106:'1100011101011',0:'11011001100',33:'1010001100
  let k=await kpis(p);
  ok('4 riquadri: 12 Da chiamare · 10 Da ritirare (di cui 4 da oltre 7 gg) · 28 In riparazione da Mario Rossi · 4 Fermi', k.length===4&&k[0]==='12 Da chiamare'&&k[1]==='10 Da ritirare di cui 4 da oltre 7 gg'&&k[2]==='28 In riparazione da Mario Rossi'&&k[3]==='4 Fermi da oltre 10 gg', JSON.stringify(k));
  ok('riquadri colorati: verde, giallo, neutro, rosso', await p.evaluate(()=>{const e=[...document.querySelectorAll('.lab-k')]; return e[0].classList.contains('ok')&&e[1].classList.contains('warn')&&e[2].className.trim()==='lab-k'&&e[3].classList.contains('bad')&&e.every(x=>x.tagName==='BUTTON');}));
- ok('badge del menu Motori = 12 «Clienti da avvisare»; Centraline = 6', await p.evaluate(()=>{const a=document.querySelector('#menu [data-view="riparazioni"] .pill'), c=document.querySelector('#menu [data-view="centraline"] .pill'); return a&&a.textContent==='12'&&a.title==='Clienti da avvisare'&&c&&c.textContent==='6';}));
+ ok('badge del menu Motori = 28 «In riparazione»; Centraline = 14', await p.evaluate(()=>{const a=document.querySelector('#menu [data-view="riparazioni"] .pill'), c=document.querySelector('#menu [data-view="centraline"] .pill'); return a&&a.textContent==='28'&&a.title==='In riparazione'&&c&&c.textContent==='14';}));
  let c=await ids(p,'#lab-g-c .lab-rm');
  ok('Da chiamare: 5 righe, esitoIl dal più vecchio', JSON.stringify(c)==='["c01","c02","c03","c04","c05"]', JSON.stringify(c));
  ok('Da chiamare: «Mostra altri 7»', /Mostra altri 7/.test(await txt(p,'#lab-g-c .lab-piu')));

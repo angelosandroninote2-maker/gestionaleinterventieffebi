@@ -37,6 +37,7 @@ const fltOf=p=>p.evaluate(()=>JSON.stringify({view,flt}));
  // programma della giornata
  const rows=await p.evaluate(()=>[...document.querySelectorAll('.dash .tbl tbody tr')].map(r=>r.innerText.replace(/\s+/g,' ')));
  ok('Programma: tabella con i 5 interventi del giorno', rows.length===5, JSON.stringify(rows));
+ ok('Programma: prima da fare e in corso, poi da completare, in fondo i fatti (v78)', ['Bruno Neri','Carla Gialli','Dario Blu','Gino Grigi','Anna Ricci'].every((n,i)=>(rows[i]||'').includes(n)), JSON.stringify(rows));
  ok('stato «Da completare» mostrato', rows.some(r=>/Gino Grigi/.test(r)&&/Da completare/.test(r)), JSON.stringify(rows));
  ok('urgenze: «Molto urgente» e «Urgente»', rows.some(r=>/Bruno Neri/.test(r)&&/Molto urgente/.test(r))&&rows.some(r=>/Carla Gialli/.test(r)&&/Urgente/.test(r)));
  ok('«Carica lavori» e barra di avanzamento', await p.evaluate(()=>!!document.querySelector('.dash [data-act="go"][data-view="carica"]')&&!!document.querySelector('.dash .progress')));

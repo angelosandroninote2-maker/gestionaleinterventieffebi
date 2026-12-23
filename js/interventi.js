@@ -14,6 +14,7 @@ function jobCards(day, ctx){
 }
 function jobTable(day, ctx){
   if (!day.length) return '<p class="muted">Nessun intervento in programma per questa data.</p>';
+  day = day.slice().sort(byDaFare);
   return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Fascia</th><th>Cliente</th><th>Intervento</th><th>Indirizzo</th><th>Lavoratore</th><th>Stato</th></tr></thead><tbody>` +
     day.map(j => {
       const w = workerDi(j, ctx.wById), st = stOf(j);
@@ -103,11 +104,11 @@ function viewFasce(lanesW, day){
   lanesW.forEach(w => {
     const list = day.filter(j => j.workerId === w.id);
     const cell = f => {
-      const l = list.filter(j => fasciaOf(j) === f).sort(byFasciaPrio);
+      const l = list.filter(j => fasciaOf(j) === f).sort(byDaFare);
       const mins = l.reduce((s, j) => s + durOf(j), 0);
       return `<div class="fx-cell" data-drop="${esc(w.id)}" data-fascia="${f}" data-nome="${f === 'mattina' ? 'Mattina' : 'Pomeriggio'}">${mins ? `<div class="fx-sum">${esc(fmtDur(mins))}</div>` : ''}${l.map(fjob).join('') || '<span class="fx-empty">—</span>'}</div>`;
     };
-    const nof = list.filter(j => !fasciaOf(j)).sort(byFasciaPrio);
+    const nof = list.filter(j => !fasciaOf(j)).sort(byDaFare);
     const add = laneAdd(w);
     h += `<div class="fx-row ${cls(w)}"><div class="fx-label" data-drop="${esc(w.id)}">
         <div class="tl-id"><div class="av sm" aria-hidden="true">${esc(initials(w.nome))}</div>
@@ -121,11 +122,11 @@ function viewFasce(lanesW, day){
 }
 function viewElenco(lanesW, day){
   return `<div class="lanes">` + lanesW.map(w => {
-    const l = day.filter(j => j.workerId === w.id).sort(byFasciaPrio);
+    const l = day.filter(j => j.workerId === w.id).sort(byDaFare);
     let body = '', last = null;
     l.forEach(j => {
-      const f = fasciaOf(j), st = stOf(j);
-      if (f !== last) { body += `<div class="fgroup">${esc(FASCIA_LABEL[f] || 'Senza fascia')}</div>`; last = f; }
+      const f = gruppoLab(j), st = stOf(j);
+      if (f !== last) { body += `<div class="fgroup">${esc(f)}</div>`; last = f; }
       body += `<div class="arow st-${st}" data-id="${esc(j.id)}"${canWrite ? ' draggable="true"' : ''}>
         <button class="amain" data-act="open-job" data-id="${esc(j.id)}"><strong>${esc(j.tipo || 'Intervento')}${j.durata ? ' · ' + esc(fmtDur(j.durata)) : ''}</strong> ${tagsOf(j)}<small>${esc(j.cliente)} · ${esc(j.via)}</small></button>
         ${canWrite ? `<button class="chip" data-act="stato" data-id="${esc(j.id)}" aria-label="Stato: ${STATI[st]}. Tocca per cambiare">${STATI[st]}</button>` : `<span class="chip">${STATI[st]}</span>`}</div>`;

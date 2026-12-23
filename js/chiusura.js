@@ -73,7 +73,7 @@ function cpStepHtml(j){
     return `<h3 class="cp-q">${cp.dc ? 'Cosa manca? Perché bisogna tornare?' : 'Nota per l’ufficio'} <small>${cp.dc && !locked ? '(obbligatoria)' : '(facoltativa)'}</small></h3>
       ${locked ? `<div class="wnote-sent"><span class="fl">Già inviata</span><p>${esc(j.noteLavoratore)}</p></div>`
         : `<div class="cp-chips cp-phr">${(cp.dc ? DC_QUICK : NOTE_QUICK).map(t => `<button type="button" class="cp-phrase" data-act="cp-phr" data-t="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>
-        <textarea id="cpNote" class="cp-ta" maxlength="500" rows="3" placeholder="Scrivi o tocca una frase qui sopra…">${esc(cp.note)}</textarea>
+        <textarea id="cpNote" class="cp-ta" maxlength="500" rows="3" placeholder="${cp.dc ? 'Scrivi qui cosa manca e perché bisogna tornare' : 'Scrivi qui materiale sostituito e descrizione manutenzione svolta'}">${esc(cp.note)}</textarea>
         <p class="cp-hint">Dopo la chiusura la nota non si modifica più.</p>`}
       <div class="cp-sighead"><h3 class="cp-q cp-q2">Firma del cliente <small>(facoltativa)</small></h3><button type="button" class="cp-link" data-act="cp-sig-clear">Cancella</button></div>
       <canvas id="sigPad" class="cp-sig" width="600" height="260" aria-label="Riquadro per la firma"></canvas>
