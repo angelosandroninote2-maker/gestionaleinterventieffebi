@@ -406,9 +406,10 @@ function startSubs(){
   nlRemote = null; nlOff = false;
   unsubs.push(fb.onSnapshot(fb.doc(fb.db, 'notifLette', me.uid), s => { nlRemote = s.exists() ? s.data() : null; updateBell(); }, () => { nlOff = true; updateBell(); }));
 }
+let myNome = '';   // utenti/{uid}.nome di chi è collegato (non per i lavoratori): menu laterale e pannello Altro
 function onAuth(user){
   if (ownUnsub) { ownUnsub(); ownUnsub = null; }
-  stopSubs(); role = ''; myWorkerId = '';
+  stopSubs(); role = ''; myWorkerId = ''; myNome = '';
   if (!user) { me = null; authState = 'out'; loginMode = 'login'; view = 'panoramica'; mounted = null; detailId = null; assSub = 'giornata'; setSync('pending'); render(); return; }
   me = user; authState = 'loading'; render();
   const ref = fb.doc(fb.db, 'utenti', user.uid);
@@ -418,8 +419,11 @@ function onAuth(user){
       return;
     }
     const d = snap.data(), r = d.ruolo || '', w = d.workerId || '';
+    const nome = r === 'lavoratore' ? '' : String(d.nome || '').trim(), nomeCambiato = nome !== myNome;
+    myNome = nome;
     if (r === 'titolare' || r === 'ufficio' || (r === 'lavoratore' && w)) {
       if (authState !== 'ready' || role !== r || myWorkerId !== w) { role = r; myWorkerId = w; authState = 'ready'; startSubs(); activateLazySection(view); render(); apriGiornoDaLink(); setTimeout(() => pushSync(), 4000); }
+      else if (nomeCambiato) shellSync();
     } else {
       stopSubs(); role = ''; authState = r === 'disattivato' ? 'disabled' : (r === 'lavoratore' ? 'nolink' : 'pending'); render();
     }
@@ -1189,16 +1193,17 @@ function renderWorkerApp(){
 /* ---- gestione utenti (solo titolare) ---- */
 let pendingUsersCount = 0;
 const pendingUsers = () => pendingUsersCount;
+let utentiSospeso = false;   // elenco da ridisegnare quando si esce dal campo Nome
 function viewUtenti(){
   const list = utenti.slice().sort((a, b) => ((a.ruolo ? 1 : 0) - (b.ruolo ? 1 : 0)) || String(a.email || '').localeCompare(String(b.email || '')));
   const wopts = '<option value="">Scegli il lavoratore…</option>' + sortedWorkers().map(w => `<option value="__ID__">${esc(w.nome)}</option>`).join('');
   const roles = [['', 'In attesa'], ['titolare', 'Titolare'], ['ufficio', 'Ufficio'], ['lavoratore', 'Lavoratore'], ['disattivato', 'Disattivato']];
   return `<div class="pagehead"><div><h2>Utenti e permessi</h2><p class="sub">Chi può accedere e con quale ruolo</p></div></div>
     <div class="panel">${list.length ? `<div class="rows">` + list.map(u => {
-      const self = me && u.uid === me.uid, r = u.ruolo || '';
-      return `<div class="row ${r ? '' : 'st-in_corso'}"><div class="row-main"><strong>${esc(u.email || '—')}</strong>${self ? ' <span class="tag type">Tu</span>' : ''}${r ? '' : ' <span class="tag late">In attesa</span>'}
-        <small>Registrato il ${esc(dmy(u.creato))}</small></div>
-        <div class="user-ctl"><label class="field"><span>Ruolo</span><select data-act="u-ruolo" data-uid="${esc(u.uid)}"${self ? ' disabled' : ''}>${opts(roles, r)}</select></label>
+      const self = me && u.uid === me.uid, r = u.ruolo || '', nome = r === 'lavoratore' ? '' : String(u.nome || '').trim();
+      return `<div class="row ${r ? '' : 'st-in_corso'}"><div class="row-main"><strong>${esc(nome || u.email || '—')}</strong>${self ? ' <span class="tag type">Tu</span>' : ''}${r ? '' : ' <span class="tag late">In attesa</span>'}
+        ${nome ? `<small>${esc(u.email || '—')}</small>` : ''}<small>Registrato il ${esc(dmy(u.creato))}</small></div>
+        <div class="user-ctl">${r === 'lavoratore' ? '' : `<label class="field"><span>Nome</span><input type="text" maxlength="40" autocomplete="off" placeholder="Nome e cognome" data-act="u-nome" data-uid="${esc(u.uid)}" value="${esc(nome)}"></label>`}<label class="field"><span>Ruolo</span><select data-act="u-ruolo" data-uid="${esc(u.uid)}"${self ? ' disabled' : ''}>${opts(roles, r)}</select></label>
         ${r === 'lavoratore' ? `<label class="field"><span>Collegato a</span><select data-act="u-worker" data-uid="${esc(u.uid)}">${sortedWorkers().length ? '<option value="">Scegli il lavoratore…</option>' + sortedWorkers().map(w => `<option value="${esc(w.id)}"${w.id === u.workerId ? ' selected' : ''}>${esc(w.nome)}</option>`).join('') : '<option value="">Prima inserisci i lavoratori</option>'}</select></label>` : ''}</div></div>`;
     }).join('') + `</div>` : '<p class="muted">Nessun utente registrato.</p>'}</div>
     <div class="panel"><h2 class="panel-title">Come funzionano i ruoli</h2>
@@ -1211,6 +1216,10 @@ async function setUserRole(uid, ruolo){
     await fb.updateDoc(fb.doc(fb.db, 'utenti', uid), patch);
     toast('Ruolo aggiornato.');
   } catch(e) { toast('Non sono riuscito a salvare il ruolo.'); }
+}
+async function setUserNome(uid, nome){
+  try { await fb.updateDoc(fb.doc(fb.db, 'utenti', uid), {nome: String(nome || '').trim().slice(0, 40)}); toast('Nome salvato.'); }
+  catch(e) { toast('Non sono riuscito a salvare il nome.'); render(); }
 }
 async function setUserWorker(uid, workerId){
   try { await fb.updateDoc(fb.doc(fb.db, 'utenti', uid), {workerId}); toast('Collegamento salvato.'); }

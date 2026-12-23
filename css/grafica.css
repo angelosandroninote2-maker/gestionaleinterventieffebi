@@ -929,3 +929,5 @@ select[data-flt="stato"]:has(option[value="ritardo"]:checked){border-color:var(-
 .imp-accr:has(input[type=checkbox]:checked) .imp-accm{display:block}
 .imp-accv{display:grid;gap:2px}
 @media (max-width:640px){.imp-acc .imp-accl{grid-template-columns:1fr}.imp-accr{flex-direction:column;align-items:stretch;gap:4px}.imp-accr .check{flex:none}.imp-accr .imp-accm{font-size:16px}}
+/* nome dell'utente nel menu laterale (v75): al massimo due righe */
+#side .sb-foot .who-n{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.25}

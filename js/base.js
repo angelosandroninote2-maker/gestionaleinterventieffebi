@@ -649,7 +649,7 @@ function render(){
   else if (view === 'anagrafica') { if (mounted !== 'anagrafica') { mountAnagrafica(); mounted = 'anagrafica'; } refreshAnagrafica(); }
   else if (view === 'magazzino') { if (mounted !== 'magazzino') { mountMagazzino(); mounted = 'magazzino'; } refreshMagazzino(); }
   else if (view === 'prefat') { if (mounted !== 'prefat') { mountPrefat(); mounted = 'prefat'; } refreshPrefat(); }
-  else if (view === 'utenti') { mounted = null; $('#app').innerHTML = viewUtenti(); }
+  else if (view === 'utenti') { mounted = null; const a = document.activeElement; if (a && a.dataset && a.dataset.act === 'u-nome') utentiSospeso = true; else $('#app').innerHTML = viewUtenti(); }
   else if (view === 'controllo') { mounted = null; $('#app').innerHTML = viewControllo(); }
   else if (view === 'muletti') { mounted = null; const a = document.activeElement, fid = a && a.id && /^mul[A-Za-z]+$/.test(a.id) ? a.id : '', fs = fid && a.type !== 'date' && a.type !== 'number' ? a.selectionStart : null; $('#app').innerHTML = viewMuletti(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { if (fs !== null) n.setSelectionRange(fs, fs); } catch(e){} } } }
   else if (view === 'riparazioni' || view === 'centraline') {   // Motori e Centraline (js/laboratorio.js): fuoco, cursore e scorrimento della scheda restano dove erano

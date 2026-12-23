@@ -12,6 +12,7 @@ const TAB_LABEL = {panoramica: 'Oggi', carica: 'Carica', assegna: 'Assegna', arc
 const shellKey = b => b.dataset.view || b.dataset.act;
 let moreOpen = false;
 function shellIni(){
+  if (myNome) { const p = myNome.split(/\s+/); return (p.length > 1 ? p[0][0] + p[p.length - 1][0] : p[0].slice(0, 2)).toUpperCase(); }
   const e = (me && me.email) || '';
   const parts = e.split('@')[0].split(/[._\-\s]+/).filter(Boolean);
   const t = parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] || '?').replace(/\d+/g, '').slice(0, 2);
@@ -68,7 +69,7 @@ function shellSync(){
   });
   side.innerHTML = `<div class="sb-brand"><img alt="" src="${LOGO_MARK}"><div><b>EFFEBI</b><small>Gestionale</small></div></div>`;
   side.appendChild(nav);
-  side.insertAdjacentHTML('beforeend', `<div class="sb-foot"><span class="shav">${esc(ini)}</span><div class="who">${esc(rl)}<small>${esc(chiSono())}</small></div><button data-act="logout" title="Esci">${ic('logout', 15)}Esci</button></div>`);
+  side.insertAdjacentHTML('beforeend', `<div class="sb-foot"><span class="shav">${esc(ini)}</span><div class="who">${myNome ? `<span class="who-n">${esc(myNome)}</span>` : esc(rl)}<small>${esc(myNome ? rl : chiSono())}</small></div><button data-act="logout" title="Esci">${ic('logout', 15)}Esci</button></div>`);
   // telefono: 4 voci principali + Altro
   const pick = hasFind ? ['panoramica', 'assegna', 'carica', 'archivio'] : btns.map(shellKey).slice(0, 4);
   const main = pick.map(k => btns.find(b => shellKey(b) === k)).filter(Boolean);
@@ -89,7 +90,7 @@ function moreRender(){
   const tabKeys = new Set([...document.querySelectorAll('#tabbar button')].map(b => b.dataset.view || b.dataset.act));
   const inst = $('#installBtn'), dark = document.documentElement.dataset.theme === 'dark';
   o.innerHTML = `<div class="sh" role="dialog" aria-modal="true" aria-label="Altre voci"><div class="grab"></div>
-    <div class="prof"><span class="shav">${esc(shellIni())}</span><div class="who"><b>${esc(ROLE_LABEL[role] || '')}</b><small>${esc({online: 'Online', local: 'Senza rete'}[($('#sync') || {dataset: {}}).dataset.s] || 'Collegamento…')} · ${esc(chiSono())}</small></div>
+    <div class="prof"><span class="shav">${esc(shellIni())}</span><div class="who"><b>${esc(myNome || ROLE_LABEL[role] || '')}</b><small>${myNome ? esc(ROLE_LABEL[role] || '') + ' · ' : ''}${esc({online: 'Online', local: 'Senza rete'}[($('#sync') || {dataset: {}}).dataset.s] || 'Collegamento…')}${myNome ? '' : ' · ' + esc(chiSono())}</small></div>
     <div class="acts">${inst && !inst.hidden ? '<button class="btn small" data-act="shell-install">Installa app</button>' : ''}<button class="btn small" data-act="theme">${ic(dark ? 'sun' : 'moon', 16)}${dark ? 'Tema chiaro' : 'Tema scuro'}</button><button class="btn small" data-act="lettura">${ic('eye', 16)}Lettura: ${READ_NOMI[readLevel()]}</button><button class="btn small" data-act="logout">${ic('logout', 16)}Esci</button></div></div></div>`;
   const sh = o.firstElementChild;
   shellGroups(btns, [...tabKeys]).forEach(([g, l]) => {

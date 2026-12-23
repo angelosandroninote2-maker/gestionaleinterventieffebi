@@ -408,6 +408,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'wzDate') { if (t.value) { wzDate = t.value; render(); } }
   else if (t.id === 'fVia') scheduleMaps(true);
   else if (t.matches && t.matches('select[data-act="u-ruolo"]')) setUserRole(t.dataset.uid, t.value);
+  else if (t.matches && t.matches('input[data-act="u-nome"]')) setUserNome(t.dataset.uid, t.value);
   else if (t.matches && t.matches('select[data-act="u-worker"]')) setUserWorker(t.dataset.uid, t.value);
   else if (t.dataset && t.dataset.gio !== undefined && t.dataset.gk) {
     const j = jobs.find(x => x.id === t.dataset.id), i = Number(t.dataset.gio), v = Number(t.value) || 0;
@@ -539,4 +540,5 @@ document.addEventListener('drop', e => {
   const id = e.dataTransfer.getData('text/plain');
   if (id) assign(id, z.dataset.drop, z.dataset.fascia);
 });
-
+/* Utenti: mentre si scrive il Nome l'elenco non si ridisegna (vedi render), lo si fa all'uscita dal campo */
+document.addEventListener('focusout', e => { if (utentiSospeso && e.target.matches && e.target.matches('input[data-act="u-nome"]')) { utentiSospeso = false; setTimeout(render, 0); } });
