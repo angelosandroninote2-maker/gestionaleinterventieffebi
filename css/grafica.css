@@ -931,3 +931,53 @@ select[data-flt="stato"]:has(option[value="ritardo"]:checked){border-color:var(-
 @media (max-width:640px){.imp-acc .imp-accl{grid-template-columns:1fr}.imp-accr{flex-direction:column;align-items:stretch;gap:4px}.imp-accr .check{flex:none}.imp-accr .imp-accm{font-size:16px}}
 /* nome dell'utente nel menu laterale (v75): al massimo due righe */
 #side .sb-foot .who-n{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;line-height:1.25}
+
+/* ===== Grafica «Rilievo» (v76): contrasto, bordi, ombre. Solo colori ed effetti, nessuna modifica alla disposizione. ===== */
+/* tema chiaro */
+:root{--bg:#E3E8F0;--surface2:#F0F3F8;--line:#D2D9E4;--field:#8793A8;--track:#D5DCE7;--muted:#4C586B;--todo-tint:#E6EAF0;--todo-text:#3B4759;--shadow:0 1px 2px rgba(23,35,55,.10),0 8px 22px rgba(23,35,55,.10);--card-line:transparent;--card-shadow:0 1px 2px rgba(23,35,55,.12),0 10px 26px rgba(23,35,55,.12);--th-bg:#E8EDF4;--th-ink:#2F3C50;--on-wc:#fff;--on-bad:#fff;--ph:#647084}
+/* tema scuro: scelto a mano, oppure automatico del dispositivo (stessi valori: cambiarli in tutti e due i punti) */
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0B1220;--surface:#18253B;--surface2:#21314B;--line:#3A4D6B;--field:#62779A;--track:#33445F;--muted:#B7C4D6;--todo-tint:#2A3850;--run-tint:#1B3261;--info-tint:#1B3261;--ok-tint:#12402F;--warn-tint:#4A360C;--card-line:#3A4D6B;--card-shadow:0 1px 2px rgba(0,0,0,.4);--th-bg:#21314B;--th-ink:#B7C4D6;--on-wc:#0B1220;--on-bad:#2A0610;--ph:#9AA8BC}
+:root[data-theme="dark"] .c0{--wc:#A78BFA}:root[data-theme="dark"] .c1{--wc:#2DD4BF}:root[data-theme="dark"] .c2{--wc:#FB8A4C}:root[data-theme="dark"] .c3{--wc:#E879F9}
+:root[data-theme="dark"] .c4{--wc:#F472B6}:root[data-theme="dark"] .c5{--wc:#A3E635}:root[data-theme="dark"] .c6{--wc:#38BDF8}:root[data-theme="dark"] .c7{--wc:#E0B040}
+@media (prefers-color-scheme:dark){
+:root:not([data-theme="light"]){color-scheme:dark;--bg:#0B1220;--surface:#18253B;--surface2:#21314B;--line:#3A4D6B;--field:#62779A;--track:#33445F;--muted:#B7C4D6;--todo-tint:#2A3850;--run-tint:#1B3261;--info-tint:#1B3261;--ok-tint:#12402F;--warn-tint:#4A360C;--card-line:#3A4D6B;--card-shadow:0 1px 2px rgba(0,0,0,.4);--th-bg:#21314B;--th-ink:#B7C4D6;--on-wc:#0B1220;--on-bad:#2A0610;--ph:#9AA8BC}
+:root:not([data-theme="light"]) .c0{--wc:#A78BFA}:root:not([data-theme="light"]) .c1{--wc:#2DD4BF}:root:not([data-theme="light"]) .c2{--wc:#FB8A4C}:root:not([data-theme="light"]) .c3{--wc:#E879F9}
+:root:not([data-theme="light"]) .c4{--wc:#F472B6}:root:not([data-theme="light"]) .c5{--wc:#A3E635}:root:not([data-theme="light"]) .c6{--wc:#38BDF8}:root:not([data-theme="light"]) .c7{--wc:#E0B040}
+}
+/* respiro sotto la barra in alto */
+main.wrap{padding-top:20px}
+@media (min-width:960px){.shell main.wrap{padding-bottom:44px}}
+/* riquadri in rilievo */
+.panel,.lane,#app:has(.kpis) .kpi,#app:has(.kpis) .dash .panel{border-color:var(--card-line);box-shadow:var(--card-shadow)}
+#app:has(.kpis) .kpi .kic{background:#334155;color:#fff;box-shadow:0 4px 10px rgba(23,35,55,.22)}
+#app:has(.kpis) .kpi.k-warn .kic{background:#B45309;color:#fff}
+#app:has(.kpis) .kpi.k-run .kic{background:#2563EB;color:#fff}
+#app:has(.kpis) .kpi.k-ok .kic{background:#0B7F50;color:#fff}
+#app:has(.kpis) .kpi.alert{border-color:color-mix(in srgb,var(--warn) 55%,var(--line));box-shadow:inset 4px 0 0 var(--warn),var(--card-shadow)}
+.row{box-shadow:0 1px 3px rgba(23,35,55,.10)}
+/* campi e pulsanti con bordo visibile (almeno 3:1) */
+input:not([type=checkbox]):not([type=radio]),select,textarea{background-color:var(--surface);border-color:var(--field)}
+input:focus,select:focus,textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 16%,transparent)}
+.hsearch{border-color:var(--field)}
+#hsearch #hsearchIn{background:transparent;border:0;box-shadow:none}
+#app:has(.kpis) .datebar input[type=date]{background:transparent;border:0}
+.btn:not(.primary):not(.wa):not(.warn):not(.danger):not([aria-selected="true"]),.icon-btn{border-color:var(--field)}
+#app:has(.kpis) .datebar .btn:not(.primary){border-color:transparent}
+.btn.primary{background:linear-gradient(180deg,#D81A3A,#B50D28);border-color:#A80C24;box-shadow:0 3px 8px rgba(200,16,46,.28)}
+/* stati, etichette, barre */
+.stat{border:1px solid color-mix(in srgb,currentColor 32%,transparent)}
+.pill:not(.warn):not(.bad),.durtag{border-color:var(--field)}
+#app:has(.kpis) .dash .progress,.meter{height:9px;background:var(--track)}
+.tbl thead th,#app:has(.kpis) .dash .tbl thead th{background:var(--th-bg);color:var(--th-ink)}
+/* lavori «Fatto» ben leggibili ovunque, anche sul telefono del lavoratore */
+.tbl tr.st-fatto td,.row.st-fatto,.jcard.st-fatto,.w-row.st-fatto,.w-job.st-fatto{opacity:1}
+/* testo leggibile sui colori pieni, esempi nei campi */
+.av{color:var(--on-wc)}
+.tag.late,.tag.urgent.xx,.bell .badge,.bft-pill.low[aria-pressed="true"],.bft-b.arm{color:var(--on-bad)}
+input::placeholder,textarea::placeholder{color:var(--ph);opacity:1}
+/* voce attiva del menu laterale: rosso pieno Effebi */
+#side nav button[aria-selected="true"]{background:#C8102E;border-color:#C8102E;box-shadow:0 4px 12px rgba(200,16,46,.35)}
+#side nav button[aria-selected="true"] svg{color:#fff}
+/* campi dentro un riquadro con bordo proprio: il fondo non deve coprire il bordo */
+.bft-win .bft-sc input,.ana-search input{background:transparent!important;box-shadow:none!important}
+.bft-sc,.bft-q button,.ana-search{border-color:var(--field)}
