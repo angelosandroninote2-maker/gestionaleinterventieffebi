@@ -981,3 +981,7 @@ input::placeholder,textarea::placeholder{color:var(--ph);opacity:1}
 /* campi dentro un riquadro con bordo proprio: il fondo non deve coprire il bordo */
 .bft-win .bft-sc input,.ana-search input{background:transparent!important;box-shadow:none!important}
 .bft-sc,.bft-q button,.ana-search{border-color:var(--field)}
+
+/* ===== v77: su PC barra in alto fissa e pagine larghe (telefono invariato) ===== */
+@media (min-width:960px){html{overflow-x:visible}.shell header.top{box-shadow:0 2px 10px rgba(23,35,55,.08)}}
+@media (min-width:1300px){.shell header.top .wrap,.shell main.wrap{max-width:1480px}}
