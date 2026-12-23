@@ -985,3 +985,7 @@ input::placeholder,textarea::placeholder{color:var(--ph);opacity:1}
 /* ===== v77: su PC barra in alto fissa e pagine larghe (telefono invariato) ===== */
 @media (min-width:960px){html{overflow-x:visible}.shell header.top{box-shadow:0 2px 10px rgba(23,35,55,.08)}}
 @media (min-width:1300px){.shell header.top .wrap,.shell main.wrap{max-width:1480px}}
+
+/* ===== v79: icone del menu un po' più grandi (computer e «Altro» del telefono) ===== */
+#side nav button svg{width:20px;height:20px}
+.moresheet .g button svg{width:25px;height:25px}
