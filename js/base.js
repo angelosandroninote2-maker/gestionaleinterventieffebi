@@ -466,7 +466,9 @@ function effectiveTheme(){
 }
 function applyTheme(t){
   if (t) document.documentElement.dataset.theme = t;
-  $('#themeBtn').innerHTML = ic(effectiveTheme() === 'dark' ? 'sun' : 'moon', 20);
+  const dark = effectiveTheme() === 'dark', b = $('#themeBtn');
+  b.innerHTML = ic(dark ? 'sun' : 'moon', 20) + `<span class="hb-t">${dark ? 'Chiaro' : 'Scuro'}</span>`;
+  b.setAttribute('aria-label', 'Passa al tema ' + (dark ? 'chiaro' : 'scuro'));
 }
 /* ---- Modalità lettura: filtro caldo come la «luce notturna» dei telefoni (bianco → giallino). Spenta / leggera / media / forte, salvata sul dispositivo ---- */
 const READ_KEY = 'effebi-lettura', READ_NOMI = ['spenta', 'leggera', 'media', 'forte'];
@@ -476,7 +478,7 @@ function applyRead(){
   let t = document.getElementById('readTint');
   if (!t) { t = document.createElement('div'); t.id = 'readTint'; t.className = 'read-tint'; t.setAttribute('aria-hidden', 'true'); document.body.appendChild(t); }
   t.dataset.l = String(l);
-  const b = $('#readBtn'); if (b) { b.innerHTML = ic('eye', 20); b.setAttribute('aria-pressed', String(l > 0)); b.title = 'Modalità lettura: ' + READ_NOMI[l]; }
+  const b = $('#readBtn'); if (b) { b.innerHTML = ic('bookopen', 20) + '<span class="hb-t">Lettura</span>' + (l ? '<span class="hb-dots" aria-hidden="true">' + [1, 2, 3].map(i => `<i${i <= l ? ' class="on"' : ''}></i>`).join('') + '</span>' : ''); b.setAttribute('aria-pressed', String(l > 0)); b.title = 'Modalità lettura: ' + READ_NOMI[l]; }
 }
 function toggleRead(){
   const l = (readLevel() + 1) % 4;

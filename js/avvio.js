@@ -91,7 +91,7 @@ function moreRender(){
   const inst = $('#installBtn'), dark = document.documentElement.dataset.theme === 'dark';
   o.innerHTML = `<div class="sh" role="dialog" aria-modal="true" aria-label="Altre voci"><div class="grab"></div>
     <div class="prof"><span class="shav">${esc(shellIni())}</span><div class="who"><b>${esc(myNome || ROLE_LABEL[role] || '')}</b><small>${myNome ? esc(ROLE_LABEL[role] || '') + ' · ' : ''}${esc({online: 'Online', local: 'Senza rete'}[($('#sync') || {dataset: {}}).dataset.s] || 'Collegamento…')}${myNome ? '' : ' · ' + esc(chiSono())}</small></div>
-    <div class="acts">${inst && !inst.hidden ? '<button class="btn small" data-act="shell-install">Installa app</button>' : ''}<button class="btn small" data-act="theme">${ic(dark ? 'sun' : 'moon', 16)}${dark ? 'Tema chiaro' : 'Tema scuro'}</button><button class="btn small" data-act="lettura">${ic('eye', 16)}Lettura: ${READ_NOMI[readLevel()]}</button><button class="btn small" data-act="logout">${ic('logout', 16)}Esci</button></div></div></div>`;
+    <div class="acts">${inst && !inst.hidden ? '<button class="btn small" data-act="shell-install">Installa app</button>' : ''}<button class="btn small" data-act="theme">${ic(dark ? 'sun' : 'moon', 16)}${dark ? 'Tema chiaro' : 'Tema scuro'}</button><button class="btn small" data-act="lettura">${ic('bookopen', 16)}Lettura: ${READ_NOMI[readLevel()]}</button><button class="btn small" data-act="logout">${ic('logout', 16)}Esci</button></div></div></div>`;
   const sh = o.firstElementChild;
   shellGroups(btns, [...tabKeys]).forEach(([g, l]) => {
     sh.insertAdjacentHTML('beforeend', `<h6>${esc(g)}</h6>`);

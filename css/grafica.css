@@ -989,3 +989,30 @@ input::placeholder,textarea::placeholder{color:var(--ph);opacity:1}
 /* ===== v79: icone del menu un po' più grandi (computer e «Altro» del telefono) ===== */
 #side nav button svg{width:20px;height:20px}
 .moresheet .g button svg{width:25px;height:25px}
+
+/* ===== v80: Lettura, tema e Notifiche con la parola sotto l'icona (da 960px; sul telefono solo l'icona) ===== */
+:root{--read-bg:#FFF1DC;--read-ink:#8F4B00;--read-line:#F2C27A}
+/* tema scuro: stessi colori nei due punti, da cambiare insieme */
+:root[data-theme="dark"]{--read-bg:#4A360C;--read-ink:#FFD08A;--read-line:#8A6A24}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--read-bg:#4A360C;--read-ink:#FFD08A;--read-line:#8A6A24}}
+.hb-t,.hb-dots{display:none}
+@media (min-width:960px){
+  header.top .bar{--bar-gap:12px;gap:var(--bar-gap);padding:4px 0 2px}
+  .shell header.top .bar{--bar-gap:14px;padding:9px 0}
+  #sync{white-space:nowrap;flex:none}
+  #hsearch{min-width:0}
+  #hsearchIn{text-overflow:ellipsis}
+  #readBtn,#themeBtn,#bellBtn{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:auto;height:48px;min-width:66px;padding:0 5px;border:0;border-radius:9px;background:transparent;color:var(--ink)}
+  #themeBtn,#bellBtn{margin-left:calc(2px - var(--bar-gap))}
+  #readBtn:hover,#themeBtn:hover,#bellBtn:hover{background:var(--surface2)}
+  #readBtn:focus-visible,#themeBtn:focus-visible,#bellBtn:focus-visible{outline:3px solid var(--brand);outline-offset:-3px}
+  #readBtn[aria-pressed="true"]{background:var(--read-bg);color:var(--read-ink)}
+  #bellIc{display:flex}
+  .hb-t{display:block;font-size:12px;font-weight:600;line-height:15px;white-space:nowrap}
+  .hb-dots{position:absolute;top:9px;right:8px;display:grid;gap:2px}
+  .hb-dots i{width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.3}
+  .hb-dots i.on{opacity:1}
+  #bellBtn .badge{top:1px;right:auto;left:calc(50% + 3px);min-width:17px;height:17px;padding:0 4px;font-size:11px}
+}
+/* PC stretti: la ricerca lascia posto alle parole */
+@media (min-width:960px) and (max-width:1149.98px){.shell header.top .bar{--bar-gap:8px}#hsearch kbd{display:none}}
