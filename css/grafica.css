@@ -1016,3 +1016,8 @@ input::placeholder,textarea::placeholder{color:var(--ph);opacity:1}
 }
 /* PC stretti: la ricerca lascia posto alle parole */
 @media (min-width:960px) and (max-width:1149.98px){.shell header.top .bar{--bar-gap:8px}#hsearch kbd{display:none}}
+/* ===== v81: Babbo Natale nel menu laterale, e, sul telefono, accanto al titolo Panoramica, fino al 6 gennaio 2027 alle 23:59 (js/avvio.js) ===== */
+#side .sb-brand{position:relative}
+#side .sb-natale{position:absolute;right:0;bottom:0;width:80px;height:74px;pointer-events:none}
+.pagehead .sb-natale{display:none}
+@media (max-width:959.98px){.pagehead.con-natale{position:relative}.pagehead.con-natale>div:first-child{min-height:72px;padding-right:104px;display:flex;flex-direction:column;justify-content:center;position:relative}.pagehead .sb-natale{display:block;position:absolute;right:8px;bottom:-12px;width:94px;height:87px;pointer-events:none}}

@@ -79,6 +79,7 @@ Questo file sostituisce la vecchia conversazione con Claude. Contiene solo fatti
 59. 23/12 (v76): Stile Rilievo in fondo a `css/grafica.css`; i colori del tema scuro sono scritti in due punti, da cambiare insieme.
 60. v77: su PC (da 960px) barra in alto fissa, pagine larghe 1480px; non rimettere overflow-x:hidden su html da PC, annulla la barra fissa. Telefono invariato.
 61. 24/12 (v80): icone della barra in alto su PC con la parola sotto (Lettura, Scuro/Chiaro, Notifiche), «Proposta C» approvata dall'utente; Lettura attiva color ambra con 1, 2 o 3 puntini. Telefono: stesse misure, cambiano solo l'icona del libro e i colori ambra.
+62. 24/12 (v81): Babbo Natale con birra e occhiali da sole accanto al logo nel menu laterale (PC) e accanto al titolo Panoramica (telefono), chiesto dall'utente; a tempo, sparisce da solo il 6/1/2027 alle 23:59.
 
 ## Cose note ma NON fatte (proposte in sospeso)
 - (FATTO in v30 per l'ufficio) Ridurre ancora le letture degli interventi (dal v29 ultimi 60 giorni, prima 180 ≈ 1.300–1.500 letture a ogni riapertura dell'app): soluzione completa = copia locale con aggiornamento solo dei cambiati; servirebbe `agg` anche sugli interventi, quindi cambiare le regole (il lavoratore può scrivere solo `W_KEYS`).

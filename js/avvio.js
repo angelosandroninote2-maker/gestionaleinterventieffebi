@@ -1,5 +1,9 @@
 /* Avvio: menu laterale e barra in basso, partenza dell'app, app installabile (va caricato per ultimo). */
 'use strict';
+/* Babbo Natale nel menu laterale (v81): a tempo, sparisce da solo il 6 gennaio 2027 alle 23:59 */
+const NATALE_FINE = new Date(2027, 0, 6, 23, 59).getTime();
+const nataleOn = () => Date.now() < NATALE_FINE;
+const BABBO_NATALE = `<svg class="sb-natale" viewBox="0 0 128 118" role="img" aria-label="Buon Natale"><title>Buone feste!</title><path d="M6 118C6 92 24 80 50 80s44 12 44 38z" fill="#D7182A"/><path d="M6 118C6 100 14 90 26 85c-6 9-8 20-8 33z" fill="#A90F20"/><path d="M76 101c10 3 18-2 22-14l13 5c-4 19-17 30-34 26z" fill="#D7182A"/><path d="M95 84l18 7-3 8-18-7z" fill="#fff"/><path d="M20 45C20 20 34 8 54 8c20 0 28 16 27 37z" fill="#D7182A"/><path d="M54 8C36 6 18 14 11 36c7-7 14-9 22-8z" fill="#B91224"/><circle cx="11" cy="40" r="8" fill="#fff"/><path d="M24 46h54v18c0 16-12 26-27 26S24 80 24 64z" fill="#F6C6A4"/><path d="M22 58c5 4 9 8 16 8 5 0 8-3 13-3s8 3 13 3c7 0 11-4 16-8 4 24-8 46-29 46S18 82 22 58z" fill="#fff"/><path d="M30 84c5 9 12 14 21 14s16-5 21-14c-3 13-11 20-21 20s-18-7-21-20z" fill="#DCE4EE"/><path d="M42 74c5 6 13 6 18 0-1 9-5 11-9 11s-8-2-9-11z" fill="#8E1B26"/><path d="M51 67c-5-3-13-1-19 6 8 4 15 3 19-1 4 4 11 5 19 1-6-7-14-9-19-6z" fill="#F1F5F9"/><circle cx="51" cy="63" r="5" fill="#EE9478"/><rect x="17" y="35" width="68" height="13" rx="6.5" fill="#fff"/><path d="M22 49h58v4l-3 1c0 8-4 12-11 12-7 0-11-4-12-11h-6c-1 7-5 11-12 11-7 0-11-4-11-12l-3-1z" fill="#0B0F17"/><path d="M30 53h7l-6 8c-1-2-2-5-1-8zM59 53h7l-6 8c-1-2-2-5-1-8z" fill="#7F93B2"/><path d="M115 54h5c4 0 6 2 6 6v9c0 4-2 6-6 6h-5" fill="none" stroke="#E8EEF6" stroke-width="4"/><path d="M90 46h26v32c0 3-2 5-5 5H95c-3 0-5-2-5-5z" fill="#F7A81B"/><path d="M95 54h4v23h-4zM104 54h4v23h-4z" fill="#FFD166"/><path d="M88 51c-4-5 0-11 5-10 1-6 9-7 12-3 5-3 11 0 10 5 5 2 4 9-1 9-3 0-4 2-4 5s-5 3-5 0-2-4-5-4-8 1-12-2z" fill="#fff"/><path d="M88 72c0-4 3-6 7-6h14c6 0 9 4 9 9s-3 11-10 11h-9c-7 0-11-6-11-14z" fill="#1F2937"/><path d="M97 72h18M97 78h17" stroke="#4B5B73" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 /* ---------- menu laterale (computer) e barra in basso (telefono) ---------- */
 /* Il menu originale #menu resta la fonte: qui lo si ricopia in due forme. */
 const SHELL_GROUPS = [
@@ -67,7 +71,7 @@ function shellSync(){
     const h = document.createElement('h6'); h.textContent = g; nav.appendChild(h);
     l.forEach(b => nav.appendChild(shellCopy(b)));
   });
-  side.innerHTML = `<div class="sb-brand"><img alt="" src="${LOGO_MARK}"><div><b>EFFEBI</b><small>Gestionale</small></div></div>`;
+  side.innerHTML = `<div class="sb-brand"><img alt="" src="${LOGO_MARK}"><div><b>EFFEBI</b><small>Gestionale</small></div>${nataleOn() ? BABBO_NATALE : ''}</div>`;
   side.appendChild(nav);
   side.insertAdjacentHTML('beforeend', `<div class="sb-foot"><span class="shav">${esc(ini)}</span><div class="who">${myNome ? `<span class="who-n">${esc(myNome)}</span>` : esc(rl)}<small>${esc(myNome ? rl : chiSono())}</small></div><button data-act="logout" title="Esci">${ic('logout', 15)}Esci</button></div>`);
   // telefono: 4 voci principali + Altro
@@ -168,6 +172,7 @@ window.addEventListener('pageshow', giornoNuovo);
 /* aggiorna ritardi e linea dell'ora ogni minuto, senza disturbare chi sta scrivendo */
 setInterval(() => {
   giornoNuovo();
+  if (!nataleOn()) document.querySelectorAll('.sb-natale').forEach(e => e.remove());
   const a = document.activeElement;
   if (a && /^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName)) return;
   if (detailId) return;

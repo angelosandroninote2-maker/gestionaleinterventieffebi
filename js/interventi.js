@@ -44,6 +44,7 @@ function viewPanoramica(){
   const f = day.filter(j => stOf(j) === 'fatto').length;
   const c = day.filter(j => stOf(j) === 'in_corso').length;
   let h = pageHead('Panoramica');
+  if (nataleOn()) h = h.replace('class="pagehead', 'class="pagehead con-natale').replace('</p></div>', () => '</p>' + BABBO_NATALE + '</div>');   // v81, solo telefono
   h += `<div class="kpis">${kpi('Interventi del giorno', n, '', false, 'calendar', 'all')}${kpi('Da assegnare', un.length, un.length ? 'Richiede attenzione' : 'Tutti assegnati', un.length > 0, 'userplus', un.length ? 'warn' : 'ok')}${kpi('In corso', c, '', false, 'clock', 'run')}${kpi('Completati', f, n ? Math.round(f / n * 100) + '% della giornata' : '', false, 'check', 'ok')}</div>`;
   const lm = localMig();
   if (lm) h += `<div class="notice"><span>Ho trovato dati salvati solo su questo dispositivo (${plural((lm.jobs || []).length, 'intervento', 'interventi')}, ${plural((lm.workers || []).length, 'lavoratore', 'lavoratori')}). Vuoi importarli nell’archivio online?</span><div class="zone-actions"><button class="btn small primary" data-act="migra-locale">Importa nell’archivio online</button><button class="btn small ghost" data-act="migra-ignora">Non ora</button></div></div>`;
