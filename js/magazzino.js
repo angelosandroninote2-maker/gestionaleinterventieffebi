@@ -39,6 +39,15 @@ const sottoScortaList = () => articoli.filter(sottoScorta);
 /* quantità da proporre nell'ordine: «Quantità da riordinare» se c'è, altrimenti quanto manca per tornare al minimo (almeno 1) */
 const riordinoProp = a => rioOf(a) || Math.max(1, minOf(a) - stockOf(a));
 const artMarca = a => { const L = a && a.codice ? listMap[normCode(a.codice)] : null; return (L && L.m) || (a && a.marca) || ''; };
+/* marche conosciute: Somfy e BFT più quelle dei listini importati e degli articoli (dal v82, es. CCE) */
+function marcheNote(){
+  const out = ['Somfy', 'BFT'], seen = {somfy: 1, bft: 1, altro: 1}, add = m => { const k = norm(m || ''); if (k && !seen[k]) { seen[k] = 1; out.push(m); } };
+  listArr.forEach(L => add(L.m)); articoli.forEach(a => add(a.marca));
+  return out.slice(0, 2).concat(out.slice(2).sort((a, b) => a.localeCompare(b)));
+}
+const marcheCon = v => { const l = marcheNote(); return v && v !== 'Altro' && !l.includes(v) ? l.concat(v) : l; };   // la marca già scelta c'è sempre
+const marcheScelta = v => [['', 'Scegli…']].concat(marcheCon(v).map(m => [m, m]), [['Altro', 'Altro']]);
+const marcheFlt = () => [['', 'Tutte'], ['BFT', 'BFT']].concat(marcheCon(magMarca).filter(m => m !== 'BFT').map(m => [m, m]));
 let audioCtx = null;
 function beep(ok){
   try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
@@ -473,7 +482,7 @@ function flyHtml(){
   const left = f.queue ? daAbbinare().filter(x => !(f.skip || []).includes(x.id)).length : 0;
   const hint = [brand ? `Inizia con ${pref} → prima gli articoli <b>${esc(brand)}</b>` : '', `${f.mode === 'inv' ? 'pezzi contati' : f.mode === 'cerca' ? 'pezzi da caricare' : 'pezzi in sospeso'}: <b>${pz}</b>`, left > 1 ? `ancora ${left - 1} dopo questo` : ''].filter(Boolean).join(' · ');
   if (f.nuovo) {
-    const marche = [['', 'Scegli…'], ['Somfy', 'Somfy'], ['BFT', 'BFT'], ['Altro', 'Altro']];
+    const marche = marcheScelta(brand);
     return `<div class="abbfly"><h3>${title}</h3><div class="hint">${hint}</div>
       <div class="fgrid"><label class="field span2"><span>Descrizione</span><input id="flyD" maxlength="160" placeholder="Es. Staffa di fissaggio motore"></label>
         <label class="field"><span>Marca</span><select id="flyM">${opts(marche, brand)}</select></label>
@@ -607,7 +616,7 @@ function mountMagazzino(){
     body = `<section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Imposta scorte</h2><button class="btn primary" data-act="sco-fine">${ic('check', 16)}Fatto</button></div>
       <p class="muted" style="margin:6px 0 10px">Scrivi la scorta minima nella riga: si salva da sola. Invio passa alla riga dopo. Vuota o 0 = nessun controllo. «Riordina» = quanti pezzi proporre nell’ordine BFT (facoltativa).</p>
       <div class="magtools"><label class="field" style="margin:0;flex:1"><span>Cerca (descrizione o codice)</span><input type="search" id="magQ" value="${esc(magQ)}"></label>
-        <label class="field" style="margin:0"><span>Marca</span><select id="magMarca">${opts([['', 'Tutte'], ['BFT', 'BFT'], ['Somfy', 'Somfy']], magMarca)}</select></label></div>
+        <label class="field" style="margin:0"><span>Marca</span><select id="magMarca">${opts(marcheFlt(), magMarca)}</select></label></div>
       <div class="scohead" style="margin-top:12px"><span>Articolo</span><span>Ci sono</span><span>Minimo</span><span class="rq">Riordina</span></div>
       <div id="scoList" class="scolist" style="margin-top:4px"></div></section>`;
   } else {
@@ -615,7 +624,7 @@ function mountMagazzino(){
     <section class="panel"><div class="split"><h2 class="panel-title" style="margin:0">Giacenze</h2>
         ${inv ? '' : `<span class="btnrow"><button class="btn" data-act="stp-open" data-k="giac">${ic('printer', 16)}Stampa giacenze</button><button class="btn" data-act="sco-start">${ic('edit', 16)}Imposta scorte</button><button class="btn" data-act="bu-open">${ic('box', 16)}Articoli in bustina</button><button class="btn" data-act="stp-open" data-k="per">${ic('printer', 16)}Movimenti per periodo</button><button class="btn" data-act="stp-open" data-k="cont">${ic('printer', 16)}Foglio di conteggio</button><button class="btn primary" data-act="inv-start">${ic('scan', 16)}Conteggio inventario</button></span>`}</div>
       <div class="magtools" style="margin-top:12px"><label class="field" style="margin:0;flex:1"><span>Cerca (descrizione, codice articolo o codice a barre)</span><input type="search" id="magQ" value="${esc(magQ)}"></label>
-        <label class="field" style="margin:0"><span>Marca</span><select id="magMarca">${opts([['', 'Tutte'], ['BFT', 'BFT'], ['Somfy', 'Somfy']], magMarca)}</select></label>
+        <label class="field" style="margin:0"><span>Marca</span><select id="magMarca">${opts(marcheFlt(), magMarca)}</select></label>
         <label class="field" style="margin:0"><span>Mostra</span><select id="magFlt">${opts(MAG_FLT, magFlt)}</select></label></div>
       <div id="abbNote"></div>${inv ? '' : `<div id="flyBox">${flyHtml()}</div>`}
       <div id="artList" style="margin-top:12px"></div></section>`;
@@ -676,7 +685,8 @@ function refreshMagazzino(){
   const il = $('#invList'); if (il) il.innerHTML = invListHtml();
   if (cl) cl.textContent = listArr.length;
   const cr = $('#catRes'); if (cr) cr.innerHTML = catResHtml();
-  const ci = $('#catInfo'); if (ci) ci.innerHTML = catInfoHtml();
+  const ci = $('#catInfo'); if (ci) { if (impPrev && $('#impDyn') && ci.contains(document.activeElement) && document.activeElement.closest('.fgrid')) impDynUpd(); else ci.innerHTML = catInfoHtml(); }   // non togliere il campo mentre si scrive
+  const mm = $('#magMarca'); if (mm) { const l = marcheFlt(); if ([...mm.options].map(o => o.value).join('|') !== l.map(x => x[0]).join('|')) mm.innerHTML = opts(l, magMarca); }
   if (ca) ca.textContent = articoli.filter(a => !a.daAbbinare).length;
   if (cd) cd.textContent = daAbbinare().length;
   const al = $('#artList');
@@ -759,7 +769,7 @@ function renderArt(){
   const keep = document.activeElement && ov.contains(document.activeElement) ? document.activeElement.id : '';
   if (keep && ov.innerHTML) { /* l'utente sta scrivendo nella scheda: aggiorno solo lo storico */ const h = $('#artMovList'); if (h) h.innerHTML = artMovHtml(); return; }
   const owner = role === 'titolare';
-  const marche = [['', 'Scegli…'], ['Somfy', 'Somfy'], ['BFT', 'BFT'], ['Altro', 'Altro']];
+  const marche = marcheScelta(a.marca);
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Scheda articolo">
     <div class="sheet-head"><div><p class="eyebrow">${a.daAbbinare ? 'Codice da abbinare' : 'Articolo'}</p><h2>${esc(artNome(a))}</h2></div>
       <button class="icon-btn" data-act="art-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
@@ -1101,20 +1111,89 @@ async function prepImport(file){
   try {
     const rows = /\.csv$/i.test(file.name) ? readCsv(await file.text()) : await readXlsx(file);
     const r = parseListino(rows);
-    impPrev = Object.assign(r, {file: file.name, fonte: /ricamb/i.test(file.name) ? 'ricambi' : 'prodotti', versione: versioneDa(file.name)});
+    impPrev = Object.assign(r, {file: file.name, fonte: /ricamb/i.test(file.name) ? 'ricambi' : 'prodotti', versione: versioneDa(file.name), modo: 'aggiungi', marcaMan: false, marca: '', busy: false});
   } catch(e) { impPrev = {err: (e && e.message) || 'File non leggibile'}; }
   refreshMagazzino();
 }
+/* Import del listino (dal v82): «Aggiungi al listino» non cancella nulla (stesso codice = aggiornato), «Sostituisci» toglie solo gli articoli
+   assenti dal file E delle marche presenti nel file. Si unisce dai documenti veri (listinoDocs), non da listArr che è già sistemato per lo schermo. */
+const impDocs = f => listinoDocs.filter(d => d.fonte === f && !d.info && !d.ean && Array.isArray(d.items)).sort((a, b) => (Number(a.parte) || 0) - (Number(b.parte) || 0));
+const impMarcaIt = it => it.m || marcaOf(normCode(it.c));
+/* marca scritta a mano: se esiste già (anche con altre maiuscole) vale il nome già usato, così «bft» resta BFT */
+function impMarcaMan(v){ v = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40); return v ? marcheNote().find(x => norm(x) === norm(v)) || v : ''; }
+function impCalc(P){
+  const f = P.fonte, g = f === 'prodotti' ? 'ricambi' : 'prodotti', sost = P.modo === 'sostituisci', man = P.marcaMan ? impMarcaMan(P.marca) : '';
+  const file = P.items.map(x => ({c: x[0], d: x[1], p: x[2], m: man || x[3]})), byC = {}; file.forEach(x => { byC[x.c] = x; });
+  const marche = new Set(file.map(x => norm(x.m))), visti = {}, agg = new Set(), cambi = {}, eliminati = [], items = [], altri = [];
+  const aggiorna = it => { const n = byC[normCode(it.c)], prima = impMarcaIt(it);
+    if (!agg.has(n.c) && prima !== n.m) { const k = prima + ' → ' + n.m; cambi[k] = (cambi[k] || 0) + 1; }
+    agg.add(n.c);   // «Aggiungi» non cancella nulla: una casella vuota nel file non toglie il prezzo o la descrizione che c'erano
+    return Object.assign({}, it, n, sost ? {} : {d: n.d || it.d || '', p: n.p === null && typeof it.p === 'number' ? it.p : n.p}); };
+  impDocs(f).forEach(d => d.items.forEach(it => { const c = normCode(it.c); if (!c || visti[c]) return; visti[c] = 1;
+    if (byC[c]) items.push(aggiorna(it));
+    else if (sost && marche.has(norm(impMarcaIt(it)))) eliminati.push(it);
+    else items.push(it); }));
+  /* codice che sta nell'altro listino: si aggiorna là, altrimenti sarebbe doppio (e nascosto) */
+  impDocs(g).forEach(d => { if (d.items.some(it => byC[normCode(it.c)])) altri.push(Object.assign({}, d, {items: d.items.map(it => byC[normCode(it.c)] ? aggiorna(it) : it)})); });
+  const nuovi = file.filter(x => !agg.has(x.c)); nuovi.forEach(x => items.push(x));
+  const tutti = new Set(items.map(x => normCode(x.c))); impDocs(g).forEach(d => d.items.forEach(it => { const c = normCode(it.c); if (c) tutti.add(c); }));
+  return {file, items, altri, eliminati, cambi, nuovi: nuovi.length, aggiornati: agg.size, totale: items.length, tutti: tutti.size};
+}
+const impPerMarca = l => { const n = {}; l.forEach(x => { const m = impMarcaIt(x); n[m] = (n[m] || 0) + 1; }); return Object.keys(n).sort().map(m => m + ' ' + n[m]).join(' · '); };
+/* il listino attuale è tutto in memoria? Se no l'import si ferma: unendo a metà si perderebbero articoli */
+function impFermo(){
+  if (!usingDb || !fb) return 'Serve la connessione all’archivio.';
+  if (!lstLoaded) return 'Import fermato: il listino attuale non è ancora caricato. Attendi qualche secondo e riprova.';
+  const manca = ['prodotti', 'ricambi'].some(f => { const i = listInfo(f); return i && impDocs(f).reduce((s, d) => s + d.items.length, 0) < (Number(i.n) || 0); });
+  return manca ? 'Import fermato: il listino attuale non è caricato per intero. Ricarica la pagina e riprova.' : '';
+}
 async function doImport(){
-  const P = impPrev; if (!P || P.err || role !== 'titolare') return;
-  const f = P.fonte, CH = 800, old = listinoDocs.filter(d => d.fonte === f && d.id !== 'info-' + f), parts = Math.ceil(P.items.length / CH);
+  const P = impPrev; if (!P || P.err || P.busy || role !== 'titolare') return;
+  if (P.marcaMan && !impMarcaMan(P.marca)) { toast('Scrivi la marca, oppure scegli «Automatica».'); const i = $('#impMarcaTx'); if (i) i.focus(); return; }
+  if (!P.items.length) { toast('Nel file non ci sono articoli da importare.'); return; }
+  const ferma = t => { P.busy = false; impDynUpd(); toast(t); };
+  let stop = impFermo(); if (stop) { ferma(stop); return; }
+  P.busy = true; impDynUpd();
+  /* 2 letture: senza rete, o se un altro PC ha appena importato, la copia in memoria non è quella vera */
   try {
-    for (let i = 0; i < parts; i++) await fb.setDoc(fb.doc(fb.db, 'listino', f + '-' + (i + 1)), {id: f + '-' + (i + 1), fonte: f, parte: i + 1, items: P.items.slice(i * CH, (i + 1) * CH).map(x => ({c: x[0], d: x[1], p: x[2], m: x[3]}))});
-    for (const d of old) if (Number(d.parte) > parts) await fb.deleteDoc(fb.doc(fb.db, 'listino', d.id));
-    await fb.setDoc(fb.doc(fb.db, 'listino', 'info-' + f), {id: 'info-' + f, fonte: f, info: true, n: P.items.length, versione: P.versione, file: P.file, importato: new Date().toISOString(), chi: chiSono()});
-  } catch(e) { toast('Import non riuscito: ' + ((e && e.code) || 'errore') + '. Riprova.'); return; }
-  impPrev = null; toast(FONTI[f] + ' importato: ' + P.items.length + ' articoli.');
+    const sn = await Promise.all(['prodotti', 'ricambi'].map(f => fb.getDoc(fb.doc(fb.db, 'listino', 'info-' + f))));
+    if (daCache(...sn)) stop = 'Import fermato: serve la connessione a internet.';
+    else if (sn.some((d, i) => { const a = d.exists() ? d.data() : null, b = listInfo(['prodotti', 'ricambi'][i]); return !a !== !b || (a && (a.importato || '') !== (b.importato || '')); })) stop = 'Import fermato: il listino in memoria non è aggiornato. Ricarica la pagina e riprova.';
+  } catch(e) { stop = 'Import fermato: non riesco a leggere il listino attuale. Controlla la connessione e riprova.'; }
+  if (impPrev !== P) return;   // annullato nel frattempo
+  stop = stop || impFermo(); if (stop) { ferma(stop); return; }
+  const f = P.fonte, U = impCalc(P), CH = 800, parts = Math.ceil(U.items.length / CH);
+  if (U.eliminati.length && !confirm(`ATTENZIONE: verranno eliminati ${plural(U.eliminati.length, 'articolo', 'articoli')} dal ${FONTI[f].toLowerCase()}, perché non sono nel file.\n\nMarche: ${impPerMarca(U.eliminati)}\n\nTotale finale: ${U.totale} articoli. Continuare?`)) { ferma('Import annullato: non è cambiato nulla.'); return; }
+  try {   // tutto insieme: o si salva tutto o niente
+    const b = fb.writeBatch(fb.db), ref = id => fb.doc(fb.db, 'listino', id);
+    for (let i = 0; i < parts; i++) b.set(ref(f + '-' + (i + 1)), {id: f + '-' + (i + 1), fonte: f, parte: i + 1, items: U.items.slice(i * CH, (i + 1) * CH)});
+    impDocs(f).forEach(d => { if (Number(d.parte) > parts) b.delete(ref(d.id)); });
+    U.altri.forEach(d => b.set(ref(d.id), d));
+    b.set(ref('info-' + f), {id: 'info-' + f, fonte: f, info: true, n: U.totale, versione: P.versione, file: P.file, importato: new Date().toISOString(), chi: chiSono()});
+    await b.commit();
+  } catch(e) { ferma('Import non riuscito: ' + ((e && e.code) || 'errore') + '. Non è cambiato nulla, riprova.'); return; }
+  if (impPrev === P) impPrev = null;
+  toast(`${FONTI[f]}: ${U.nuovi} nuovi, ${U.aggiornati} aggiornati, ${U.eliminati.length} eliminati · totale ${U.totale}.`);
   setTimeout(() => { const n = autoAbbina(); if (n) toast(n + ' codici da abbinare riconosciuti dal listino.'); refreshMagazzino(); }, 300);
+}
+/* anteprima: i campi restano fermi mentre si scrive, si ridisegna solo #impDyn (esempi, conteggi e tasto) */
+function impLeggi(){
+  const P = impPrev; if (!P || P.err || !$('#impDyn')) return;
+  P.modo = $('#impModo').value; P.fonte = $('#impFonte').value; P.marcaMan = $('#impMarcaSel').value === 'mano'; P.marca = $('#impMarcaTx').value;
+  const v = $('#impVer').value.trim(); if (v) P.versione = v.slice(0, 40);
+  $('#impMarcaBox').hidden = !P.marcaMan; impDynUpd();
+}
+function impDynUpd(){ const d = $('#impDyn'); if (d && impPrev && !impPrev.err) d.innerHTML = impDynHtml(impPrev); }
+function impDynHtml(P){
+  const stop = impFermo(), U = impCalc(P), noMarca = P.marcaMan && !impMarcaMan(P.marca), np = P.items.filter(x => x[2] === null).length, cambi = Object.keys(U.cambi);
+  return `<p>${P.items.length} articoli nel file${noMarca ? '' : ' · ' + esc(impPerMarca(U.file))}${np ? ` · <span class="warnx">${np} senza prezzo</span>` : ''}${P.skip.length ? ` · ${P.skip.length} righe saltate (codice vuoto o ripetuto)` : ''}</p>
+    <div class="tbl-wrap"><table class="tbl"><tr><th>Codice</th><th>Descrizione</th><th>Marca</th><th>Prezzo</th></tr>${U.file.slice(0, 5).map(x => `<tr><td>${esc(x.c)}</td><td>${esc(x.d)}</td><td>${noMarca ? '—' : esc(x.m)}</td><td>${x.p === null ? '—' : esc(fmtEur(x.p))}</td></tr>`).join('')}</table></div>
+    ${stop ? `<div class="notice bad"><span>${esc(stop)}</span></div>` : noMarca ? '<p class="warnx">Scrivi la marca per vedere cosa cambia.</p>'
+      : `<p id="impConti"><b>${U.nuovi}</b> nuovi · <b>${U.aggiornati}</b> aggiornati · ${U.eliminati.length ? `<span class="warnx"><b>${U.eliminati.length}</b> eliminati (${esc(impPerMarca(U.eliminati))})</span>` : '<b>0</b> eliminati'} · totale finale <b>${U.totale}</b></p>
+      ${U.tutti !== U.totale ? `<p class="muted">Totale del ${FONTI[P.fonte].toLowerCase()}. Prodotti e ricambi insieme: ${U.tutti} articoli.</p>` : ''}
+      ${cambi.length ? `<p class="warnx" id="impCambi">Attenzione, articoli che cambiano marca: ${cambi.map(k => esc(k) + ' (' + U.cambi[k] + ')').join(', ')}. Controlla la scelta «Marca».</p>` : ''}`}
+    <p class="muted">Gli articoli in magazzino e le giacenze non cambiano.</p>
+    <div class="form-actions"><button class="btn primary" data-act="imp-ok"${P.busy ? ' disabled' : ''}>${ic('check', 16)}${P.busy ? 'Importo…' : `Importa ${P.items.length} articoli`}</button><button class="btn" data-act="imp-cancel"${P.busy ? ' disabled' : ''}>Annulla</button></div>`;
 }
 /* codici EAN da Excel/CSV (due colonne: codice articolo, EAN): salvati in listino/ean-N (ufficio) e catalogo/ean-N (lavoratori, senza prezzi).
    Dal v55 l'import INGLOBA: i codici già importati restano, quelli del file si aggiungono (stesso EAN = vince il file nuovo). */
@@ -1296,16 +1375,16 @@ function catInfoHtml(){
   }
   if (impPrev) {
     if (impPrev.err) h += `<div class="notice" style="margin-top:10px"><span>${esc(impPrev.err)}</span><button class="btn small" data-act="imp-cancel">Chiudi</button></div>`;
-    else { const P = impPrev, nb = P.items.filter(x => x[3] === 'BFT').length, np = P.items.filter(x => x[2] === null).length;
+    else { const P = impPrev;
       h += `<div class="imprev"><h4>Controlla prima di importare</h4>
         <p><b>${esc(P.file)}</b></p>
-        <p>${P.items.length} articoli · Somfy ${P.items.length - nb} · BFT ${nb}${np ? ` · <span class="warnx">${np} senza prezzo</span>` : ''}${P.skip.length ? ` · ${P.skip.length} righe saltate (codice vuoto o ripetuto)` : ''}</p>
-        <p class="muted">Colonne usate: codice «${esc(P.cols.codice)}», descrizione «${esc(P.cols.descrizione)}», prezzo «${esc(P.cols.prezzo)}». La marca è ricavata dal codice (26… = BFT).</p>
-        <div class="fgrid"><label class="field"><span>È il</span><select id="impFonte">${opts([['prodotti', 'Listino prodotti'], ['ricambi', 'Listino ricambi']], P.fonte)}</select></label>
+        <p class="muted">Colonne usate: codice «${esc(P.cols.codice)}», descrizione «${esc(P.cols.descrizione)}», prezzo «${esc(P.cols.prezzo)}».</p>
+        <div class="fgrid"><label class="field"><span>Modalità</span><select id="impModo">${opts([['aggiungi', 'Aggiungi al listino'], ['sostituisci', 'Sostituisci']], P.modo)}</select><small class="muted">Aggiungi: non cancella nulla, stesso codice = aggiornato. Sostituisci: elimina solo gli articoli che mancano nel file, delle marche presenti nel file.</small></label>
+          <label class="field"><span>Marca</span><select id="impMarcaSel">${opts([['auto', 'Automatica'], ['mano', 'Scritta a mano']], P.marcaMan ? 'mano' : 'auto')}</select><small class="muted">Automatica: dal codice (26… = BFT, gli altri Somfy).</small></label>
+          <label class="field span2" id="impMarcaBox"${P.marcaMan ? '' : ' hidden'}><span>Nome della marca (vale per tutto il file)</span><input id="impMarcaTx" value="${esc(P.marca)}" maxlength="40" autocomplete="off" placeholder="Es. CCE"></label>
+          <label class="field"><span>È il</span><select id="impFonte">${opts([['prodotti', 'Listino prodotti'], ['ricambi', 'Listino ricambi']], P.fonte)}</select></label>
           <label class="field"><span>Versione</span><input id="impVer" value="${esc(P.versione)}" maxlength="40"></label></div>
-        <div class="tbl-wrap"><table class="tbl"><tr><th>Codice</th><th>Descrizione</th><th>Marca</th><th>Prezzo</th></tr>${P.items.slice(0, 5).map(x => `<tr><td>${esc(x[0])}</td><td>${esc(x[1])}</td><td>${x[3]}</td><td>${x[2] === null ? '—' : esc(fmtEur(x[2]))}</td></tr>`).join('')}</table></div>
-        ${listInfo(P.fonte) ? `<p class="muted">Sostituisce il ${FONTI[P.fonte].toLowerCase()} attuale (${listInfo(P.fonte).n} articoli). Gli articoli in magazzino e le giacenze non cambiano.</p>` : ''}
-        <div class="form-actions"><button class="btn primary" data-act="imp-ok">${ic('check', 16)}Importa ${P.items.length} articoli</button><button class="btn" data-act="imp-cancel">Annulla</button></div></div>`; }
+        <div id="impDyn">${impDynHtml(P)}</div></div>`; }
   }
   return h;
 }
@@ -1316,7 +1395,7 @@ function catResHtml(){
   if (!l.length) return '<p class="muted">Nessun articolo trovato.</p>';
   const stockBy = {}; articoli.forEach(a => { if (a.codice) stockBy[normCode(a.codice)] = a; });
   return `<div class="artlist">` + l.map(L => { const a = stockBy[L.c], k = a ? ppcOf(a) : ppcDesc(L.d);
-    return `<div class="catrow"><div class="art-main"><strong>${esc(L.d)}</strong><small>${esc(L.c)} · ${L.m}${L.f === 'ricambi' ? ' · ricambio' : ''}${L.p !== null ? ' · listino ' + esc(fmtEur(L.p)) + (k > 1 ? ' a bustina (' + esc(fmtEur(prezzoPz(L.p, k))) + ' al pezzo)' : '') : ''}${k > 1 ? ' · bustina x' + k : ''}</small></div>
+    return `<div class="catrow"><div class="art-main"><strong>${esc(L.d)}</strong><small>${esc(L.c)} · ${esc(L.m)}${L.f === 'ricambi' ? ' · ricambio' : ''}${L.p !== null ? ' · listino ' + esc(fmtEur(L.p)) + (k > 1 ? ' a bustina (' + esc(fmtEur(prezzoPz(L.p, k))) + ' al pezzo)' : '') : ''}${k > 1 ? ' · bustina x' + k : ''}</small></div>
       <div class="cat-act">${a ? `<button class="linkbtn" data-act="art-open" data-id="${esc(a.id)}">In magazzino: ${esc(pzBu(stockOf(a), k))}</button>` : '<small class="muted">Non in magazzino</small>'}
       ${catLoad === L.c ? `<span class="catload"><input type="number" id="catQta" min="1" max="9999" value="1" inputmode="numeric" aria-label="${k > 1 ? 'Bustine' : 'Pezzi'}">${k > 1 ? '<small class="muted">bustine</small>' : ''}<button class="btn small primary" data-act="cat-ok" data-code="${esc(L.c)}">Carica</button><button class="btn small ghost" data-act="cat-x">×</button></span>`
         : `<button class="btn small" data-act="cat-load" data-code="${esc(L.c)}">${ic('plus', 14)}${k > 1 ? 'Carica bustine' : 'Carica pezzi'}</button>`}</div></div>`; }).join('') + `</div>${l.length >= 60 ? '<p class="muted">Mostro i primi 60: affina la ricerca.</p>' : ''}`;
@@ -1345,7 +1424,7 @@ function artListinoHtml(a){
   if (!listArr.length) return '';
   const res = catSearch(abbQ, 12);
   return `<div class="abbbox"><h4>Abbina al listino</h4><label class="field" style="margin:0"><span>Cerca l’articolo (codice o descrizione)</span><input type="search" id="abbQ" value="${esc(abbQ)}" placeholder="es. deimos 600"></label>
-    <div id="abbRes">${res.map(L => `<button class="abbrow" data-act="abb-pick" data-code="${esc(L.c)}"><span><strong>${esc(L.d)}</strong><small>${esc(L.c)} · ${L.m}${L.p !== null ? ' · ' + esc(fmtEur(L.p)) : ''}</small></span><span class="btn small">Abbina</span></button>`).join('')}</div></div>`;
+    <div id="abbRes">${res.map(L => `<button class="abbrow" data-act="abb-pick" data-code="${esc(L.c)}"><span><strong>${esc(L.d)}</strong><small>${esc(L.c)} · ${esc(L.m)}${L.p !== null ? ' · ' + esc(fmtEur(L.p)) : ''}</small></span><span class="btn small">Abbina</span></button>`).join('')}</div></div>`;
 }
 
 /* ---------- Fase 3: materiale usato negli interventi ---------- */
@@ -1367,10 +1446,12 @@ async function writeCatalogo(f, items){
 let catSyncing = false, lstLoaded = false, catLoaded = false;
 async function ensureCatalogo(){   // il titolare tiene allineato il catalogo dei lavoratori con i listini già importati
   if (catSyncing || role !== 'titolare' || !usingDb || !lstLoaded || !catLoaded) return;
+  /* un import può cambiare tutti e due i cataloghi (codici «SP» nei ricambi, codici che stanno nell'altro listino): conta l'ultimo dei due */
+  const ultimo = ['prodotti', 'ricambi'].map(f => (listInfo(f) || {}).importato || '').sort()[1];
   for (const f of ['prodotti', 'ricambi']) {
     const li = listInfo(f); if (!li) continue;
     const ci = catDocs.find(d => d.id === 'info-' + f);
-    if (ci && ci.quando >= li.importato) continue;
+    if (ci && ci.quando >= ultimo) continue;
     const items = listArr.filter(L => L.f === f).map(L => ({c: L.c, d: L.d, m: L.m}));
     if (!items.length) continue;
     catSyncing = true; try { await writeCatalogo(f, items); } catch(e){} catSyncing = false;

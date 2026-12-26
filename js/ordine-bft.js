@@ -18,7 +18,7 @@ const BFT_ALTRI = [['piva', 'P.IVA / Cod. fiscale', 'IT-00867710246'], ['tel', '
   ['altresp', 'Altre spese €', ''], ['bolli', 'Bolli €', ''], ['omaggio', 'Omaggio €', ''], ['um', 'U.M. righe', 'N.'], ['wa', 'WhatsApp BFT (numero)', '']];
 const BFT_DEF = Object.fromEntries(BFT_MAIN.concat(BFT_ALTRI).map(f => [f[0], f[2]]));
 const BFT_MAX = 50;
-const bft = {open: false, tab: 'nuovo', tipo: 'ricambi', q: '', marca: 'BFT', fav: false, basso: false,
+const bft = {open: false, tab: 'nuovo', tipo: 'ricambi', q: '', fav: false, basso: false,
   righe: [], note: '', num: '', data: '', ordId: '', t: 0,
   cfg: {dd: {}, sconti: {}, pref: {}, emailA: ''}, cont: {}, ordini: [], ordLoaded: false,
   unsub: [], unsubOrd: null, saveT: 0, cfgT: 0, cfgPend: null, menuI: -1,
@@ -202,7 +202,7 @@ const bftNorm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u030
 function bftIndex(){
   if (bft.idxSrc === listArr && bft.idx) return bft.idx[bftT()];
   const by = {ricambi: [], prodotti: []};
-  listArr.forEach(L => { const e = esc(L.c);
+  listArr.forEach(L => { if (L.m !== 'BFT') return; const e = esc(L.c);   // all'ordine BFT solo articoli BFT (dal v82)
     by[(L.f || 'prodotti') === 'ricambi' ? 'ricambi' : 'prodotti'].push({L, k: bftNorm(L.c + ' ' + L.d), e,
       h: `<span class="bft-rt"><b>${e}</b><small>${esc(L.d)}</small></span><span class="bft-rp">${L.p !== null ? esc(fmtNum(L.p)) : '—'}</span>`}); });
   bft.idxSrc = listArr; bft.idx = by; return by[bftT()];
@@ -222,11 +222,9 @@ let bftResRaf = 0;
 function bftResSoon(){ if (!bftResRaf) bftResRaf = requestAnimationFrame(() => { bftResRaf = 0; bftRes(); }); }
 function bftPills(){
   const p = $('#bftPills'); if (!p) return;
-  const hasSomfy = listArr.some(L => L.m === 'Somfy' && (L.f || 'prodotti') === bftT());
-  if (!hasSomfy && bft.marca === 'Somfy') bft.marca = 'BFT';
   const pill = (act, val, label, on) => `<button class="bft-pill" data-bact="${act}" data-v="${val}" aria-pressed="${on}">${label}</button>`;
   const nb = bftBassi().length;
-  p.innerHTML = pill('marca', 'BFT', 'BFT', !bft.basso && bft.marca === 'BFT') + (hasSomfy ? pill('marca', 'Somfy', 'Somfy', !bft.basso && bft.marca === 'Somfy') : '') + pill('fav', '1', '★ Preferiti', !bft.basso && bft.fav)
+  p.innerHTML = pill('marca', 'BFT', 'BFT', !bft.basso) + pill('fav', '1', '★ Preferiti', !bft.basso && bft.fav)
     + `<button class="bft-pill low" data-bact="basso" aria-pressed="${bft.basso}" title="Articoli BFT del magazzino arrivati alla scorta minima">Sotto scorta · ${nb}</button>`;
 }
 /* ---- «Sotto scorta»: articoli BFT del magazzino arrivati alla scorta minima (i Somfy non si ordinano a BFT).
@@ -271,10 +269,9 @@ function bftRes(){
   if (!listArr.length) { box.innerHTML = `<p class="bft-hint">${lstLoaded ? 'Il catalogo è vuoto: il titolare importa i listini da Magazzino → Inventario → Listini.' : 'Carico il catalogo…'}</p>`; return; }
   if (bft.basso) { bftResBasso(box); return; }
   const idx = bftIndex(), words = bftNorm(bft.q).split(/\s+/).filter(Boolean), pref = bft.cfg.pref || {}, inOrd = new Set(bft.righe.map(r => r.c));
-  const out = [], nw = words.length, solo = bft.fav || !nw, marca = bft.marca; let tot = 0;
+  const out = [], nw = words.length, solo = bft.fav || !nw; let tot = 0;
   for (let i = 0; i < idx.length; i++) {
     const x = idx[i];
-    if (marca && x.L.m !== marca) continue;
     if (solo && !pref[x.L.c]) continue;
     if (nw) { let ok = true; for (let k = 0; k < nw; k++) if (!x.k.includes(words[k])) { ok = false; break; } if (!ok) continue; }
     tot++; if (out.length < BFT_MAX) out.push(x);
@@ -538,7 +535,7 @@ function bftWire(ov){
     if (a === 'close') bftClose();
     else if (a === 'tab') { bftFlush(); bft.tab = t.dataset.tab; bftShow(); }
     else if (a === 'tipo') bftSetTipo(t.dataset.v);
-    else if (a === 'marca') { if (bft.basso) { bft.basso = false; bft.marca = t.dataset.v; } else bft.marca = bft.marca === t.dataset.v ? '' : t.dataset.v; bftPills(); bftRes(); }
+    else if (a === 'marca') { bft.basso = false; bftPills(); bftRes(); }
     else if (a === 'fav') { bft.fav = bft.basso ? true : !bft.fav; bft.basso = false; bftPills(); bftRes(); }
     else if (a === 'basso') { bft.basso = !bft.basso; bftPills(); bftRes(); }
     else if (a === 'addall') { if (!t.disabled) bftAddAll(); }

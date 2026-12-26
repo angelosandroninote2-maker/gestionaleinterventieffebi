@@ -184,7 +184,7 @@ document.addEventListener('click', e => {
     case 'mag-basso': if (view !== 'magazzino') go('magazzino'); magTab = 'inventario'; magFlt = 'basso'; magQ = ''; magMarca = ''; scoMode = false; artId = null; mounted = null; render(); window.scrollTo(0, 0); break;
     case 'sco-start': scoMode = true; mounted = null; render(); setTimeout(() => { const i = document.querySelector('#scoList input[data-sco]'); if (i && matchMedia('(pointer:fine)').matches) i.focus(); }, 0); break;
     case 'sco-fine': { const f = document.activeElement; if (f && f.dataset && f.dataset.sco) scoSave(f); scoMode = false; mounted = null; render(); break; }
-    case 'imp-ok': { const f = $('#impFonte'), v = $('#impVer'); if (impPrev && f) impPrev.fonte = f.value; if (impPrev && v && v.value.trim()) impPrev.versione = v.value.trim().slice(0, 40); doImport(); break; }
+    case 'imp-ok': impLeggi(); doImport(); break;
     case 'imp-cancel': impPrev = null; refreshMagazzino(); break;
     case 'cat-load': catLoad = t.dataset.code; refreshMagazzino(); { const q = $('#catQta'); if (q) { q.focus(); q.select(); } } break;
     case 'cat-x': catLoad = ''; refreshMagazzino(); break;
@@ -400,6 +400,7 @@ document.addEventListener('change', e => {
     else if (h) h.textContent = '';
   }
   else if (t.id === 'impFile') { const f = t.files && t.files[0]; t.value = ''; if (f) prepImport(f); }
+  else if (t.id === 'impModo' || t.id === 'impMarcaSel' || t.id === 'impFonte') { impLeggi(); if (t.id === 'impMarcaSel' && t.value === 'mano') $('#impMarcaTx').focus(); }
   else if (t.id === 'eanFile') { const f = t.files && t.files[0]; t.value = ''; if (f) prepEan(f); }
   else if (t.dataset && t.dataset.lstdel && lstDel) { lstDel[t.dataset.lstdel] = t.checked; lstDelRender(); }
   else if (t.id === 'scaRif' || t.id === 'scaNota') scaCampi();
@@ -451,6 +452,7 @@ document.addEventListener('input', e => {
   if (t.dataset && t.dataset.flt) { flt[t.dataset.flt] = t.value; refreshArchivio(); return; }
   if (t.id === 'fCliente') { updateClienteLink(e.inputType === 'insertReplacementText'); return; }
   if (t.id === 'lstDelTxt' && lstDel) { lstDel.txt = t.value; const b = $('#lstDelOk'); if (b) b.disabled = !lstDelPronto(); return; }
+  if (t.id === 'impMarcaTx' || t.id === 'impVer') { impLeggi(); return; }
   if (t.id === 'furCosa') { furCosaInput(t.value); return; }
   if (t.id === 'anaQ') { anaCerca(t.value); return; }
   if (t.id === 'anaCity') { anaCity = t.value; anaLim = ANA_PASSO; anaOpen = null; refreshAnagrafica(); return; }
