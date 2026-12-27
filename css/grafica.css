@@ -1019,6 +1019,8 @@ input::placeholder,textarea::placeholder{color:var(--ph);opacity:1}
 /* ===== v81: Babbo Natale nel menu laterale, e, sul telefono, accanto al titolo Panoramica, fino al 6 gennaio 2027 alle 23:59 (js/avvio.js) ===== */
 #side .sb-brand{position:relative}
 #side .sb-natale,.pagehead .sb-natale{background:url(../babbo-natale.webp) center/contain no-repeat}
+/* v84: beve la birra (animazione); chi ha tolto le animazioni dal telefono o dal PC vede l'immagine ferma */
+@media (prefers-reduced-motion:no-preference){#side .sb-natale,.pagehead .sb-natale{background-image:url(../babbo-natale-birra.webp)}}
 #side .sb-natale{position:absolute;right:0;bottom:0;width:80px;height:74px;pointer-events:none}
 .pagehead .sb-natale{display:none}
 @media (max-width:959.98px){.pagehead.con-natale{position:relative}.pagehead.con-natale>div:first-child{min-height:72px;padding-right:104px;display:flex;flex-direction:column;justify-content:center;position:relative}.pagehead .sb-natale{display:block;position:absolute;right:8px;bottom:-12px;width:94px;height:87px;pointer-events:none}}
