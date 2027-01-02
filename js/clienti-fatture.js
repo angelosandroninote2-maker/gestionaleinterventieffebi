@@ -526,7 +526,7 @@ function condoFormHtml(v, editing){
     <h2 class="page-title">${editing ? 'Modifica condominio' : 'Nuovo condominio'}</h2>
     <h3 class="fsec">${ic('condo', 18)}Dati del condominio</h3>
     <div class="fgrid">${inp('ragione', 'Denominazione', {req: true, span: true, ph: 'Es. Condominio Via Roma 12'})}
-      ${inp('cf', 'Codice fiscale del condominio', {mode: 'numeric', max: 16, ph: '11 cifre, di solito inizia con 9'})}${inp('scale', 'Scale / palazzine', {ph: 'Es. Scala A, B, C'})}
+      ${inp('cf', 'Codice fiscale del condominio', {mode: 'numeric', max: 16, ph: '11 cifre, di solito inizia con 9'})}${inp('scale', 'Scale / palazzine', {ph: 'Es. Scala A, B, C'})}${inp('codRH', 'Codice RH', {max: RH_MAX})}
       ${inp('via', 'Indirizzo dello stabile: via e numero', {span: true})}${inp('cap', 'CAP', {mode: 'numeric', max: 5})}${inp('citta', 'Città')}${inp('prov', 'Provincia (sigla)', {max: 2})}</div>
     <h3 class="fsec">${ic('user', 18)}Amministratore</h3>
     <datalist id="ammList">${amm.map(a => `<option value="${esc(a.nome)}" label="${plural(a.n, 'condominio', 'condomini')}"></option>`).join('')}</datalist>
@@ -572,7 +572,7 @@ function clienteFormHtml(v, tipo, editing){
     <h2 class="page-title">${editing ? (az ? 'Modifica azienda' : 'Modifica cliente privato') : (az ? 'Nuova azienda' : 'Nuovo cliente privato')}</h2>
     <div class="fgrid">${top}
       ${inp('via', az ? 'Sede: via e numero' : 'Indirizzo: via e numero', {span: true})}
-      ${inp('cap', 'CAP', {mode: 'numeric', max: 5})}${inp('citta', 'Città')}${inp('prov', 'Provincia (sigla)', {max: 2})}
+      ${inp('cap', 'CAP', {mode: 'numeric', max: 5})}${inp('citta', 'Città')}${inp('prov', 'Provincia (sigla)', {max: 2})}${inp('codRH', 'Codice RH', {max: RH_MAX})}
       <label class="field span2"><span>Note</span><textarea name="note">${esc(v.note || '')}</textarea></label>
     </div>
     <p class="wz-warn" id="cliWarn" style="margin:0 0 10px"></p>
@@ -590,14 +590,14 @@ function clienteFromForm(f){
       ammNome: g('ammNome'), ammTel: g('ammTel'), ammCell: g('ammCell'), ammEmail: g('ammEmail'), ammPec: g('ammPec'), ammIndirizzo: g('ammIndirizzo'),
       refNome: g('refNome'), refTel: g('refTel'), accesso: g('accesso'), noteTecnico: g('noteTecnico'),
       intestazione: g('intestazione'), sdi: g('sdi').toUpperCase().replace(/\s/g, ''), pec: g('pec'), ivaDef: Number(g('ivaDef')) === 10 ? 10 : 22, ritenuta: fd.get('ritenuta') === 'on',
-      telefono: g('refTel') || g('ammCell') || g('ammTel'), email: g('ammEmail'), note: g('note')};
+      telefono: g('refTel') || g('ammCell') || g('ammTel'), email: g('ammEmail'), codRH: rhPulito(g('codRH')), note: g('note')};
   }
   return {
     id: f.dataset.id || uid(), tipo: f.dataset.tipo === 'azienda' ? 'azienda' : 'privato',
     nome: g('nome'), cognome: g('cognome'), ragione: g('ragione'),
     piva: g('piva').replace(/\s/g, ''), cf: g('cf').toUpperCase().replace(/\s/g, ''), sdi: g('sdi').toUpperCase().replace(/\s/g, ''),
     pec: g('pec'), referente: g('referente'), telefono: g('telefono'), email: g('email'),
-    via: g('via'), cap: g('cap').replace(/\D/g, '').slice(0, 5), citta: g('citta'), prov: g('prov').toUpperCase().slice(0, 2), note: g('note')
+    via: g('via'), cap: g('cap').replace(/\D/g, '').slice(0, 5), citta: g('citta'), prov: g('prov').toUpperCase().slice(0, 2), codRH: rhPulito(g('codRH')), note: g('note')
   };
 }
 /* solo i campi che il modulo mostra davvero (gli altri restano quelli della scheda) */
@@ -631,12 +631,14 @@ function mountAnagrafica(){
       <select id="anaCity" class="ana-city" aria-label="Filtra per città"></select></div>
     <div id="anaList"></div>`;
 }
+const rhCardHtml = c => c.codRH ? `<p class="meta"><b>Codice RH:</b> <span class="mono">${esc(c.codRH)}</span></p>` : '';
 function condoCard(c, nj){
   const ind = indirizzoCliente(c), ms = manutStato(c), sameAmm = c.ammNome ? clienti.filter(x => x.tipo === 'condominio' && norm(x.ammNome || '') === norm(c.ammNome)).length : 0;
   return `<article class="worker c2">
     <div class="head"><div class="av" aria-hidden="true">${ic('condo', 18)}</div>
       <div><h3>${esc(c.ragione || '')}</h3><p class="meta">${c.cf ? 'C.F. ' + esc(c.cf) : 'Codice fiscale non inserito'}${c.scale ? ' · ' + esc(c.scale) : ''}</p></div></div>
     ${ind ? `<p class="meta">${esc(ind)}</p>` : ''}
+    ${rhCardHtml(c)}
     ${c.ammNome ? `<p class="meta"><b>Amministratore:</b> ${esc(c.ammNome)}${c.ammCell || c.ammTel ? ' · ' + esc(c.ammCell || c.ammTel) : ''}${sameAmm > 1 ? ` · <button class="linkbtn" data-act="amm-filter" data-name="${esc(c.ammNome)}">${sameAmm} condomini</button>` : ''}</p>` : ''}
     ${c.refNome || c.refTel ? `<p class="meta"><b>Sul posto:</b> ${esc([c.refNome, c.refTel].filter(Boolean).join(' · '))}</p>` : ''}
     <p class="meta">${plural((c.impianti || []).length, 'impianto', 'impianti')} · ${plural(nj.length, 'intervento', 'interventi')}${c.ritenuta ? ' · ritenuta 4%' : ''}${Number(c.ivaDef) === 10 ? ' · IVA 10%' : ''}</p>
@@ -658,6 +660,7 @@ function cliCard(c){
     <div class="head"><div class="av" aria-hidden="true">${ic(c.tipo === 'azienda' ? 'building' : 'user', 18)}</div>
       <div><h3>${esc(nomeCliente(c))}</h3><p class="meta">${c.tipo === 'azienda' ? 'P.IVA ' + esc(c.piva || '—') : (c.cf ? 'C.F. ' + esc(c.cf) : 'Privato')}${c.tipo === 'azienda' && c.referente ? ' · ' + esc(c.referente) : ''}</p></div></div>
     ${ind ? `<p class="meta">${esc(ind)}</p>` : ''}
+    ${rhCardHtml(c)}
     ${c.telefono || c.email ? `<p class="meta">${[c.telefono, c.email].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
     <p class="meta">${plural((c.impianti || []).length, 'impianto', 'impianti')} · ${plural(nj.length, 'intervento', 'interventi')}${da.length ? ' · ' + esc(fmtEur(sum)) + ' da pre-fatturare' : ''}</p>
     ${(() => { const ms = manutStato(c); return ms ? `<p class="meta ${ms.scaduta ? 'warnx' : ''}">${ms.scaduta ? 'Manutenzione scaduta il ' : 'Prossima manutenzione: '}${esc(dmy(ms.data))}${ms.imp.posizione ? ' (' + esc(ms.imp.posizione) + ')' : ''}</p>` : ''; })()}
@@ -763,17 +766,20 @@ async function cliUnisci(k){
   const keepId = anaUnisci && anaUnisci.k === k ? anaUnisci.keep : g.l.slice().sort((a, b) => cliPeso(b) - cliPeso(a))[0].id;
   const keep = clienteById(keepId), altri = g.l.filter(c => c.id !== keepId); if (!keep || !altri.length) return;
   anaUnisci = null;
-  const m = Object.assign({}, keep);
+  const m = Object.assign({}, keep), altriRH = [];
   altri.forEach(o => { Object.keys(o).forEach(f => { if (['id', 'agg', 'tipo'].includes(f)) return; const v = o[f];
     if (f === 'impianti' || f === 'matInst') { if (Array.isArray(v) && v.length) { const ids = new Set((m[f] || []).map(x => x && x.id)); m[f] = (m[f] || []).concat(v.filter(x => !x || !x.id || !ids.has(x.id))); } return; }
+    if (f === 'codRH') { const n = rhPulito(v), t = rhPulito(m.codRH); if (n && !t) m.codRH = n; else if (n && n !== t && !altriRH.includes(n)) altriRH.push(n); return; }   // codici diversi: l'altro va nelle note
     if (f === 'note' && v && m.note && !String(m.note).includes(v)) { m.note = m.note + ' / ' + v; return; }
     if ((m[f] === undefined || m[f] === null || m[f] === '') && v !== undefined && v !== null && v !== '') m[f] = v; }); });
+  altriRH.forEach(n => { m.note = (m.note ? m.note + ' / ' : '') + 'Altro codice RH: ' + n; });
   const i = clienti.findIndex(x => x.id === keepId); if (i >= 0) clienti[i] = m;
   if (clientiCompleti) { const ci = clientiCompleti.findIndex(x => x.id === keepId); if (ci >= 0) clientiCompleti[ci] = m; }
   persist('clienti', m);
   /* interventi in memoria: cambio solo il collegamento (il nome scritto nell'intervento resta com'era) */
   const ids = new Set(altri.map(c => c.id)); let n = 0;
   jobs.forEach(j => { if (ids.has(j.clienteId)) { j.clienteId = keepId; persist('interventi', j); n++; } });
+  rhAggiornaJobs(keepId);   // codice RH preso da una delle altre schede
   rips.concat(cens).forEach(j => { if (ids.has(j.clienteId)) { j.clienteId = keepId; n++; if (usingDb && fb) fb.updateDoc(fb.doc(fb.db, 'interventi', j.id), {clienteId: keepId, agg: fb.serverTimestamp()}).catch(() => {}); } });
   /* interventi vecchi non in memoria: li cerco per clienteId (1 lettura per intervento trovato) */
   if (usingDb && fb) for (const o of altri) { try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'interventi'), fb.where('clienteId', '==', o.id)));
@@ -807,6 +813,7 @@ function saveCliente(f){
   }
   clientiCacheSave();
   const n = linkJobsByName(c);
+  if (rhPulito(pv && pv.codRH) !== rhPulito(c.codRH)) rhAggiornaJobs(c.id);
   /* nome cambiato: lo aggiorno solo negli interventi ancora da fare (quelli chiusi o già in pre-fattura restano com'erano) */
   if (pv && nomeCliente(pv) !== nome) jobs.forEach(j => { if (j.clienteId === c.id && j.cliente !== nome && !isClosed(stOf(j)) && !j.preFatturaId) { j.cliente = nome; persist('interventi', j); } });
   const w = clienteWarnings(c);

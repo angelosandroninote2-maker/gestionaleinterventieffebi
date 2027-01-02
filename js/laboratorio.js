@@ -1,4 +1,4 @@
-/* Laboratorio: pagine Motori e Centraline dell'ufficio (gruppi, scheda laterale, «Avvisa in fila», nuova riparazione a 3 passi, Storico, lettura del foglio A4 con la pistola). */
+/* Laboratorio: pagine Motori e Centraline dell'ufficio (gruppi, scheda laterale, «Avvisa in fila», nuova riparazione a 3 passi, Non riparabili, Storico, lettura del foglio A4 con la pistola). */
 'use strict';
 /* ---------- laboratorio (motori e centraline) ----------
    Stesso codice per tutti e due: k = 'rip' (motori, elenco rips) oppure 'cen' (centraline, elenco cens).
@@ -11,9 +11,9 @@ const LAB = {
     chi: 'Di chi è la centralina?', che: 'Che centralina è?', ripara: 'Ripara le centraline', nessunoT: 'Nessuna centralina in riparazione', nessunoS: 'Nessuna centralina consegnata',
     torna: '‹ Torna alle centraline', manca: 'Scrivi il modello della centralina.', list: () => cens, worker: () => cenWorker(), flag: 'riparaC', wa: r => cenWaText(r), num: () => cenNum()}
 };
-const LAB_VIS = {c: 5, r: 5, t: 15, s: 30}, LAB_PIU = {c: 20, r: 20, t: 30, s: 30};
+const LAB_VIS = {c: 5, r: 5, t: 15, s: 30, n: 30}, LAB_PIU = {c: 20, r: 20, t: 30, s: 30, n: 30};
 const LAB_RE = /^[RC]-\d{4}-\d{3,}$/i;
-const labStato = () => ({q: '', choose: null, wChg: false, flt: 'tutti', storico: false, more: Object.assign({}, LAB_VIS), pan: null, anim: false, fila: null});
+const labStato = () => ({q: '', choose: null, wChg: false, flt: 'tutti', storico: false, nonrip: false, more: Object.assign({}, LAB_VIS), pan: null, anim: false, fila: null});
 const labS = {rip: labStato(), cen: labStato()};
 const labK = () => view === 'riparazioni' ? 'rip' : view === 'centraline' ? 'cen' : null;
 const labDraft = k => k === 'cen' ? cenDraft : ripDraft;
@@ -28,18 +28,20 @@ function labGg(s){
 }
 const labDm = s => { if (!s) return ''; const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(s) ? s + 'T00:00:00' : s); return isNaN(d) ? '' : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
 const labCerca = r => norm([r.num, r.cliente, r.modello, r.matricola].join(' '));
-/* i quattro gruppi, già filtrati dalla ricerca (q mancante = ricerca della pagina; '' = tutti) */
+/* i cinque gruppi (n = non riparabili ancora in casa, v86), già filtrati dalla ricerca (q mancante = ricerca della pagina; '' = tutti) */
 function labGruppi(k, q){
   const s = norm(String(q === undefined ? labS[k].q : q).trim());
-  const g = {c: [], r: [], t: [], s: []};
+  const g = {c: [], r: [], t: [], s: [], n: []};
   LAB[k].list().forEach(r => {
     if (s && labCerca(r).indexOf(s) < 0) return;
     if (r.consegnato) g.s.push(r);
-    else if (r.stato === 'fatto' || r.stato === 'non_fatto') (r.avvisatoIl ? g.r : g.c).push(r);
+    else if (r.stato === 'non_fatto') g.n.push(r);
+    else if (r.stato === 'fatto') (r.avvisatoIl ? g.r : g.c).push(r);
     else g.t.push(r);
   });
   const by = (f, desc) => (a, b) => { const x = String(a[f] || ''), y = String(b[f] || ''); return (desc ? y.localeCompare(x) : x.localeCompare(y)) || String(a.num || '').localeCompare(String(b.num || '')); };
   g.c.sort(by('esitoIl')); g.r.sort(by('avvisatoIl')); g.t.sort(by('data')); g.s.sort(by('consegnaIl', true));
+  { const e = by('esitoIl'); g.n.sort((a, b) => (a.avvisatoIl ? 1 : 0) - (b.avvisatoIl ? 1 : 0) || e(a, b)); }   // prima i clienti da avvisare
   return g;
 }
 const ripGruppi = q => labGruppi('rip', q);
@@ -50,11 +52,11 @@ const labFaTxt = n => n === 0 ? 'oggi' : n === 1 ? 'ieri' : n + ' gg fa';
 const labMarca = (r, m) => new RegExp(m, 'i').test(r.modello || '');
 /* ---------- pagina ---------- */
 function viewLab(k){
-  const C = LAB[k], S = labS[k], tutti = labGruppi(k, ''), casa = tutti.c.length + tutti.r.length + tutti.t.length;
+  const C = LAB[k], S = labS[k], tutti = labGruppi(k, ''), casa = tutti.c.length + tutti.r.length + tutti.t.length + tutti.n.length, dentro = S.storico || S.nonrip;
   document.body.classList.toggle('lab-lock', !!(S.pan || S.fila));
   const h = `<div class="lab" data-k="${k}">
   <div class="pagehead lab-head"><div><h2>${C.titolo}</h2><p class="sub">Laboratorio · ${casa} ${C.tanti} in casa</p></div>
-    <div class="lab-tools"><button type="button" class="lab-link lab-sto" data-act="lab-storico" data-on="${S.storico ? 0 : 1}">${S.storico ? C.torna : 'Storico ›'}</button>
+    <div class="lab-tools">${dentro ? '' : `<button type="button" class="btn lab-nr" data-act="lab-nonrip" data-on="1">${ic('archive', 16)}Non riparabili (${tutti.n.length}) ›</button>`}<button type="button" class="lab-link lab-sto" data-act="${S.nonrip ? 'lab-nonrip' : 'lab-storico'}" data-on="${dentro ? 0 : 1}">${dentro ? C.torna : 'Storico ›'}</button>
       <label class="lab-q"><span class="sr-only">Cerca</span>${ic('search', 16)}<input id="${C.sid}Search" type="search" value="${esc(S.q)}" placeholder="Cerca o spara il codice del foglio A4…" autocomplete="off" enterkeyhint="search"></label>
       <button class="btn primary" data-act="lab-new">${ic('plus', 16)}Nuova riparazione</button></div></div>
   <div id="${C.sid}List">${labListHtml(k)}</div>
@@ -69,6 +71,7 @@ function viewCentraline(){ return viewLab('cen'); }
 function labListHtml(k){
   const S = labS[k], g = labGruppi(k);
   if (S.storico) return labStoricoHtml(k, g);
+  if (S.nonrip) return labNonripHtml(k, g);
   const C = LAB[k], wk = C.worker(), vecchi = g.r.filter(r => labGg(r.avvisatoIl) >= 7).length, fermi = g.t.filter(labFermo).length;
   const kp = (cls, act, x, n, l, sub, extra) => `<button type="button" class="lab-k ${cls}" data-act="${act}" ${x}${extra || ''}><span class="lab-kn">${n}</span><span class="lab-kl">${l}</span>${sub ? `<small>${sub}</small>` : ''}</button>`;
   return `<div class="lab-kpis">
@@ -81,13 +84,13 @@ function labListHtml(k){
 }
 const labPiu = (g, n, tot) => tot > n ? `<button type="button" class="lab-link lab-piu" data-act="lab-more" data-g="${g}">Mostra altri ${Math.min(LAB_PIU[g], tot - n)}</button>` : '';
 const labNum = r => `<span class="mono">${esc(r.num || '')}</span>`;
-function labRiga(r, stato, azione){
-  return `<div class="lab-row"><button type="button" class="lab-rm" data-act="lab-open" data-id="${esc(r.id)}"><strong>${esc(r.modello)} · ${esc(r.cliente)}</strong><small>${labNum(r)} · ${stato}</small></button>
+function labRiga(r, stato, azione, motivo){
+  return `<div class="lab-row"><button type="button" class="lab-rm" data-act="lab-open" data-id="${esc(r.id)}"><strong>${esc(r.modello)} · ${esc(r.cliente)}</strong><small>${labNum(r)} · ${stato}</small>${motivo ? `<small class="lab-mot">${esc(motivo)}</small>` : ''}</button>
     ${azione}<button type="button" class="icon-btn lab-dots" data-act="lab-open" data-id="${esc(r.id)}" aria-label="Altre azioni">${ic('more', 18)}</button></div>`;
 }
 /* riga «Da chiamare»: solo le ore (niente totale: nella lista sarebbe parziale, quello completo è nella scheda) */
 const labOre = v => { v = Number(v) || 0; if (!v) return ''; const h = Math.floor(v), m = Math.round((v - h) * 60); return h ? h + 'h' + (m ? ' ' + m : '') : m + ' min'; };
-function labStatoC(r){ if (r.stato === 'non_fatto') return '<span class="lab-t bad">Non riparabile</span>'; const o = labOre((hoursOf(r) || {}).ore); return `<span class="lab-t ok">Riparato${o ? ' · ' + o : ''}</span>`; }
+function labStatoC(r){ const o = labOre((hoursOf(r) || {}).ore); return `<span class="lab-t ok">Riparato${o ? ' · ' + o : ''}</span>`; }
 function labAzioneC(r){
   if (waNum(r.telefono)) return `<button type="button" class="btn small lab-wa" data-act="lab-wa" data-id="${esc(r.id)}">${ic('chat', 15)}WhatsApp</button>`;
   const t = telList(r.telefono)[0];
@@ -99,11 +102,12 @@ function labBoxC(k, l){
   return `<section class="panel lab-box" id="lab-g-c" aria-labelledby="lab-h-c"><div class="lab-bh"><h3 id="lab-h-c">Da chiamare · ${l.length}</h3>${wa >= 2 ? `<button type="button" class="lab-link" data-act="lab-fila">Avvisa in fila ›</button>` : ''}</div>
     ${l.length ? l.slice(0, n).map(r => labRiga(r, labStatoC(r), labAzioneC(r))).join('') + labPiu('c', n, l.length) : '<p class="lab-vuoto">Nessun cliente da chiamare</p>'}</section>`;
 }
+const labBtnCons = r => `<button type="button" class="btn small lab-cons" data-act="lab-cons" data-id="${esc(r.id)}">${ic('check', 15)}Consegnato</button>`;
 function labBoxR(k, l){
   const S = labS[k], n = S.more.r;
   return `<section class="panel lab-box" id="lab-g-r" aria-labelledby="lab-h-r"><div class="lab-bh"><h3 id="lab-h-r">Da ritirare · ${l.length} <span>· i più vecchi prima</span></h3></div>
     ${l.length ? l.slice(0, n).map(r => { const d = labGg(r.avvisatoIl);
-      return labRiga(r, `<span class="lab-t ${d >= 7 ? 'bad' : 'warn'}">avvisato ${labFaTxt(d)}</span>`, `<button type="button" class="btn small lab-cons" data-act="lab-cons" data-id="${esc(r.id)}">${ic('check', 15)}Consegnato</button>`); }).join('') + labPiu('r', n, l.length)
+      return labRiga(r, `<span class="lab-t ${d >= 7 ? 'bad' : 'warn'}">avvisato ${labFaTxt(d)}</span>`, labBtnCons(r)); }).join('') + labPiu('r', n, l.length)
       : '<p class="lab-vuoto">Nessun ritiro in attesa</p>'}</section>`;
 }
 function labBoxT(k, all){
@@ -121,6 +125,13 @@ function labStoricoHtml(k, g){
   const C = LAB[k], S = labS[k], l = g.s, n = S.more.s;
   return `<section class="panel lab-box lab-storico" aria-labelledby="lab-h-s"><div class="lab-bh"><h3 id="lab-h-s">Storico · ${l.length} consegnat${k === 'cen' ? 'e' : 'i'}</h3><button type="button" class="lab-link" data-act="lab-storico" data-on="0">${C.torna}</button></div>
     ${l.length ? l.slice(0, n).map(r => labRiga(r, `<span class="lab-t">consegnato il ${esc(labDm(r.consegnaIl) || '—')}</span>`, '')).join('') + labPiu('s', n, l.length) : `<p class="lab-vuoto">${C.nessunoS}</p>`}</section>`;
+}
+/* cartella «Non riparabili» (v86): ancora in casa, prima i clienti da avvisare */
+function labNonripHtml(k, g){
+  const S = labS[k], l = g.n, n = S.more.n, av = l.filter(r => !r.avvisatoIl).length;
+  return `<section class="panel lab-box lab-storico lab-nonrip" aria-labelledby="lab-h-n"><div class="lab-bh"><h3 id="lab-h-n">Non riparabili · ${l.length} <span>· ${av} da avvisare</span></h3></div>
+    ${l.length ? l.slice(0, n).map(r => labRiga(r, r.avvisatoIl ? `<span class="lab-t lab-avv">avvisato ${labFaTxt(labGg(r.avvisatoIl))}</span>` : '<span class="lab-t bad">da avvisare</span>', r.avvisatoIl ? labBtnCons(r) : labAzioneC(r), r.noteLavoratore)).join('') + labPiu('n', n, l.length)
+      : `<p class="lab-vuoto">${S.q ? 'Nessun risultato con questa ricerca' : k === 'cen' ? 'Nessuna centralina non riparabile' : 'Nessun motore non riparabile'}</p>`}</section>`;
 }
 function labFootHtml(k){
   const C = LAB[k], S = labS[k], wk = C.worker(), act = workers.filter(w => w.attivo !== false), cur = S.choose === null ? (wk ? wk.id : '') : S.choose;
@@ -269,7 +280,7 @@ function labFocusQ(k){
 function labFocus(sel){ setTimeout(() => { const e = document.querySelector(sel); if (e) e.focus({preventScroll: true}); }, 0); }
 /* chiamata da go(): cambiando pagina si chiude tutto */
 function labReset(){
-  ['rip', 'cen'].forEach(k => { const S = labS[k]; S.pan = null; S.fila = null; S.wChg = false; S.choose = null; });
+  ['rip', 'cen'].forEach(k => { const S = labS[k]; S.pan = null; S.fila = null; S.wChg = false; S.choose = null; S.nonrip = false; });
   ripDraft = null; cenDraft = null; ripMatId = '';
   document.body.classList.remove('lab-lock');
   labUnpush();
@@ -320,7 +331,7 @@ function labScan(k, txt){
   const v = txt.trim().toUpperCase(), tk = v[0] === 'C' ? 'cen' : 'rip';
   const r = LAB[tk].list().find(x => String(x.num || '').toUpperCase() === v);
   if (!r) { toast('Nessuna riparazione con numero ' + v); const i = document.getElementById(LAB[k].sid + 'Search'); if (i) i.select(); return; }
-  labS[k].q = ''; labS[tk].q = ''; labS[tk].storico = false;
+  labS[k].q = ''; labS[tk].q = ''; labS[tk].storico = false; labS[k].nonrip = false; labS[tk].nonrip = false;
   if (tk !== k) go(LAB[tk].view);
   labApri(tk, r.id);
 }
@@ -340,10 +351,11 @@ function labClick(t){
       if (t.classList.contains('lab-k')) { const e = document.getElementById('lab-g-t'); if (e) e.scrollIntoView({behavior: 'smooth', block: 'start'}); } break;
     }
     case 'lab-more': { const g = t.dataset.g; S.more[g] += LAB_PIU[g]; const l = $('#' + C.sid + 'List'); if (l) l.innerHTML = labListHtml(k); break; }
-    case 'lab-storico': S.storico = t.dataset.on === '1'; S.more.s = LAB_VIS.s; render(); window.scrollTo(0, 0); break;
-    case 'lab-wa': if (r && labWa(k, r)) { render(); toast('Messaggio aperto: ' + r.cliente + ' è tra «Da ritirare».'); } break;
+    case 'lab-nonrip': S.nonrip = t.dataset.on === '1'; S.storico = false; S.more.n = LAB_VIS.n; render(); window.scrollTo(0, 0); break;
+    case 'lab-storico': S.storico = t.dataset.on === '1'; S.nonrip = false; S.more.s = LAB_VIS.s; render(); window.scrollTo(0, 0); break;
+    case 'lab-wa': if (r && labWa(k, r)) { render(); toast('Messaggio aperto: ' + r.cliente + (r.stato === 'non_fatto' ? ' resta tra i «Non riparabili».' : ' è tra «Da ritirare».')); } break;
     case 'lab-avv': if (r) { r.avvisatoIl = new Date().toISOString(); ripWrite(r); render(); toast('Segnato avvisato: ' + r.cliente + '.'); } break;
-    case 'lab-unavv': if (r) { r.avvisatoIl = ''; ripWrite(r); render(); toast('Tolto «avvisato»: torna tra «Da chiamare».'); } break;
+    case 'lab-unavv': if (r) { r.avvisatoIl = ''; ripWrite(r); render(); toast(r.stato === 'non_fatto' ? 'Tolto «avvisato»: resta tra i «Non riparabili».' : 'Tolto «avvisato»: torna tra «Da chiamare».'); } break;
     case 'lab-cons': if (r) { r.consegnato = true; r.consegnaIl = new Date().toISOString(); ripWrite(r); render(); toast('Consegnato: ' + r.num + '.', 'Annulla', () => { r.consegnato = false; ripWrite(r); render(); }); } break;
     case 'lab-unc': if (r) { r.consegnato = false; ripWrite(r); render(); toast('Consegna annullata.'); } break;
     case 'lab-label': if (r) ripLabel(r); break;

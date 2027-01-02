@@ -128,6 +128,7 @@ function impAllineaAperti(){
       if (!j[k]) return; const r = impById(j[k]); if (!r) return;
       const x = impRiass(r.imp); if (impSig(j[s]) !== impSig(x)) { j[s] = x; ch = true; }
     });
+    if (rhCambia(j)) ch = true;   // codice RH del cliente (v86), anche senza impianto
     if (ch) { persist('interventi', j); n++; }
   });
   return n;

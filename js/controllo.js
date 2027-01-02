@@ -119,6 +119,7 @@ function ctlFunzioni(){
   t('Assegna', () => { viewAssegna(); });
   t('Da programmare', () => { viewDaProgrammare(); });
   if (role === 'titolare') t('Utenti', () => { viewUtenti(); });
+  t('Codici', () => { rhListHtml(); });
   t('Manuali', () => { viewManuali(); });
   t('Motori', () => { viewRiparazioni(); });
   t('Centraline', () => { viewCentraline(); });

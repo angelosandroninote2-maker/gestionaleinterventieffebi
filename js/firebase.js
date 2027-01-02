@@ -203,7 +203,7 @@ async function fbWrite(coll, item){
       return;
     }
     if (item.workerId && (srvSnap[item.id] || {}).workerId !== item.workerId) item.assegnatoIl = new Date().toISOString();
-    if (!item.rip && !item.mul && !isClosed(stOf(item))) impRiassAgg(item);   // riassunto dell'impianto per il lavoratore sempre fresco (anche quando si assegna)
+    if (!item.rip && !item.mul && !isClosed(stOf(item))) { impRiassAgg(item); rhAgg(item); }   // riassunto dell'impianto e codice RH per il lavoratore sempre freschi (anche quando si assegna)
     const base = cleanObj(item), fat = {};
     FATT_KEYS.forEach(k => { if (k in base) { fat[k] = base[k]; delete base[k]; } });
     base.agg = fb.serverTimestamp();   // copia locale degli interventi: si scaricano solo i cambiati
@@ -981,36 +981,82 @@ function cenWRender(){
 }
 /* ---- manuali di installazione (link a Google Drive): l'elenco è copiato nella scheda di ogni lavoratore, che già legge la propria ---- */
 const MAN_MAX = 200;
-let manDraft = {t: '', u: '', c: '', b: ''}, manQ = '', manOpen = false;
+let manDraft = {t: '', u: '', c: '', b: '', m: '', bm: '', a: ''}, manQ = '', manOpen = false;   // m, bm, a = marca nei due riquadri di aggiunta e in «Assegna ai selezionati»
+let manMk = '', manSel = new Set();   // marca scelta ('' = Tutti) e manuali con la spunta
+const MAN_CAMPI = {manT: 't', manU: 'u', manC: 'c', manB: 'b', manM: 'm', manN: 'bm', manA: 'a'};
+/* marche (v86): campo m del manuale; se manca si riconosce dal titolo o dalla categoria (solo calcolo, non si scrive nulla) */
+const MAN_MARCHE = ['BFT', 'SOMFY', 'FAAC', 'NICE', 'CAME', 'DITEC', 'BENINCA', 'GENIUS', 'ROGER', 'KEY', 'CARDIN', 'FADINI', 'TAU', 'V2'], MAN_SENZA = 'SENZA MARCA';
+function manMarcaPul(v){
+  const m = String(v || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 30).trim();
+  return m === MAN_SENZA ? '' : MAN_MARCHE.find(x => norm(x) === norm(m)) || m;
+}
 const manUrlOk = u => /^https?:\/\/[^\s<>"']{4,480}$/i.test(u);
 function manClean(x){
   if (!x || typeof x !== 'object') return null;
   const u = String(x.u || '').trim(), ti = String(x.t || '').trim().slice(0, 120); if (!ti || !manUrlOk(u)) return null;
-  return {id: str(x.id, 40).replace(/[^\w-]/g, '') || uid(), t: ti, u, c: String(x.c || '').trim().slice(0, 40)};
+  const r = {id: str(x.id, 40).replace(/[^\w-]/g, '') || uid(), t: ti, u, c: String(x.c || '').trim().slice(0, 40)}, m = manMarcaPul(x.m);
+  if (m) r.m = m;
+  return r;
 }
 function manList(){ let best = []; workers.forEach(w => { const l = Array.isArray(w.manuali) ? w.manuali : []; if (l.length > best.length) best = l; }); return best.map(manClean).filter(Boolean); }
 function manSave(list){ list = list.slice(0, MAN_MAX); workers.forEach(w => { w.manuali = list; persist('lavoratori', w); }); render(); }
 const manSort = (a, b) => a.t.localeCompare(b.t, 'it');
+/* marche da riconoscere: quelle già scritte nei manuali, più MAN_MARCHE */
+const manMarche = l => [...new Set(l.map(x => x.m).filter(Boolean).concat(MAN_MARCHE))].sort((a, b) => a.localeCompare(b, 'it'));
+const manParole = s => ' ' + norm(s).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+function manMarca(x, marche){
+  if (x.m) return x.m;
+  marche = marche || manMarche(manList());
+  for (const s of [manParole(x.t), manParole(x.c)]) {   // parola intera, prima nel titolo poi nella categoria; se sono più d'una vale la prima scritta
+    let best = '', pos = Infinity;
+    marche.forEach(m => { const w = manParole(m), i = w.trim() ? s.indexOf(w) : -1; if (i >= 0 && (i < pos || (i === pos && m.length > best.length))) { best = m; pos = i; } });
+    if (best) return best;
+  }
+  return MAN_SENZA;
+}
+/* elenco con la marca calcolata e pulsanti per marca (nascono dai manuali presenti) */
+function manConMarca(){ const l = manList(), ms = manMarche(l); return l.sort(manSort).map(x => ({x, mk: manMarca(x, ms)})); }
+function manBtnHtml(l){
+  const n = {}; l.forEach(r => { n[r.mk] = (n[r.mk] || 0) + 1; });
+  if (manMk && !n[manMk]) manMk = '';   // tolto l'ultimo manuale di quella marca: si torna a «Tutti»
+  const b = (k, t, q) => `<button type="button" class="man-mk" data-act="man-marca" data-m="${esc(k)}" aria-pressed="${manMk === k}"><span>${esc(t)}</span><small>${q}</small></button>`;
+  return `<div class="man-mks" role="group" aria-label="Marca">${b('', 'Tutti', l.length)}${Object.keys(n).filter(k => k !== MAN_SENZA).sort((a, c) => a.localeCompare(c, 'it')).map(k => b(k, k, n[k])).join('')}${n[MAN_SENZA] ? b(MAN_SENZA, 'Senza marca', n[MAN_SENZA]) : ''}</div>`;
+}
+const manSelTxt = () => manSel.size + (manSel.size === 1 ? ' selezionato' : ' selezionati');
+function manSpunta(id, on){   // senza ridisegnare la pagina: la spunta tiene il fuoco
+  if (on) manSel.add(id); else manSel.delete(id);
+  const b = $('#manBar'), n = $('#manSelN'); if (b) b.hidden = !manSel.size; if (n) n.textContent = manSelTxt();
+}
+function manAssegna(){
+  const m = manMarcaPul(manDraft.a); if (!m) { toast('Scrivi la marca da assegnare.'); return; }
+  const l = manList(); let n = 0; l.forEach(x => { if (manSel.has(x.id)) { x.m = m; n++; } });
+  if (!n) { toast('Spunta almeno un manuale.'); return; }
+  manSel.clear(); manDraft.a = ''; manSave(l); toast('Marca ' + m + ' assegnata a ' + n + (n === 1 ? ' manuale.' : ' manuali.'));
+}
 function viewManuali(){
-  const l = manList().sort(manSort);
+  const l = manConMarca(), btn = manBtnHtml(l), vis = l.filter(r => !manMk || r.mk === manMk).map(r => r.x);
+  { const c = new Set(l.map(r => r.x.id)); manSel.forEach(id => { if (!c.has(id)) manSel.delete(id); }); }
   return `<div class="pagehead"><div><h2>Manuali</h2><p class="sub">I lavoratori li trovano nella finestra «Manuali» del loro telefono</p></div></div>
   ${workers.length ? '' : '<div class="panel"><p class="muted">Prima inserisci almeno un lavoratore (scheda Lavoratori): i manuali vengono salvati nelle loro schede.</p></div>'}
+  <datalist id="manML">${manMarche(l.map(r => r.x)).map(m => `<option value="${esc(m)}"></option>`).join('')}</datalist>
   <div class="panel"><h2 class="panel-title">Aggiungi un manuale</h2>
     <label class="field"><span>Titolo</span><input id="manT" maxlength="120" value="${esc(manDraft.t)}" placeholder="Es. FAAC 740 - installazione" autocomplete="off"></label>
     <label class="field"><span>Link di Google Drive</span><input id="manU" type="url" maxlength="480" value="${esc(manDraft.u)}" placeholder="https://drive.google.com/…" autocomplete="off"></label>
+    <label class="field"><span>Marca</span><input id="manM" list="manML" maxlength="30" value="${esc(manDraft.m)}" placeholder="Es. BFT, CAME" autocomplete="off" autocapitalize="characters"></label>
     <label class="field"><span>Categoria (facoltativa)</span><input id="manC" maxlength="40" value="${esc(manDraft.c)}" placeholder="Es. Motori, Sbarre" autocomplete="off"></label>
     <div class="job-actions"><button class="btn primary" data-act="man-add">${ic('plus', 16)}Aggiungi</button></div></div>
   <div class="panel"><h2 class="panel-title">Aggiungi più manuali insieme</h2>
     <label class="field"><span>Una riga per manuale: link, spazio, titolo</span><textarea id="manB" rows="5" placeholder="https://drive.google.com/file/d/… ALCOR N">${esc(manDraft.b)}</textarea></label>
+    <label class="field"><span>Marca (uguale per tutti quelli dell’elenco)</span><input id="manN" list="manML" maxlength="30" value="${esc(manDraft.bm)}" placeholder="Es. BFT, CAME" autocomplete="off" autocapitalize="characters"></label>
     <div class="job-actions"><button class="btn" data-act="man-bulk">Aggiungi dall’elenco</button></div></div>
-  <div class="panel"><h2 class="panel-title">Elenco (${l.length})</h2>${l.length ? '<div class="rows">' + l.map(x => `<div class="row"><div class="row-main"><strong>${esc(x.t)}</strong>${x.c ? `<small>${esc(x.c)}</small>` : ''}</div>
+  <div class="panel"><h2 class="panel-title">Elenco (${l.length})</h2>${l.length ? btn + `<div class="man-bar" id="manBar"${manSel.size ? '' : ' hidden'}><b id="manSelN" aria-live="polite">${manSelTxt()}</b><label>Marca: <input id="manA" list="manML" maxlength="30" value="${esc(manDraft.a)}" autocomplete="off" autocapitalize="characters"></label><button type="button" class="btn primary" data-act="man-assegna">Assegna ai selezionati</button></div>` + '<div class="rows">' + vis.map(x => `<div class="row man-row"><input type="checkbox" class="man-chk" data-act="man-sel" data-id="${esc(x.id)}" aria-label="Seleziona ${esc(x.t)}"${manSel.has(x.id) ? ' checked' : ''}><div class="row-main"><strong>${esc(x.t)}</strong>${x.c ? `<small>${esc(x.c)}</small>` : ''}</div>
     <span style="display:flex;gap:6px;align-items:center"><a class="btn small" href="${esc(x.u)}" target="_blank" rel="noopener">Apri</a><button class="icon-btn small" data-act="man-del" data-id="${esc(x.id)}" aria-label="Togli il manuale">${ic('x', 16)}</button></span></div>`).join('') + '</div>' : '<p class="muted">Nessun manuale inserito.</p>'}</div>`;
 }
 function manResHtml(){
-  const all = manList(), q = manQ.trim().toLowerCase();
+  const all = manConMarca(), q = manQ.trim().toLowerCase();
   if (!all.length) return '<p class="muted">Nessun manuale disponibile. Li aggiunge l’ufficio.</p>';
-  const l = all.filter(x => !q || (x.t + ' ' + x.c).toLowerCase().indexOf(q) >= 0).sort(manSort);
-  return l.length ? l.map(x => `<a class="w-row" href="${esc(x.u)}" target="_blank" rel="noopener"><span><strong>${esc(x.t)}</strong>${x.c ? `<small>${esc(x.c)}</small>` : ''}</span><span class="w-go" aria-hidden="true">›</span></a>`).join('') : '<p class="muted">Nessun manuale corrisponde alla ricerca.</p>';
+  const btn = manBtnHtml(all), l = all.filter(r => (!manMk || r.mk === manMk) && (!q || (r.x.t + ' ' + r.x.c + ' ' + (r.x.m || '')).toLowerCase().indexOf(q) >= 0)).map(r => r.x);
+  return btn + (l.length ? l.map(x => `<a class="w-row" href="${esc(x.u)}" target="_blank" rel="noopener"><span><strong>${esc(x.t)}</strong>${x.c ? `<small>${esc(x.c)}</small>` : ''}</span><span class="w-go" aria-hidden="true">›</span></a>`).join('') : '<p class="muted">Nessun manuale corrisponde alla ricerca.</p>');
 }
 function manRender(){
   let o = $('#manOverlay');
@@ -1106,6 +1152,7 @@ function wSheetHtml(j){
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Intervento">
     <div class="sheet-head"><div><p class="eyebrow">${esc(j.tipo || 'Intervento')}${j.durata ? ' · ' + esc(fmtDur(j.durata)) : ''}</p><h2>${esc(j.cliente)}</h2>${isUrg(j) ? `<div style="margin-top:6px">${tagsOf(j)}</div>` : ''}</div>
       <button class="icon-btn" data-act="w-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
+    ${j.codRH ? `<div class="rh-wbox"><span>CODICE RH</span><b>${esc(j.codRH)}</b></div>` : ''}
     ${wStatoHtml(j, st)}
     ${wMatOpen(j) ? '' : wMatHtml(j)}
     ${j.via ? `<p class="line" style="margin:12px 0 0">${ic('pin', 16)}<span>${esc(j.via)}</span></p>` : ''}

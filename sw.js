@@ -1,9 +1,9 @@
 /* Service worker: l'app si apre anche con poco campo. Non intercetta mai i dati (Firestore/Auth). */
-const VERSION = 'v85';
+const VERSION = 'v86';
 const SHELL = 'shell-' + VERSION, SDK = 'sdk-' + VERSION;
 const SHELL_FILES = ['./', 'index.html', 'css/base.css', 'css/grafica.css',
   'js/base.js', 'js/interventi.js', 'js/clienti-fatture.js', 'js/ordine-bft.js', 'js/magazzino.js', 'js/notifiche.js',
-  'js/eventi.js', 'js/firebase.js', 'js/laboratorio.js', 'js/impianti.js', 'js/chiusura.js', 'js/furgone.js', 'js/controllo.js', 'js/avvio.js',
+  'js/eventi.js', 'js/firebase.js', 'js/laboratorio.js', 'js/impianti.js', 'js/codici.js', 'js/chiusura.js', 'js/furgone.js', 'js/controllo.js', 'js/avvio.js',
   'fonts/ibm-plex-sans.woff2', 'fonts/ibm-plex-mono-500.woff2', 'fonts/ibm-plex-mono-600.woff2',
   'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon-48.png', 'babbo-natale.webp', 'babbo-natale-birra.webp'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting())); });

@@ -635,6 +635,8 @@ function saveJob(f, mode){
     if (role === 'titolare' || canWrite || !daRiprogr(stOf(old))) { giornataArchivia(old, j); riprogrAzzera(j); }
   }
   if (!j.notePrec) delete j.notePrec;
+  if (old && (old.clienteId || '') !== (j.clienteId || '')) delete j.codRH;   // cliente cambiato: mai il codice di quello di prima
+  rhAgg(j);
   impRiassAgg(j); if (!j.impiantoId) delete j.impiantoId; if (!j.impiantoId2) delete j.impiantoId2;   // riassunto dell'impianto per il lavoratore
   const i = jobs.findIndex(x => x.id === j.id);
   if (i >= 0) jobs[i] = j; else jobs.push(j);
@@ -880,6 +882,7 @@ function cleanCliente(o){
   const c = {id, tipo: o.tipo === 'azienda' || o.tipo === 'condominio' ? o.tipo : 'privato', nome: str(o.nome, 80), cognome: str(o.cognome, 80), ragione: str(o.ragione, 120),
     piva: str(o.piva, 11), cf: str(o.cf, 16), sdi: str(o.sdi, 7), pec: str(o.pec, 120), referente: str(o.referente, 80), telefono: str(o.telefono, 40),
     email: str(o.email, 120), via: str(o.via, 200), cap: str(o.cap, 5), citta: str(o.citta, 80), prov: str(o.prov, 2), note: str(o.note, 500)};
+  { const v = rhPulito(o.codRH); if (v) c.codRH = v; }
   if (c.tipo === 'condominio') {
     ['scale', 'ammNome', 'ammTel', 'ammCell', 'ammEmail', 'ammPec', 'ammIndirizzo', 'refNome', 'refTel', 'accesso', 'noteTecnico', 'intestazione'].forEach(k => { c[k] = str(o[k], 200); });
     c.ivaDef = Number(o.ivaDef) === 10 ? 10 : 22; c.ritenuta = !!o.ritenuta;

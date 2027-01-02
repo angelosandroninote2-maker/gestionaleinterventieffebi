@@ -12,6 +12,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t) return;
   if (t.dataset.act.indexOf('lab-') === 0) { labClick(t); return; }   // Motori e Centraline (js/laboratorio.js)
   if (t.dataset.act.indexOf('ipa-') === 0) { impClick(t); return; }   // Parco impianti (js/impianti.js)
+  if (t.dataset.act.indexOf('rh-') === 0) { rhClick(t); return; }   // Codici RH (js/codici.js)
   const id = t.dataset.id;
   switch (t.dataset.act) {
     case 'go': go(t.dataset.view); break;
@@ -121,7 +122,7 @@ document.addEventListener('click', e => {
     case 'fur-clear': furClearAsk(); break;
     case 'fur-clear-no': furSheetClose(); break;
     case 'fur-clear-ok': furClearOk(); break;
-    case 'man-open': manOpen = true; manQ = ''; manRender(); break;
+    case 'man-open': manOpen = true; manQ = ''; manMk = ''; manRender(); break;
     case 'man-close': manOpen = false; manRender(); break;
     case 'man-add': {
       const ti = manDraft.t.trim(), u = manDraft.u.trim();
@@ -131,16 +132,20 @@ document.addEventListener('click', e => {
       const l = manList();
       if (l.some(x => x.u === u)) { toast('Questo link è già nell’elenco.'); break; }
       if (l.length >= MAN_MAX) { toast('Hai raggiunto il massimo di ' + MAN_MAX + ' manuali.'); break; }
-      const c = manDraft.c.trim().slice(0, 40); manDraft.t = manDraft.u = manDraft.c = '';
-      manSave(l.concat([{id: uid(), t: ti.slice(0, 120), u, c}])); toast('Manuale aggiunto.'); break;
+      const c = manDraft.c.trim().slice(0, 40), x = {id: uid(), t: ti.slice(0, 120), u, c}, m = manMarcaPul(manDraft.m); if (m) x.m = m;
+      manDraft.t = manDraft.u = manDraft.c = manDraft.m = '';
+      manSave(l.concat([x])); toast('Manuale aggiunto.'); break;
     }
     case 'man-bulk': {
       if (!workers.length) { toast('Prima inserisci i lavoratori.'); break; }
-      const l = manList(), seen = new Set(l.map(x => x.u)); let n = 0, bad = 0;
-      String(manDraft.b).split(/\r?\n/).forEach(r => { r = r.trim(); if (!r) return; const m = /^(https?:\/\/\S+)\s+(.+)$/i.exec(r); if (!m || !manUrlOk(m[1])) { bad++; return; } if (seen.has(m[1]) || l.length >= MAN_MAX) return; seen.add(m[1]); l.push({id: uid(), t: m[2].trim().slice(0, 120), u: m[1], c: ''}); n++; });
+      const l = manList(), seen = new Set(l.map(x => x.u)), mk = manMarcaPul(manDraft.bm); let n = 0, bad = 0;
+      String(manDraft.b).split(/\r?\n/).forEach(r => { r = r.trim(); if (!r) return; const m = /^(https?:\/\/\S+)\s+(.+)$/i.exec(r); if (!m || !manUrlOk(m[1])) { bad++; return; } if (seen.has(m[1]) || l.length >= MAN_MAX) return; seen.add(m[1]); l.push(Object.assign({id: uid(), t: m[2].trim().slice(0, 120), u: m[1], c: ''}, mk ? {m: mk} : {})); n++; });
       if (!n) { toast(bad ? 'Nessuna riga valida: scrivi il link, uno spazio e il titolo.' : 'Nessun manuale nuovo.'); break; }
-      manDraft.b = ''; manSave(l); toast(n + (n === 1 ? ' manuale aggiunto' : ' manuali aggiunti') + (bad ? ' (' + bad + ' righe non valide saltate)' : '') + '.'); break;
+      manDraft.b = manDraft.bm = ''; manSave(l); toast(n + (n === 1 ? ' manuale aggiunto' : ' manuali aggiunti') + (bad ? ' (' + bad + ' righe non valide saltate)' : '') + '.'); break;
     }
+    case 'man-marca': manMk = t.dataset.m || ''; manSel.clear(); if (manOpen) manRender(); else render(); break;
+    case 'man-sel': manSpunta(t.dataset.id, t.checked); break;
+    case 'man-assegna': manAssegna(); break;
     case 'man-del': { const m = manList().find(x => x.id === t.dataset.id); if (m) toast('Togliere «' + m.t + '»?', 'Togli', () => manSave(manList().filter(x => x.id !== m.id))); break; }
     case 'w-open': wOpenId = id; render(); break;
     case 'w-close': wOpenId = null; render(); break;
@@ -464,10 +469,11 @@ document.addEventListener('input', e => {
   if (t.id === 'mulTesto') { mulTxt = t.value; mulDirty = true; return; }
   if (t.id === 'mulWtesto') { mulWTxt = t.value; mulWDirty = true; return; }
   if (labInput(t)) return;   // Motori e Centraline: ricerca, modulo, chi ripara (js/laboratorio.js)
+  if (rhInput(t)) return;    // Codici RH: ricerca e codice nella riga (js/codici.js)
   if (impInput(t)) return;   // Parco impianti: ricerca, indirizzo/Maps, motore dal catalogo (js/impianti.js)
   if (t.id === 'ripWnote') { ripNote = t.value; return; }
   if (t.id === 'cenWnote') { cenNote = t.value; return; }
-  if (t.id && /^man[TUCB]$/.test(t.id)) { manDraft[{manT: 't', manU: 'u', manC: 'c', manB: 'b'}[t.id]] = t.value; return; }
+  if (MAN_CAMPI[t.id]) { manDraft[MAN_CAMPI[t.id]] = t.value; return; }
   if (t.id === 'manQ') { manQ = t.value; const r = $('#manRes'); if (r) r.innerHTML = manResHtml(); return; }
   if (stoAdd && t.id && /^sto(Q|Desc|Cod|Ser|Note|Data)$/.test(t.id)) { stoAdd[{stoQ: 'q', stoDesc: 'desc', stoCod: 'cod', stoSer: 'ser', stoNote: 'nota', stoData: 'data'}[t.id]] = t.value; if (t.id === 'stoQ') { const r = $('#stoRes'); if (r) r.innerHTML = stoResHtml(); } return; }
   if (t.id === 'catQ') { catQ = t.value; catLoad = ''; const r = $('#catRes'); if (r) r.innerHTML = catResHtml(); return; }

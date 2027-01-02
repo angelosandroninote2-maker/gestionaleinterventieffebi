@@ -9,7 +9,7 @@ const BABBO_NATALE = `<span class="sb-natale" role="img" aria-label="Buon Natale
 const SHELL_GROUPS = [
   ['Giornata', ['oggi', 'fur-open', 'panoramica', 'carica', 'assegna']],
   ['Officina', ['riparazioni', 'rip-open', 'centraline', 'impianti', 'muletti']],
-  ['Ufficio', ['anagrafica', 'prefat', 'magazzino']],
+  ['Ufficio', ['anagrafica', 'codici', 'prefat', 'magazzino']],
   ['Gestione', ['lavoratori', 'utenti', 'manuali', 'man-open', 'controllo']]
 ];
 const TAB_LABEL = {panoramica: 'Oggi', carica: 'Carica', assegna: 'Assegna', archivio: 'Cerca', oggi: 'Interventi', 'man-open': 'Manuali', 'rip-open': 'Motori', 'fur-open': 'Furgone'};

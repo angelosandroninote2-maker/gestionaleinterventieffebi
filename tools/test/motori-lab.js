@@ -12,7 +12,7 @@ const dayAgo=k=>{const d=new Date(); d.setDate(d.getDate()-k); return d.getFullY
 const isoAgo=k=>{const d=new Date(); d.setDate(d.getDate()-k); d.setHours(10,0,0,0); return d.toISOString();};
 const Y=new Date().getFullYear();
 const CELL='333 1234567', FISSO='0736 41670';
-/* 60 motori: 12 da chiamare (3 senza cellulare), 10 da ritirare, 28 in riparazione, 10 consegnati */
+/* 60 motori: 11 da chiamare (3 senza cellulare), 1 non riparabile (c05, dal v86 nella sua cartella), 10 da ritirare, 28 in riparazione, 10 consegnati */
 function dati(){
   const D={'lavoratori/w1':{id:'w1',nome:'Mario Rossi',attivo:true,colore:0,ripara:true},
     'lavoratori/w2':{id:'w2',nome:'Luca Bianchi',attivo:true,colore:1,riparaC:true},
@@ -71,17 +71,17 @@ const BITS={104:'11010010000',106:'1100011101011',0:'11011001100',33:'1010001100
  ok('intestazione: «Motori», «Laboratorio · 50 motori in casa», Storico, ricerca, «+ Nuova riparazione»', /Motori/.test(head)&&/Laboratorio · 50 motori in casa/.test(head)&&/Storico ›/.test(head)&&/Nuova riparazione/.test(head)&&await p.evaluate(()=>document.getElementById('ripSearch').placeholder==='Cerca o spara il codice del foglio A4…'), head);
  ok('dal computer il cursore è già nel campo di ricerca', await p.evaluate(()=>document.activeElement&&document.activeElement.id==='ripSearch'));
  let k=await kpis(p);
- ok('4 riquadri: 12 Da chiamare · 10 Da ritirare (di cui 4 da oltre 7 gg) · 28 In riparazione da Mario Rossi · 4 Fermi', k.length===4&&k[0]==='12 Da chiamare'&&k[1]==='10 Da ritirare di cui 4 da oltre 7 gg'&&k[2]==='28 In riparazione da Mario Rossi'&&k[3]==='4 Fermi da oltre 10 gg', JSON.stringify(k));
+ ok('4 riquadri: 11 Da chiamare · 10 Da ritirare (di cui 4 da oltre 7 gg) · 28 In riparazione da Mario Rossi · 4 Fermi', k.length===4&&k[0]==='11 Da chiamare'&&k[1]==='10 Da ritirare di cui 4 da oltre 7 gg'&&k[2]==='28 In riparazione da Mario Rossi'&&k[3]==='4 Fermi da oltre 10 gg', JSON.stringify(k));
  ok('riquadri colorati: verde, giallo, neutro, rosso', await p.evaluate(()=>{const e=[...document.querySelectorAll('.lab-k')]; return e[0].classList.contains('ok')&&e[1].classList.contains('warn')&&e[2].className.trim()==='lab-k'&&e[3].classList.contains('bad')&&e.every(x=>x.tagName==='BUTTON');}));
  ok('badge del menu Motori = 28 «In riparazione»; Centraline = 14', await p.evaluate(()=>{const a=document.querySelector('#menu [data-view="riparazioni"] .pill'), c=document.querySelector('#menu [data-view="centraline"] .pill'); return a&&a.textContent==='28'&&a.title==='In riparazione'&&c&&c.textContent==='14';}));
  let c=await ids(p,'#lab-g-c .lab-rm');
- ok('Da chiamare: 5 righe, esitoIl dal più vecchio', JSON.stringify(c)==='["c01","c02","c03","c04","c05"]', JSON.stringify(c));
- ok('Da chiamare: «Mostra altri 7»', /Mostra altri 7/.test(await txt(p,'#lab-g-c .lab-piu')));
- const rc=await p.evaluate(()=>{const r=n=>document.querySelector('#lab-g-c .lab-rm[data-id="'+n+'"]').closest('.lab-row'); return {all:document.getElementById('lab-g-c').innerText, c2:r('c02').innerText, c1:r('c01').querySelector('.lab-rm').innerText, c3:r('c03').innerHTML, c5:r('c05').innerText, c1b:r('c01').querySelector('[data-act="lab-wa"]')?1:0, dots:r('c01').querySelector('.lab-dots').getAttribute('aria-label')};});
+ ok('Da chiamare: 5 righe, esitoIl dal più vecchio', JSON.stringify(c)==='["c01","c02","c03","c04","c06"]', JSON.stringify(c));
+ ok('Da chiamare: «Mostra altri 6»', /Mostra altri 6/.test(await txt(p,'#lab-g-c .lab-piu')));
+ const rc=await p.evaluate(()=>{const r=n=>document.querySelector('#lab-g-c .lab-rm[data-id="'+n+'"]').closest('.lab-row'); return {all:document.getElementById('lab-g-c').innerText, c2:r('c02').innerText, c1:r('c01').querySelector('.lab-rm').innerText, c3:r('c03').innerHTML, c1b:r('c01').querySelector('[data-act="lab-wa"]')?1:0, dots:r('c01').querySelector('.lab-dots').getAttribute('aria-label')};});
  ok('riga Da chiamare: «Modello · Cliente», numero, «Riparato · 2h» / «1h 30» (solo le ore, nessun €), un solo tasto WhatsApp e «⋯»', /BFT Ares · Cliente c01/.test(rc.c1)&&new RegExp('R-'+Y+'-001').test(rc.c1)&&/Riparato · 2h$/m.test(rc.c1)&&/Riparato · 1h 30/.test(rc.c2)&&!/€/.test(rc.all)&&rc.c1b===1&&rc.dots==='Altre azioni', JSON.stringify(rc));
- ok('numero fisso → «Chiama» (tel:); non riparabile in rosso', /href="tel:073641670"/.test(rc.c3)&&/Chiama/.test(rc.c3)&&/Non riparabile/.test(rc.c5));
+ ok('numero fisso → «Chiama» (tel:); nessun non riparabile tra «Da chiamare»', /href="tel:073641670"/.test(rc.c3)&&/Chiama/.test(rc.c3)&&!/Non riparabile/.test(rc.all));
  await click(p,'#lab-g-c .lab-piu'); await w(200);
- ok('«Mostra altri» → 12 righe; senza telefono → «Segna avvisato»', (await ids(p,'#lab-g-c .lab-rm')).length===12&&await p.evaluate(()=>!!document.querySelector('#lab-g-c .lab-rm[data-id="c07"]').closest('.lab-row').querySelector('[data-act="lab-avv"]')));
+ ok('«Mostra altri» → 11 righe; senza telefono → «Segna avvisato»', (await ids(p,'#lab-g-c .lab-rm')).length===11&&await p.evaluate(()=>!!document.querySelector('#lab-g-c .lab-rm[data-id="c07"]').closest('.lab-row').querySelector('[data-act="lab-avv"]')));
  let r=await ids(p,'#lab-g-r .lab-rm');
  ok('Da ritirare: avvisatoIl dal più vecchio, 5 righe', JSON.stringify(r)==='["r01","r02","r03","r04","r05"]', JSON.stringify(r));
  const rr=await p.evaluate(()=>['r02','r03','r04','r05'].map(n=>{const t=document.querySelector('#lab-g-r .lab-rm[data-id="'+n+'"] .lab-t'); return t.textContent+'|'+t.className;}));
@@ -122,7 +122,7 @@ const BITS={104:'11010010000',106:'1100011101011',0:'11011001100',33:'1010001100
  await click(p,'#lab-g-c [data-act="lab-wa"][data-id="c01"]'); await w(400);
  let d=await doc(p,'c01'), op=await p.evaluate(()=>__opened.slice());
  ok('WhatsApp: apre wa.me con il messaggio e scrive avvisatoIl', /^https:\/\/wa\.me\/393331234567\?text=/.test(op[0]||'')&&!!d.avvisatoIl&&/riparato%20e%20provato/.test(op[0]), JSON.stringify(op));
- ok('WhatsApp: la riga passa da «Da chiamare» a «Da ritirare»', !(await ids(p,'#lab-g-c .lab-rm')).includes('c01')&&(await kpis(p))[0]==='11 Da chiamare'&&/^11 Da ritirare/.test((await kpis(p))[1]));
+ ok('WhatsApp: la riga passa da «Da chiamare» a «Da ritirare»', !(await ids(p,'#lab-g-c .lab-rm')).includes('c01')&&(await kpis(p))[0]==='10 Da chiamare'&&/^11 Da ritirare/.test((await kpis(p))[1]));
  // Consegnato → Storico; Annulla consegna → rimesso a posto
  await click(p,'#lab-g-r [data-act="lab-cons"][data-id="r01"]'); await w(400);
  d=await doc(p,'r01');
@@ -177,13 +177,13 @@ const BITS={104:'11010010000',106:'1100011101011',0:'11011001100',33:'1010001100
  ok('«Avvisa in fila ›» presente (almeno 2 cellulari)', await p.evaluate(()=>!!document.querySelector('#lab-g-c [data-act="lab-fila"]')));
  await click(p,'[data-act="lab-fila"]'); await w(300);
  const f0=await p.evaluate(()=>({ids:labS.rip.fila.ids.slice(), t:document.getElementById('labFila').innerText}));
- ok('fila: salta chi non ha il cellulare (c03, c07, c10), «1 di 8», primo c02', f0.ids.length===8&&!f0.ids.some(x=>['c03','c07','c10'].includes(x))&&f0.ids[0]==='c02'&&/1 di 8/.test(f0.t)&&/Cliente c02/.test(f0.t), JSON.stringify(f0));
+ ok('fila: salta chi non ha il cellulare (c03, c07, c10), «1 di 7», primo c02', f0.ids.length===7&&!f0.ids.some(x=>['c03','c07','c10'].includes(x))&&f0.ids[0]==='c02'&&/1 di 7/.test(f0.t)&&/Cliente c02/.test(f0.t), JSON.stringify(f0));
  await shot(p,'8c-motori-in-fila');
  const o0=(await p.evaluate(()=>__opened.length));
  await click(p,'#labFila [data-act="lab-fwa"]'); await w(300);
- ok('«Apri WhatsApp»: messaggio aperto, avvisatoIl scritto, passa al successivo «2 di 8»', (await p.evaluate(()=>__opened.length))===o0+1&&!!(await doc(p,'c02')).avvisatoIl&&/2 di 8/.test(await txt(p,'#labFila'))&&/Cliente c04|Ferretti/.test(await txt(p,'#labFila')), await txt(p,'#labFila'));
+ ok('«Apri WhatsApp»: messaggio aperto, avvisatoIl scritto, passa al successivo «2 di 7»', (await p.evaluate(()=>__opened.length))===o0+1&&!!(await doc(p,'c02')).avvisatoIl&&/2 di 7/.test(await txt(p,'#labFila'))&&/Cliente c04|Ferretti/.test(await txt(p,'#labFila')), await txt(p,'#labFila'));
  await click(p,'#labFila [data-act="lab-fskip"]'); await w(200);
- ok('«Salta» → «3 di 8», nessun messaggio aperto', /3 di 8/.test(await txt(p,'#labFila'))&&(await p.evaluate(()=>__opened.length))===o0+1);
+ ok('«Salta» → «3 di 7», nessun messaggio aperto', /3 di 7/.test(await txt(p,'#labFila'))&&(await p.evaluate(()=>__opened.length))===o0+1);
  await click(p,'#labFila [data-act="lab-fend"]'); await w(200);
  const fe=await txt(p,'#labFila');
  ok('«Fine»: 1 messaggio aperto, restano 3 da chiamare a voce, 1 saltato', /1 messaggio aperto/.test(fe)&&/Restano da chiamare a voce: 3/.test(fe)&&/Saltati: 1/.test(fe), fe);

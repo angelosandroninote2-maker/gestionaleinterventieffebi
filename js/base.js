@@ -8,6 +8,7 @@ const LOGO_BIG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwCAMAAAAJ
 
 /* ---------- icone ---------- */
 const ICONS = {
+  key:'<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
   gauge:'<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
   home:'<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   clipadd:'<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14h6"/><path d="M12 17v-6"/>',
@@ -628,6 +629,7 @@ function renderMenu(){
     ['assegna', 'Assegna', 'usercheck', un ? `<span class="pill warn" title="Da assegnare">${un}</span>` : ''],
     ['lavoratori', 'Lavoratori', 'hardhat', ''],
     ['anagrafica', 'Anagrafica', 'bookuser', '', true],
+    ['codici', 'Codici', 'key', '', true],
     ['magazzino', 'Magazzino', 'package', (daAbbinare().length ? `<span class="pill warn" title="Codici da abbinare">${daAbbinare().length}</span>` : '') + (sottoScortaList().length ? `<span class="pill bad" title="Articoli sotto scorta">${sottoScortaList().length}</span>` : ''), true],
     ['prefat', 'Pre-fatturazione', 'receipt', nb ? `<span class="pill warn" title="Interventi da pre-fatturare">${nb}</span>` : '', true],
     ['utenti', 'Utenti', 'userkey', (role === 'titolare' && pendingUsers()) ? `<span class="pill warn" title="In attesa di abilitazione">${pendingUsers()}</span>` : '', true],
@@ -646,7 +648,7 @@ var bftHold = false, bftHoldPend = false;   // popup Ordine BFT aperto: la pagin
 function render(){
   if (bftHold) { bftHoldPend = true; bftHoldTick(); return; }
   if (gateRender()) return;
-  if (!canWrite && (view === 'carica' || view === 'anagrafica' || view === 'prefat' || view === 'magazzino' || view === 'manuali' || view === 'riparazioni' || view === 'centraline' || view === 'impianti' || view === 'muletti')) view = 'panoramica';
+  if (!canWrite && (view === 'carica' || view === 'anagrafica' || view === 'codici' || view === 'prefat' || view === 'magazzino' || view === 'manuali' || view === 'riparazioni' || view === 'centraline' || view === 'impianti' || view === 'muletti')) view = 'panoramica';
   if (view === 'utenti' && role !== 'titolare') view = 'panoramica';
   if (view === 'controllo' && !canWrite) view = 'panoramica';
   if (view === 'da_programmare' && !canWrite) view = 'panoramica';
@@ -654,6 +656,7 @@ function render(){
   if (view === 'carica') { if (mounted !== 'carica') { mountCarica(); mounted = 'carica'; } refreshCarica(); }
   else if (view === 'lavoratori') { if (mounted !== 'lavoratori') { mountLavoratori(); mounted = 'lavoratori'; } refreshLavoratori(); }
   else if (view === 'anagrafica') { if (mounted !== 'anagrafica') { mountAnagrafica(); mounted = 'anagrafica'; } refreshAnagrafica(); }
+  else if (view === 'codici') { if (mounted !== 'codici') { mountCodici(); mounted = 'codici'; } refreshCodici(); }
   else if (view === 'magazzino') { if (mounted !== 'magazzino') { mountMagazzino(); mounted = 'magazzino'; } refreshMagazzino(); }
   else if (view === 'prefat') { if (mounted !== 'prefat') { mountPrefat(); mounted = 'prefat'; } refreshPrefat(); }
   else if (view === 'utenti') { mounted = null; const a = document.activeElement; if (a && a.dataset && a.dataset.act === 'u-nome') utentiSospeso = true; else $('#app').innerHTML = viewUtenti(); }
@@ -672,7 +675,7 @@ function render(){
     $('#app').innerHTML = viewImpianti(); keep();
     const np = $('#impPan .lab-pan'); if (np && op) np.scrollTop = sc;
     if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { if (fs !== null) n.setSelectionRange(fs, fs); } catch(e){} } } }
-  else if (view === 'manuali') { mounted = null; const a = document.activeElement, fid = a && a.id && /^man[TUCB]$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0; $('#app').innerHTML = viewManuali(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } } }
+  else if (view === 'manuali') { mounted = null; const a = document.activeElement, fid = a && a.id && /^man[TUCBMNA]$/.test(a.id) ? a.id : '', fs = fid ? a.selectionStart : 0; $('#app').innerHTML = viewManuali(); if (fid) { const n = document.getElementById(fid); if (n) { n.focus({preventScroll: true}); try { n.setSelectionRange(fs, fs); } catch(e){} } } }
   else if (view === 'archivio') { if (mounted !== 'archivio') { mountArchivio(); mounted = 'archivio'; } refreshArchivio(); }
   else if (view === 'da_programmare') { mounted = null; $('#app').innerHTML = viewDaProgrammare(); }
   else { mounted = null; $('#app').innerHTML = view === 'assegna' ? viewAssegna() : viewPanoramica(); }
@@ -718,7 +721,7 @@ function setStato(id, st, causale){
 /* ---------- rendering ---------- */
 function go(v){
   view = v; mounted = null; detailId = null;
-  if (['carica','prefat','riparazioni','centraline','muletti','impianti'].includes(v)) ensureClientiLoaded();
+  if (['carica','prefat','riparazioni','centraline','muletti','impianti','codici'].includes(v)) ensureClientiLoaded();
   if (v === 'anagrafica') resetAnaPages();
   activateLazySection(v);
   if (v === 'carica') { editingJobId = null; riprogrId = null; draftJob = null; }
@@ -730,6 +733,7 @@ function go(v){
   labReset();
   furReset();
   impReset();
+  rhReset();
   render(); window.scrollTo(0, 0);
   labDopoGo(v);
 }
