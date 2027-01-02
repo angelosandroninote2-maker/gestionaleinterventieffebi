@@ -1,4 +1,4 @@
-// v86: Codici RH (pagina Codici, copia nell'intervento aperto, riquadro del lavoratore), cartella «Non riparabili», manuali per marca.
+// v86, v87 (più codici per cliente, elenco solo quando si scrive): Codici RH (pagina Codici, copia nell'intervento aperto, riquadro del lavoratore), cartella «Non riparabili», manuali per marca.
 // Codici e clienti inventati. Uso: node tools/test/codici-rh.js http://localhost:8080/index.html  (screenshot in _test_screens/ o in OUT)
 const puppeteer=require('./cdp.js'); const {APP,AUTH,FS}=require('./mock-firebase.js');
 const path=require('path'), fs=require('fs');
@@ -46,23 +46,47 @@ const marche=(p,root)=>p.evaluate(r=>[...document.querySelectorAll(r+' .man-mk')
  // ---------- codici ----------
  await goView(p,'codici'); await w(700);
  let t=await txt(p,'#rhList');
- ok('Codici: senza ricerca solo chi ha il codice, 30 per volta', /Condominio Aurora/.test(t)&&!/Lucia Campione/.test(t)&&(await p.evaluate(()=>document.querySelectorAll('.rh-row').length))===30&&/Mostra altri 8/.test(t), t.slice(0,200));
+ ok('apertura: nessun elenco, solo la scritta e «Mostra tutti i codici (38)»', /Scrivi il nome del condominio o della persona Mostra tutti i codici \(38\)/.test(t)&&!await p.evaluate(()=>!!document.querySelector('.rh-row')), t.slice(0,200));
+ await shot(p,'rh0-codici-apertura');
+ await click(p,'[data-act="rh-tutti"]'); t=await txt(p,'#rhList');
+ ok('«Mostra tutti»: senza ricerca solo chi ha il codice, 30 per volta', /Condominio Aurora/.test(t)&&!/Lucia Campione/.test(t)&&(await p.evaluate(()=>document.querySelectorAll('.rh-row').length))===30&&/Mostra altri 8/.test(t), t.slice(0,200));
  await shot(p,'rh1-codici');
  await click(p,'[data-act="rh-piu"]'); ok('«Mostra altri» → 38 righe', (await p.evaluate(()=>document.querySelectorAll('.rh-row').length))===38);
  await setv(p,'#rhQ','zz1007'); ok('ricerca per codice, anche senza spazio', (await p.evaluate(()=>document.querySelectorAll('.rh-row').length))===1);
  await p.evaluate(()=>{window.__q=document.getElementById('rhQ');}); await setv(p,'#rhQ','campione');
  ok('ricerca su tutti i clienti: «Aggiungi codice», il campo tiene il fuoco', /Lucia Campione.*Aggiungi codice/.test(await txt(p,'#rhList'))&&await p.evaluate(()=>document.activeElement===window.__q));
- await click(p,'[data-act="rh-mod"][data-id="c2"]'); await setv(p,'#rhIn','  Ab 222  '); await p.evaluate(()=>refreshCodici());
- ok('un ridisegno non perde il codice che si sta scrivendo', await p.evaluate(()=>document.activeElement.id==='rhIn'&&document.activeElement.value==='  Ab 222  '));
- await key(p,'#rhIn','Enter'); await w(400);
+ await click(p,'[data-act="rh-mod"][data-id="c2"]'); await setv(p,'#rhC0','  Ab 222  '); await p.evaluate(()=>refreshCodici());
+ ok('un ridisegno non perde il codice che si sta scrivendo', await p.evaluate(()=>document.activeElement.id==='rhC0'&&document.activeElement.value==='  Ab 222  '));
+ await key(p,'#rhC0','Enter'); await w(400);
  ok('codice salvato com’è scritto (solo trim)', (await doc(p,'clienti/c2')).codRH==='Ab 222');
  ok('codice copiato nell’intervento aperto', (await doc(p,'interventi/a2')).codRH==='Ab 222');
- await setv(p,'#rhQ','aurora'); await click(p,'[data-act="rh-mod"][data-id="c1"]'); await setv(p,'#rhIn','RH 99'); await key(p,'#rhIn','Escape'); await w(200);
- ok('Esc annulla', (await doc(p,'clienti/c1')).codRH==='RH 11111'&&!await p.evaluate(()=>!!document.getElementById('rhIn')));
- await click(p,'[data-act="rh-mod"][data-id="c1"]'); await setv(p,'#rhIn','RH 12222'); await shot(p,'rh1b-codici-modifica'); await click(p,'[data-act="rh-salva"]'); await w(400);
+ await setv(p,'#rhQ','aurora'); await click(p,'[data-act="rh-mod"][data-id="c1"]'); await setv(p,'#rhC0','RH 99'); await key(p,'#rhC0','Escape'); await w(200);
+ ok('Esc annulla', (await doc(p,'clienti/c1')).codRH==='RH 11111'&&!await p.evaluate(()=>!!document.getElementById('rhC0')));
+ await click(p,'[data-act="rh-mod"][data-id="c1"]'); await setv(p,'#rhC0','RH 12222'); await shot(p,'rh1b-codici-modifica'); await click(p,'[data-act="rh-salva"]'); await w(400);
  ok('codice corretto → aggiornato nell’aperto, non nel chiuso', (await doc(p,'interventi/a1')).codRH==='RH 12222'&&(await doc(p,'interventi/a3')).codRH==='RH 11111');
- await click(p,'[data-act="rh-mod"][data-id="c1"]'); await setv(p,'#rhIn',''); await key(p,'#rhIn','Enter'); await w(400);
+ await click(p,'[data-act="rh-mod"][data-id="c1"]'); await setv(p,'#rhC0',''); await key(p,'#rhC0','Enter'); await w(400);
  ok('campo vuoto (con conferma) toglie il codice anche dall’intervento', !(await doc(p,'clienti/c1')).codRH&&!('codRH' in (await doc(p,'interventi/a1'))));
+ // più codici
+ const conf=f=>p.evaluate(f=>{window.__conf=[]; window.confirm=m=>{window.__conf.push(m); return f;};},f);
+ await conf(true);
+ await click(p,'[data-act="rh-mod"][data-id="c1"]'); await setv(p,'#rhN0','Cancello'); await key(p,'#rhN0','Enter'); await w(200);
+ ok('nome senza codice: avvisa e non salva', /Manca il codice di «Cancello»/.test(await txt(p,'body'))&&!(await doc(p,'clienti/c1')).codRH&&await p.evaluate(()=>document.activeElement.id==='rhC0'));
+ await setv(p,'#rhC0','RH 501'); await click(p,'[data-act="rh-nuovo"]');
+ ok('«+ Aggiungi codice»: altra coppia, cursore nel nome nuovo, la prima resta scritta', await p.evaluate(()=>document.activeElement.id==='rhN1'&&document.getElementById('rhC0').value==='RH 501'&&document.getElementById('rhN0').value==='Cancello'));
+ await setv(p,'#rhN1','Garage: sotto'); await p.evaluate(()=>{document.getElementById('rhN1').setSelectionRange(3,3); refreshCodici();});
+ ok('ridisegno: fuoco e cursore nel campo giusto', await p.evaluate(()=>{const a=document.activeElement; return a.id==='rhN1'&&a.selectionStart===3&&a.value==='Garage: sotto';}));
+ await setv(p,'#rhC1','RH 502'); await shot(p,'rh1c-piu-codici-modifica'); await key(p,'#rhN1','Enter'); await w(400);
+ const due='Cancello: RH 501\nGarage sotto: RH 502';
+ ok('due codici salvati, tutti e due nell’intervento aperto', (await doc(p,'clienti/c1')).codRH===due&&(await doc(p,'interventi/a1')).codRH===due, JSON.stringify(await doc(p,'clienti/c1')));
+ ok('il chiuso non cambia e nessuna conferma se non si toglie niente', (await doc(p,'interventi/a3')).codRH==='RH 11111'&&await p.evaluate(()=>window.__conf.length===0));
+ for(const q of ['garage','rh502']){ await setv(p,'#rhQ',q); ok('ricerca «'+q+'» (nome o codice)', (await p.evaluate(()=>document.querySelectorAll('.rh-row').length))===1&&/Condominio Aurora/.test(await txt(p,'#rhList'))); }
+ ok('uno sotto l’altro, ognuno su una riga', await p.evaluate(()=>{const e=[...document.querySelectorAll('.rh-cod')].map(x=>x.getBoundingClientRect()); return e.length===2&&e[1].top>=e[0].bottom&&e.every(x=>x.height<36);}));
+ await shot(p,'rh1d-piu-codici');
+ await conf(false); await click(p,'[data-act="rh-mod"][data-id="c1"]'); await click(p,'[data-act="rh-via"][data-i="1"]'); await click(p,'[data-act="rh-salva"]'); await w(200);
+ ok('togliere un codice salvato chiede conferma: «no» non cambia niente', (await doc(p,'clienti/c1')).codRH===due&&await p.evaluate(()=>window.__conf.length===1&&/Garage sotto: RH 502/.test(window.__conf[0])));
+ await conf(true); await click(p,'[data-act="rh-salva"]'); await w(400);
+ ok('codice tolto → sparisce anche dall’intervento', (await doc(p,'clienti/c1')).codRH==='Cancello: RH 501'&&(await doc(p,'interventi/a1')).codRH==='Cancello: RH 501');
+ ok('testo dei codici: limiti, doppioni, righe vuote, codice vecchio uguale', await p.evaluate(()=>rhPulito('RH 11111')==='RH 11111'&&rhPulito(' A: 1 \r\n\r\na: 1\n1\nB: 1\nC:\n: 7')==='A: 1\nB: 1\n7'&&rhPulito(Array.from({length:14},(_,i)=>'c'+i).join('\n')).split('\n').length===10&&rhPulito('x'.repeat(60)).length===40&&rhCodici('a: b: c')[0].c==='b: c'));
  // salvataggio non riuscito: torna il valore di prima
  await p.evaluate(()=>{window.__csc=cliScriviCampi; cliScriviCampi=()=>Promise.reject({code:'permission-denied'}); rhSalva('c2','ERRATO');}); await w(400);
  ok('salvataggio fallito: cliente e intervento tornano com’erano', await p.evaluate(()=>clienteById('c2').codRH==='Ab 222'&&jobs.find(j=>j.id==='a2').codRH==='Ab 222'));
@@ -71,9 +95,15 @@ const marche=(p,root)=>p.evaluate(r=>[...document.querySelectorAll(r+' .man-mk')
  await p.evaluate(()=>{go('anagrafica'); editingClienteId='c2'; cliFormOpen=true; mounted=null; render();}); await w(200);
  await setv(p,'#clienteForm [name="codRH"]','Ab 333'); await p.evaluate(()=>saveCliente(document.getElementById('clienteForm'))); await w(400);
  ok('Anagrafica: codice nel modulo → cliente, intervento aperto e scheda', (await doc(p,'clienti/c2')).codRH==='Ab 333'&&(await doc(p,'interventi/a2')).codRH==='Ab 333'&&/Codice RH: Ab 333/.test(await txt(p,'#anaList')));
- ok('campo «Codice RH» anche nel modulo del condominio', await p.evaluate(()=>/name="codRH"/.test(clienteFormHtml({},'condominio',false))));
- await p.evaluate(()=>{const g=cliDoppi().find(x=>x.l.some(c=>c.id==='c4')); anaUnisci={k:g.k,keep:'c3'}; return cliUnisci(g.k);}); await w(500);
- { const c=await doc(p,'clienti/c3'); ok('Unisci: resta il codice della scheda tenuta, l’altro nelle note', c.codRH==='RH 33333'&&/Nota c3/.test(c.note)&&/Altro codice RH: RH 44444/.test(c.note), JSON.stringify(c)); }
+ ok('campo «Codici RH» a più righe anche nel modulo del condominio', await p.evaluate(()=>/<textarea name="codRH"/.test(clienteFormHtml({},'condominio',false))));
+ await p.evaluate(()=>{go('anagrafica'); editingClienteId='c2'; cliFormOpen=true; mounted=null; render();}); await w(200);
+ await setv(p,'#clienteForm [name="codRH"]',Array.from({length:11},(_,i)=>'N'+i+': 90'+i).join('\n')); await p.evaluate(()=>saveCliente(document.getElementById('clienteForm'))); await w(200);
+ ok('Anagrafica: 11 codici → avviso, niente salvato', /al massimo 10/.test(await txt(p,'body'))&&(await doc(p,'clienti/c2')).codRH==='Ab 333');
+ await setv(p,'#clienteForm [name="codRH"]','Ab 333\nBox: Ab 334'); await shot(p,'rh1e-anagrafica'); await p.evaluate(()=>saveCliente(document.getElementById('clienteForm'))); await w(400);
+ ok('Anagrafica: due righe → due codici, nella scheda con il nome', (await doc(p,'clienti/c2')).codRH==='Ab 333\nBox: Ab 334'&&(await doc(p,'interventi/a2')).codRH==='Ab 333\nBox: Ab 334'&&/Codici RH: Ab 333 · Box Ab 334/.test(await txt(p,'#anaList')));
+ await p.evaluate(()=>{clienteById('c4').codRH='RH 33333\nSbarra: RH 44444\n'+Array.from({length:9},(_,i)=>'P'+i+': 80'+i).join('\n');
+  const g=cliDoppi().find(x=>x.l.some(c=>c.id==='c4')); anaUnisci={k:g.k,keep:'c3'}; return cliUnisci(g.k);}); await w(500);
+ { const c=await doc(p,'clienti/c3'), l=String(c.codRH).split('\n'); ok('Unisci: codici insieme senza doppioni, quello oltre i 10 nelle note', l.length===10&&l[0]==='RH 33333'&&l[1]==='Sbarra: RH 44444'&&/Nota c3 \/ Altri codici RH: P8: 808$/.test(c.note)&&!/Altro codice RH/.test(c.note)&&(await doc(p,'interventi/a4')).codRH===c.codRH, JSON.stringify(c)); }
  // ---------- non riparabili ----------
  await goView(p,'riparazioni'); await w(400);
  const g=await p.evaluate(()=>{const g=labGruppi('rip',''); return Object.keys(g).map(k=>k+':'+g[k].map(r=>r.id).join(',')).join(' ');});
@@ -104,9 +134,17 @@ const marche=(p,root)=>p.evaluate(r=>[...document.querySelectorAll(r+' .man-mk')
  await p.evaluate(()=>{const id=manList().find(x=>x.m==='CAME').id; manSave(manList().filter(x=>x.id!==id));}); await w(200);
  ok('tolto l’ultimo CAME: il pulsante sparisce', !/CAME/.test(await marche(p,'#app')));
  ok('Controllo: prova «Codici» a posto', await p.evaluate(()=>ctlFunzioni().some(x=>x.nome==='Codici'&&x.liv==='ok')));
- await p.evaluate(()=>{applyTheme('dark'); go('codici');}); await shot(p,'rh5-codici-scuro');
+ await p.evaluate(()=>{applyTheme('dark'); go('codici');});
+ ok('riaprendo la pagina l’elenco è di nuovo chiuso', !await p.evaluate(()=>!!document.querySelector('.rh-row')));
+ await click(p,'[data-act="rh-tutti"]'); await shot(p,'rh5-codici-scuro');
  await p.setViewport({width:390,height:844,isMobile:true}); await w(300); await shot(p,'rh6-codici-telefono');
  ok('telefono: nessuno scorrimento di lato', await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await click(p,'[data-act="rh-mod"][data-id="c2"]'); await shot(p,'rh6b-codici-telefono-modifica');
+ ok('telefono, modifica: nessuno scorrimento di lato', await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await p.evaluate(()=>{rhEd=null; clienteById('c2').codRH='Ingresso posteriore del garage: '+'W'.repeat(40)+'\nBox: 1'; refreshCodici();});
+ ok('telefono, codice lunghissimo: nessuno scorrimento di lato', await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await p.setViewport({width:1000,height:800}); await w(300); await shot(p,'rh6c-codice-lungo');
+ ok('PC stretto, codice lunghissimo: una riga sola, niente fuori dal riquadro, nome del cliente leggibile', await p.evaluate(()=>{if([...document.querySelectorAll('.rh-n')].some(e=>e.getBoundingClientRect().width<200)) return false; const l=document.querySelector('.rh-list').getBoundingClientRect(); return document.documentElement.scrollWidth<=innerWidth+1&&[...document.querySelectorAll('.rh-row *')].every(e=>e.getBoundingClientRect().right<=l.right)&&[...document.querySelectorAll('.rh-cod')].every(e=>e.getBoundingClientRect().height<36);}));
  ok('ufficio: nessun errore JavaScript', !p.errs.length, JSON.stringify(p.errs));
  // ---------- lavoratore ----------
  p=await open(b,dati('lavoratore'),{width:390,height:844,isMobile:true});
@@ -116,6 +154,8 @@ const marche=(p,root)=>p.evaluate(r=>[...document.querySelectorAll(r+' .man-mk')
  ok('lavoratore: vede il codice, prima dello stato', /CODICE RH RH 11111/.test(await txt(p,'.rh-wbox'))&&await p.evaluate(()=>document.querySelector('.rh-wbox').previousElementSibling.classList.contains('sheet-head')));
  ok('lavoratore: nessun tasto copia', await p.evaluate(()=>!document.querySelector('.rh-wbox button,.rh-wbox [data-act]')&&!/copia/i.test(document.getElementById('wOverlay').innerText)));
  await shot(p,'rh7-operaio');
+ await p.evaluate(()=>{const j=jobs.find(x=>x.id==='a1'); j.codRH='Cancello: RH 501\nGarage: RH 502'; wSheetRender();}); await shot(p,'rh7b-operaio-piu-codici');
+ ok('lavoratore: due codici con il nome sopra, a 42px, senza tasto copia', /^CODICI RH Cancello RH 501 Garage RH 502$/.test(await txt(p,'.rh-wbox'))&&await p.evaluate(()=>[...document.querySelectorAll('.rh-wbox b')].every(b=>getComputedStyle(b).fontSize==='42px')&&!document.querySelector('.rh-wbox button,.rh-wbox [data-act]')));
  await p.evaluate(()=>{const j=jobs.find(x=>x.id==='a1'); delete j.codRH; wSheetRender();}); ok('senza codice non compare nulla', !await p.evaluate(()=>!!document.querySelector('.rh-wbox')));
  await click(p,'[data-act="w-close"]'); await click(p,'[data-act="man-open"]'); await w(300);
  ok('manuali del lavoratore: pulsanti, si apre su «Tutti»', (await marche(p,'#manRes'))==='Tutti 3|BFT 1|SOMFY 1|Senza marca 1'&&await p.evaluate(()=>document.querySelector('#manRes .man-mk[aria-pressed="true"]').dataset.m===''), await marche(p,'#manRes'));

@@ -1152,7 +1152,7 @@ function wSheetHtml(j){
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Intervento">
     <div class="sheet-head"><div><p class="eyebrow">${esc(j.tipo || 'Intervento')}${j.durata ? ' · ' + esc(fmtDur(j.durata)) : ''}</p><h2>${esc(j.cliente)}</h2>${isUrg(j) ? `<div style="margin-top:6px">${tagsOf(j)}</div>` : ''}</div>
       <button class="icon-btn" data-act="w-close" aria-label="Chiudi">${ic('x', 20)}</button></div>
-    ${j.codRH ? `<div class="rh-wbox"><span>CODICE RH</span><b>${esc(j.codRH)}</b></div>` : ''}
+    ${rhWorkerHtml(j.codRH)}
     ${wStatoHtml(j, st)}
     ${wMatOpen(j) ? '' : wMatHtml(j)}
     ${j.via ? `<p class="line" style="margin:12px 0 0">${ic('pin', 16)}<span>${esc(j.via)}</span></p>` : ''}

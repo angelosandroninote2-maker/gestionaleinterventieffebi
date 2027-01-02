@@ -526,7 +526,7 @@ function condoFormHtml(v, editing){
     <h2 class="page-title">${editing ? 'Modifica condominio' : 'Nuovo condominio'}</h2>
     <h3 class="fsec">${ic('condo', 18)}Dati del condominio</h3>
     <div class="fgrid">${inp('ragione', 'Denominazione', {req: true, span: true, ph: 'Es. Condominio Via Roma 12'})}
-      ${inp('cf', 'Codice fiscale del condominio', {mode: 'numeric', max: 16, ph: '11 cifre, di solito inizia con 9'})}${inp('scale', 'Scale / palazzine', {ph: 'Es. Scala A, B, C'})}${inp('codRH', 'Codice RH', {max: RH_MAX})}
+      ${inp('cf', 'Codice fiscale del condominio', {mode: 'numeric', max: 16, ph: '11 cifre, di solito inizia con 9'})}${inp('scale', 'Scale / palazzine', {ph: 'Es. Scala A, B, C'})}${rhCampoHtml(v)}
       ${inp('via', 'Indirizzo dello stabile: via e numero', {span: true})}${inp('cap', 'CAP', {mode: 'numeric', max: 5})}${inp('citta', 'Città')}${inp('prov', 'Provincia (sigla)', {max: 2})}</div>
     <h3 class="fsec">${ic('user', 18)}Amministratore</h3>
     <datalist id="ammList">${amm.map(a => `<option value="${esc(a.nome)}" label="${plural(a.n, 'condominio', 'condomini')}"></option>`).join('')}</datalist>
@@ -572,7 +572,7 @@ function clienteFormHtml(v, tipo, editing){
     <h2 class="page-title">${editing ? (az ? 'Modifica azienda' : 'Modifica cliente privato') : (az ? 'Nuova azienda' : 'Nuovo cliente privato')}</h2>
     <div class="fgrid">${top}
       ${inp('via', az ? 'Sede: via e numero' : 'Indirizzo: via e numero', {span: true})}
-      ${inp('cap', 'CAP', {mode: 'numeric', max: 5})}${inp('citta', 'Città')}${inp('prov', 'Provincia (sigla)', {max: 2})}${inp('codRH', 'Codice RH', {max: RH_MAX})}
+      ${inp('cap', 'CAP', {mode: 'numeric', max: 5})}${inp('citta', 'Città')}${inp('prov', 'Provincia (sigla)', {max: 2})}${rhCampoHtml(v)}
       <label class="field span2"><span>Note</span><textarea name="note">${esc(v.note || '')}</textarea></label>
     </div>
     <p class="wz-warn" id="cliWarn" style="margin:0 0 10px"></p>
@@ -631,7 +631,7 @@ function mountAnagrafica(){
       <select id="anaCity" class="ana-city" aria-label="Filtra per città"></select></div>
     <div id="anaList"></div>`;
 }
-const rhCardHtml = c => c.codRH ? `<p class="meta"><b>Codice RH:</b> <span class="mono">${esc(c.codRH)}</span></p>` : '';
+const rhCardHtml = c => { const l = rhCodici(c.codRH); return l.length ? `<p class="meta"><b>${l.length > 1 ? 'Codici' : 'Codice'} RH:</b> ${l.map(x => `${x.n ? esc(x.n) + ' ' : ''}<span class="mono">${esc(x.c)}</span>`).join(' · ')}</p>` : ''; };
 function condoCard(c, nj){
   const ind = indirizzoCliente(c), ms = manutStato(c), sameAmm = c.ammNome ? clienti.filter(x => x.tipo === 'condominio' && norm(x.ammNome || '') === norm(c.ammNome)).length : 0;
   return `<article class="worker c2">
@@ -766,20 +766,21 @@ async function cliUnisci(k){
   const keepId = anaUnisci && anaUnisci.k === k ? anaUnisci.keep : g.l.slice().sort((a, b) => cliPeso(b) - cliPeso(a))[0].id;
   const keep = clienteById(keepId), altri = g.l.filter(c => c.id !== keepId); if (!keep || !altri.length) return;
   anaUnisci = null;
-  const m = Object.assign({}, keep), altriRH = [];
+  const m = Object.assign({}, keep), codRH = rhCodici(keep.codRH);
   altri.forEach(o => { Object.keys(o).forEach(f => { if (['id', 'agg', 'tipo'].includes(f)) return; const v = o[f];
     if (f === 'impianti' || f === 'matInst') { if (Array.isArray(v) && v.length) { const ids = new Set((m[f] || []).map(x => x && x.id)); m[f] = (m[f] || []).concat(v.filter(x => !x || !x.id || !ids.has(x.id))); } return; }
-    if (f === 'codRH') { const n = rhPulito(v), t = rhPulito(m.codRH); if (n && !t) m.codRH = n; else if (n && n !== t && !altriRH.includes(n)) altriRH.push(n); return; }   // codici diversi: l'altro va nelle note
+    if (f === 'codRH') { codRH.push(...rhCodici(v)); return; }   // codici di tutte le schede, senza doppioni (v87)
     if (f === 'note' && v && m.note && !String(m.note).includes(v)) { m.note = m.note + ' / ' + v; return; }
     if ((m[f] === undefined || m[f] === null || m[f] === '') && v !== undefined && v !== null && v !== '') m[f] = v; }); });
-  altriRH.forEach(n => { m.note = (m.note ? m.note + ' / ' : '') + 'Altro codice RH: ' + n; });
+  if (codRH.length) { m.codRH = rhTesto(codRH); const piu = rhUnici(codRH).slice(RH_N);   // oltre il massimo: nelle note
+    if (piu.length) m.note = (m.note ? m.note + ' / ' : '') + 'Altri codici RH: ' + piu.map(rhRigaTesto).join(', '); }
   const i = clienti.findIndex(x => x.id === keepId); if (i >= 0) clienti[i] = m;
   if (clientiCompleti) { const ci = clientiCompleti.findIndex(x => x.id === keepId); if (ci >= 0) clientiCompleti[ci] = m; }
   persist('clienti', m);
   /* interventi in memoria: cambio solo il collegamento (il nome scritto nell'intervento resta com'era) */
   const ids = new Set(altri.map(c => c.id)); let n = 0;
   jobs.forEach(j => { if (ids.has(j.clienteId)) { j.clienteId = keepId; persist('interventi', j); n++; } });
-  rhAggiornaJobs(keepId);   // codice RH preso da una delle altre schede
+  rhAggiornaJobs(keepId);   // codici RH presi dalle altre schede
   rips.concat(cens).forEach(j => { if (ids.has(j.clienteId)) { j.clienteId = keepId; n++; if (usingDb && fb) fb.updateDoc(fb.doc(fb.db, 'interventi', j.id), {clienteId: keepId, agg: fb.serverTimestamp()}).catch(() => {}); } });
   /* interventi vecchi non in memoria: li cerco per clienteId (1 lettura per intervento trovato) */
   if (usingDb && fb) for (const o of altri) { try { const sn = await fb.getDocs(fb.query(fb.collection(fb.db, 'interventi'), fb.where('clienteId', '==', o.id)));
@@ -791,6 +792,7 @@ async function cliUnisci(k){
 function saveCliente(f){
   const pv = f.dataset.id ? clienti.find(x => x.id === f.dataset.id) : null;
   if (f.dataset.id && !pv) { toast('Questo cliente non c’è più (eliminato da un altro dispositivo?): niente salvato.'); return; }
+  { const er = rhErrore(new FormData(f).get('codRH')); if (er) { toast(er); return; } }
   /* modifica: parto dalla scheda di prima, così i campi che il modulo non mostra (codice gestionale, impianti, materiale installato, campi
      dell'altro tipo) non si perdono; il modulo sovrascrive solo quello che mostra */
   const fc = formCampi(f), c = Object.assign({}, pv || {}, fc);
